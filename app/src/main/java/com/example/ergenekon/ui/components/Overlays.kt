@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,23 +16,28 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.MusicOff
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.VolumeOff
-import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CardGiftcard
 import androidx.compose.material.icons.outlined.Diamond
@@ -69,8 +75,11 @@ import com.example.ergenekon.i18n.LocalGameStrings
 import com.example.ergenekon.model.AppLanguage
 import com.example.ergenekon.model.ChestRewardSnapshot
 import com.example.ergenekon.model.GameUiState
+import com.example.ergenekon.model.GearCatalog
+import com.example.ergenekon.model.StageCatalog
 import com.example.ergenekon.model.UpgradeOption
 import com.example.ergenekon.model.UpgradeType
+import com.example.ergenekon.renderer.PixelSpriteAtlas
 import com.example.ui.theme.AbyssNight
 import com.example.ui.theme.AntiqueGold
 import com.example.ui.theme.BronzeBorder
@@ -90,9 +99,13 @@ import com.example.ui.theme.TurquoiseGlow
 @Composable
 fun MainMenuOverlay(
     state: GameUiState,
+    atlas: PixelSpriteAtlas,
     onPlayClick: () -> Unit,
     onSoundToggle: () -> Unit,
+    onMusicToggle: () -> Unit,
     onLanguageSelect: (AppLanguage) -> Unit,
+    onOpenGear: () -> Unit,
+    onOpenBestiary: () -> Unit,
 ) {
     val strings = LocalGameStrings.current
     val previewPainter = if (LocalInspectionMode.current) {
@@ -126,13 +139,24 @@ fun MainMenuOverlay(
                 ),
         )
 
-        Column(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 24.dp, vertical = 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+                .windowInsetsPadding(WindowInsets.safeDrawing),
         ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .heightIn(min = maxHeight)
+                    .padding(horizontal = 24.dp, vertical = 14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.SpaceBetween,
+            ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
             // Top bar with audio toggle
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -167,28 +191,32 @@ fun MainMenuOverlay(
                     Spacer(modifier = Modifier.size(1.dp))
                 }
 
-                IconButton(
-                    onClick = onSoundToggle,
-                    modifier = Modifier.testTag("menu_sound_button"),
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = MidnightStone.copy(alpha = 0.82f),
-                        border = BorderStroke(1.dp, BronzeBorder),
-                    ) {
-                        Icon(
-                            imageVector = if (state.soundEnabled) Icons.Filled.VolumeUp else Icons.Filled.VolumeOff,
-                            contentDescription = strings.cdSoundToggle,
-                            tint = if (state.soundEnabled) TurquoiseGlow else MutedSteel,
-                            modifier = Modifier
-                                .padding(8.dp)
-                                .size(20.dp),
-                        )
-                    }
+                    AudioToggleChip(
+                        label = strings.sfxLabel,
+                        enabled = state.soundEnabled,
+                        icon = if (state.soundEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
+                        contentDescription = strings.cdSoundToggle,
+                        activeColor = TurquoiseGlow,
+                        onClick = onSoundToggle,
+                        modifier = Modifier.testTag("menu_sound_button"),
+                    )
+                    AudioToggleChip(
+                        label = strings.musicLabel,
+                        enabled = state.musicEnabled,
+                        icon = if (state.musicEnabled) Icons.Filled.MusicNote else Icons.Filled.MusicOff,
+                        contentDescription = strings.cdMusicToggle,
+                        activeColor = AntiqueGold,
+                        onClick = onMusicToggle,
+                        modifier = Modifier.testTag("menu_music_button"),
+                    )
                 }
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
             // Ornamental bronze-turquoise title crest
             Text(
@@ -225,15 +253,34 @@ fun MainMenuOverlay(
                 )
             }
 
-            Spacer(modifier = Modifier.weight(1f))
+            }
 
-            // Bottom play panel
+            Spacer(modifier = Modifier.height(14.dp))
+
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 420.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+            // Character & equipped gear showcase + quick links to Equipment & Bestiary
+            MainMenuHeroGearCard(
+                atlas = atlas,
+                equippedGear = state.equippedGear,
+                ownedItemIds = state.ownedItemIds,
+                ownedCount = state.ownedItemIds.size,
+                totalCount = GearCatalog.items.size,
+                totalSlain = state.bestiaryStats.totalKills,
+                onOpenGear = onOpenGear,
+                onOpenBestiary = onOpenBestiary,
+            )
+
+            // Bottom play panel
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 // Language selector (Türkçe / English) right on the entry screen
                 LanguageSelectorPanel(
@@ -300,7 +347,9 @@ fun MainMenuOverlay(
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(4.dp))
+            }
+            }
         }
     }
 }
@@ -714,6 +763,8 @@ fun PauseOverlay(
     onResume: () -> Unit,
     onRestart: () -> Unit,
     onMainMenu: () -> Unit,
+    onSoundToggle: () -> Unit,
+    onMusicToggle: () -> Unit,
 ) {
     val strings = LocalGameStrings.current
     Box(
@@ -751,7 +802,35 @@ fun PauseOverlay(
                     formatTime(state.elapsedSeconds.toInt()),
                 )
 
-                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    AudioToggleChip(
+                        label = strings.sfxLabel,
+                        enabled = state.soundEnabled,
+                        icon = if (state.soundEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
+                        contentDescription = strings.cdSoundToggle,
+                        activeColor = TurquoiseGlow,
+                        onClick = onSoundToggle,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("pause_sound_button"),
+                    )
+                    AudioToggleChip(
+                        label = strings.musicLabel,
+                        enabled = state.musicEnabled,
+                        icon = if (state.musicEnabled) Icons.Filled.MusicNote else Icons.Filled.MusicOff,
+                        contentDescription = strings.cdMusicToggle,
+                        activeColor = AntiqueGold,
+                        onClick = onMusicToggle,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("pause_music_button"),
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(2.dp))
 
                 Button(
                     onClick = onResume,
@@ -837,7 +916,9 @@ fun GameOverOverlay(
                 .widthIn(max = 390.dp),
         ) {
             Column(
-                modifier = Modifier.padding(24.dp),
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -890,8 +971,21 @@ fun GameOverOverlay(
                     strings.statHighestLevel,
                     "${state.saveRecord.highestLevel}",
                 )
+                if (state.maxCombo >= 2) {
+                    StatBox(
+                        label = strings.maxComboStat,
+                        value = "${state.maxCombo}x",
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("gameover_max_combo"),
+                    )
+                }
 
-                Spacer(modifier = Modifier.height(6.dp))
+                if (state.lastDroppedItems.isNotEmpty()) {
+                    StageDropsCard(items = state.lastDroppedItems)
+                }
+
+                Spacer(modifier = Modifier.height(4.dp))
 
                 Button(
                     onClick = onRestart,
@@ -922,6 +1016,118 @@ fun GameOverOverlay(
                         .fillMaxWidth()
                         .height(48.dp)
                         .testTag("gameover_menu_button"),
+                ) {
+                    Icon(Icons.Outlined.Home, contentDescription = null, tint = MutedSteel)
+                    Spacer(Modifier.size(8.dp))
+                    Text(
+                        strings.mainMenuButton,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MutedSteel,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Celebratory modal shown after defeating a stage boss, confirming that all
+ * collected & auto-equipped items are permanently saved before entering the next map.
+ */
+@Composable
+fun StageClearOverlay(
+    state: GameUiState,
+    onNextStage: () -> Unit,
+    onMainMenu: () -> Unit,
+) {
+    val strings = LocalGameStrings.current
+    val nextStage = StageCatalog.forStage(state.stageNumber + 1)
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(AbyssNight.copy(alpha = 0.86f))
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .padding(24.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MidnightStone.copy(alpha = 0.98f),
+            border = BorderStroke(2.dp, AntiqueGold),
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 420.dp)
+                .testTag("stage_clear_overlay"),
+        ) {
+            Column(
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(4.dp),
+                    color = Color(0xFF34D399).copy(alpha = 0.2f),
+                    border = BorderStroke(1.dp, Color(0xFF34D399)),
+                ) {
+                    Text(
+                        text = strings.stageItemsSavedLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFF34D399),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
+                }
+
+                Text(
+                    text = strings.stageClearTitle,
+                    style = MaterialTheme.typography.displayMedium,
+                    color = AntiqueGold,
+                    textAlign = TextAlign.Center,
+                )
+
+                Text(
+                    text = strings.stageClearSubtitleFormat.format(nextStage.displayName(strings.language)),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Color(nextStage.runeAccentHex),
+                    textAlign = TextAlign.Center,
+                )
+
+                if (state.clearedStageItems.isNotEmpty()) {
+                    StageDropsCard(items = state.clearedStageItems)
+                }
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Button(
+                    onClick = onNextStage,
+                    shape = RoundedCornerShape(6.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = AntiqueGold,
+                        contentColor = AbyssNight,
+                    ),
+                    border = BorderStroke(1.5.dp, Color(nextStage.runeAccentHex)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp)
+                        .testTag("next_stage_button"),
+                ) {
+                    Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                    Spacer(Modifier.size(8.dp))
+                    Text(
+                        text = strings.nextStageButton,
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = onMainMenu,
+                    shape = RoundedCornerShape(6.dp),
+                    border = BorderStroke(1.dp, BronzeBorder),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("stage_clear_menu_button"),
                 ) {
                     Icon(Icons.Outlined.Home, contentDescription = null, tint = MutedSteel)
                     Spacer(Modifier.size(8.dp))
@@ -978,6 +1184,45 @@ private fun StatBox(
                 text = value,
                 style = MaterialTheme.typography.titleLarge,
                 color = ParchmentWhite,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AudioToggleChip(
+    label: String,
+    enabled: Boolean,
+    icon: ImageVector,
+    contentDescription: String,
+    activeColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = RoundedCornerShape(6.dp),
+        color = if (enabled) MidnightStone.copy(alpha = 0.88f) else AbyssNight.copy(alpha = 0.72f),
+        border = BorderStroke(1.dp, if (enabled) activeColor else BronzeBorder.copy(alpha = 0.55f)),
+        modifier = modifier
+            .height(48.dp)
+            .clickable(onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = if (enabled) activeColor else MutedSteel,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (enabled) activeColor else MutedSteel,
+                maxLines = 1,
             )
         }
     }

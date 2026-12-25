@@ -20,6 +20,7 @@ enum class GamePhase {
     PLAYING,
     LEVEL_UP,
     CHEST_REWARD,
+    STAGE_CLEAR,
     PAUSED,
     GAME_OVER,
 }
@@ -94,6 +95,29 @@ data class ChestRewardSnapshot(
     val bonusLabel: String = "",
 )
 
+enum class MapChestArchetype {
+    HP_ONLY,
+    XP_ONLY,
+    ITEM_ONLY,
+    HP_XP,
+    HP_ITEM,
+    XP_ITEM,
+    JACKPOT_ALL,
+}
+
+@Immutable
+data class MapChestLootSnapshot(
+    val chestId: Int,
+    val archetype: MapChestArchetype,
+    val healAmount: Int = 0,
+    val xpAmount: Int = 0,
+    val item: GearItemDef? = null,
+    val isNewItem: Boolean = false,
+    val autoEquipped: Boolean = false,
+    val isUpgrade: Boolean = false,
+    val signature: String,
+)
+
 @Immutable
 data class SaveRecord(
     val bestTimeSeconds: Int = 0,
@@ -101,7 +125,11 @@ data class SaveRecord(
     val highestLevel: Int = 1,
     val totalRuns: Int = 0,
     val soundEnabled: Boolean = true,
+    val musicEnabled: Boolean = true,
     val language: AppLanguage = AppLanguage.TR,
+    val ownedItemIds: Set<String> = GearCatalog.defaultOwnedIds,
+    val equippedGear: EquippedGear = EquippedGear(),
+    val bestiaryStats: BestiaryStats = BestiaryStats(),
 )
 
 @Immutable
@@ -135,7 +163,27 @@ data class GameUiState(
     val isNewBestKills: Boolean = false,
     val runStats: RunStatsSnapshot = RunStatsSnapshot(),
     val soundEnabled: Boolean = true,
+    val musicEnabled: Boolean = true,
     val language: AppLanguage = AppLanguage.TR,
+    val ownedItemIds: Set<String> = GearCatalog.defaultOwnedIds,
+    val equippedGear: EquippedGear = EquippedGear(),
+    val bestiaryStats: BestiaryStats = BestiaryStats(),
+    val lastDroppedItems: List<GearItemDef> = emptyList(),
+    val comboCount: Int = 0,
+    val maxCombo: Int = 0,
+    val comboTimerRatio: Float = 0f,
+    val comboTier: Int = 0,
+    val mapChestToast: MapChestLootSnapshot? = null,
+    // Multi-stage progression & Boss state
+    val stageNumber: Int = 1,
+    val stageKills: Int = 0,
+    val stageKillTarget: Int = 25,
+    val bossActive: Boolean = false,
+    val bossHp: Float = 0f,
+    val bossMaxHp: Float = 0f,
+    val bossBannerTimer: Float = 0f,
+    val clearedStageItems: List<GearItemDef> = emptyList(),
+    val pendingStageItemCount: Int = 0,
 )
 
 data class ArenaBrazier(

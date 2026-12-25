@@ -1,6 +1,9 @@
 package com.example.ergenekon.ui.components
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -21,10 +24,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.VolumeOff
-import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material3.Icon
@@ -33,19 +37,24 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ergenekon.i18n.LocalGameStrings
 import com.example.ergenekon.model.GameUiState
+import com.example.ergenekon.model.MapChestLootSnapshot
 import com.example.ergenekon.model.PassiveBadgeSnapshot
+import com.example.ergenekon.model.StageCatalog
 import com.example.ergenekon.model.WeaponBadgeSnapshot
 import com.example.ui.theme.AbyssNight
 import com.example.ui.theme.AntiqueGold
@@ -249,7 +258,7 @@ fun GameHud(
                         border = BorderStroke(1.dp, BronzeBorder.copy(alpha = 0.8f)),
                     ) {
                         Icon(
-                            imageVector = if (state.soundEnabled) Icons.Filled.VolumeUp else Icons.Filled.VolumeOff,
+                            imageVector = if (state.soundEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
                             contentDescription = strings.cdSoundToggle,
                             tint = if (state.soundEnabled) TurquoiseGlow else MutedSteel,
                             modifier = Modifier
@@ -280,35 +289,356 @@ fun GameHud(
             }
         }
 
-        // Compact weapon & passive relic loadout rows (separate rows avoid horizontal overflow on compact phones)
-        if (state.weapons.isNotEmpty() || state.passives.isNotEmpty()) {
+        // Action combo counter + loadout row
+        if (state.weapons.isNotEmpty() || state.passives.isNotEmpty() || state.comboCount >= 2) {
             Spacer(modifier = Modifier.height(6.dp))
-            Column(
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("hud_loadout_row"),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    if (state.weapons.isNotEmpty()) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            state.weapons.forEach { badge ->
+                                WeaponBadgeChip(badge)
+                            }
+                        }
+                    }
+                    if (state.passives.isNotEmpty()) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            state.passives.forEach { badge ->
+                                PassiveBadgeChip(badge)
+                            }
+                        }
+                    }
+                }
+                if (state.comboCount >= 2) {
+                    ComboCounterBadge(
+                        count = state.comboCount,
+                        tier = state.comboTier,
+                        timerRatio = state.comboTimerRatio,
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        // Stage kill quota bar OR active Stage Boss HP bar
+        val stageDef = StageCatalog.forStage(state.stageNumber)
+        if (state.bossActive && state.bossMaxHp > 0f) {
+            val bossRatio = (state.bossHp / state.bossMaxHp).coerceIn(0f, 1f)
+            Surface(
+                shape = RoundedCornerShape(6.dp),
+                color = AbyssNight.copy(alpha = 0.92f),
+                border = BorderStroke(1.5.dp, Color(0xFFE11D48)),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("hud_loadout_row"),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                    .testTag("hud_boss_bar"),
             ) {
-                if (state.weapons.isNotEmpty()) {
+                Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)) {
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        state.weapons.forEach { badge ->
-                            WeaponBadgeChip(badge)
+                        Text(
+                            text = "♛ ${stageDef.displayBossName(strings.language)}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = AntiqueGold,
+                        )
+                        Text(
+                            text = "${state.bossHp.roundToInt()}/${state.bossMaxHp.roundToInt()}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ParchmentWhite,
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(10.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(Color(0xFF2B0B14)),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(bossRatio)
+                                .background(
+                                    Brush.horizontalGradient(
+                                        listOf(Color(0xFF9F1239), Color(0xFFE11D48), AntiqueGold),
+                                    )
+                                ),
+                        )
+                    }
+                }
+            }
+        } else {
+            val quotaTarget = state.stageKillTarget.coerceAtLeast(1)
+            val quotaRatio = (state.stageKills.toFloat() / quotaTarget).coerceIn(0f, 1f)
+            Surface(
+                shape = RoundedCornerShape(5.dp),
+                color = MidnightStone.copy(alpha = 0.86f),
+                border = BorderStroke(1.dp, Color(stageDef.runeAccentHex).copy(alpha = 0.72f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("hud_stage_quota"),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = "${strings.stageLabelFormat.format(state.stageNumber)} • ${stageDef.displayName(strings.language)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(stageDef.runeAccentHex),
+                        maxLines = 1,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(7.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(AbyssNight),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(quotaRatio)
+                                .background(Color(stageDef.runeAccentHex)),
+                        )
+                    }
+                    Text(
+                        text = "${state.stageKills.coerceAtMost(quotaTarget)}/$quotaTarget",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ParchmentWhite,
+                    )
+                }
+            }
+        }
+
+        // Dramatic Boss Incoming banner
+        if (state.bossBannerTimer > 0f) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Surface(
+                shape = RoundedCornerShape(6.dp),
+                color = Color(0xEE3F0A1A),
+                border = BorderStroke(2.dp, AntiqueGold),
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .testTag("hud_boss_banner"),
+            ) {
+                Text(
+                    text = "♛ ${strings.bossIncomingBanner} ♛",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = AntiqueGold,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp),
+                )
+            }
+        }
+
+        // Non-blocking toast banner when a random map supply chest is opened
+        val mapChestToast = state.mapChestToast
+        if (mapChestToast != null) {
+            Spacer(modifier = Modifier.height(8.dp))
+            MapChestToastCard(
+                loot = mapChestToast,
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+            )
+        }
+    }
+}
+
+@Composable
+private fun MapChestToastCard(
+    loot: MapChestLootSnapshot,
+    modifier: Modifier = Modifier,
+) {
+    val strings = LocalGameStrings.current
+    val item = loot.item
+    val accent = if (item != null) Color(item.rarity.accentHex) else Color(0xFF34D399)
+    val scale = remember { Animatable(0.86f) }
+    LaunchedEffect(loot.chestId) {
+        scale.snapTo(0.86f)
+        scale.animateTo(
+            targetValue = 1f,
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioMediumBouncy,
+                stiffness = Spring.StiffnessMedium,
+            ),
+        )
+    }
+
+    Surface(
+        shape = RoundedCornerShape(6.dp),
+        color = MidnightStone.copy(alpha = 0.94f),
+        border = BorderStroke(1.5.dp, accent),
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = scale.value
+                scaleY = scale.value
+            }
+            .testTag("hud_map_chest_toast"),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Inventory2,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(16.dp),
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = strings.mapChestOpenedTitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFF34D399),
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (loot.healAmount > 0) {
+                        Text(
+                            text = "+${loot.healAmount} HP",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color(0xFF4ADE80),
+                        )
+                    }
+                    if (loot.xpAmount > 0) {
+                        Text(
+                            text = "+${loot.xpAmount} XP",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = TurquoiseGlow,
+                        )
+                    }
+                    if (item != null) {
+                        Text(
+                            text = item.displayName(strings.language),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color(item.rarity.accentHex),
+                        )
+                        if (loot.autoEquipped) {
+                            Surface(
+                                shape = RoundedCornerShape(3.dp),
+                                color = Color(0xFF34D399).copy(alpha = 0.24f),
+                                border = BorderStroke(1.dp, Color(0xFF34D399)),
+                            ) {
+                                Text(
+                                    text = "▲ ${strings.mapChestEquippedTag}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color(0xFF34D399),
+                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
+                                )
+                            }
+                        } else if (loot.isNewItem) {
+                            Surface(
+                                shape = RoundedCornerShape(3.dp),
+                                color = AntiqueGold.copy(alpha = 0.22f),
+                                border = BorderStroke(1.dp, AntiqueGold),
+                            ) {
+                                Text(
+                                    text = strings.mapChestNewItemTag,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = AntiqueGold,
+                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
+                                )
+                            }
                         }
                     }
                 }
-                if (state.passives.isNotEmpty()) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        state.passives.forEach { badge ->
-                            PassiveBadgeChip(badge)
-                        }
-                    }
-                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ComboCounterBadge(
+    count: Int,
+    tier: Int,
+    timerRatio: Float,
+) {
+    val strings = LocalGameStrings.current
+    val accent = when {
+        tier >= 4 -> Color(0xFFFF4D6D)
+        tier == 3 -> AntiqueGold
+        tier == 2 -> Color(0xFFF59E0B)
+        tier == 1 -> TurquoiseGlow
+        else -> ParchmentWhite
+    }
+    val punch = remember { Animatable(1f) }
+    LaunchedEffect(count) {
+        punch.snapTo(1.24f)
+        punch.animateTo(
+            targetValue = 1f,
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioMediumBouncy,
+                stiffness = Spring.StiffnessMedium,
+            ),
+        )
+    }
+
+    Surface(
+        shape = RoundedCornerShape(6.dp),
+        color = MidnightStone.copy(alpha = 0.92f),
+        border = BorderStroke(if (tier >= 1) 1.5.dp else 1.dp, accent),
+        modifier = Modifier
+            .graphicsLayer {
+                scaleX = punch.value
+                scaleY = punch.value
+            }
+            .testTag("hud_combo_badge"),
+    ) {
+        Column(
+            modifier = Modifier
+                .width(88.dp)
+                .padding(horizontal = 8.dp, vertical = 5.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = "${count}x",
+                style = MaterialTheme.typography.titleLarge,
+                color = accent,
+            )
+            Text(
+                text = strings.comboTierTitle(tier),
+                style = MaterialTheme.typography.labelSmall,
+                color = ParchmentWhite,
+                maxLines = 1,
+            )
+            Spacer(modifier = Modifier.height(3.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(AbyssNight),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(timerRatio.coerceIn(0f, 1f))
+                        .background(accent),
+                )
             }
         }
     }

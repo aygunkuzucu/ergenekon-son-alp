@@ -85,4 +85,19 @@ object GameConfig {
     const val ELITE_SPAWN_INTERVAL_SEC = 34f
     const val ELITE_HP_MULTIPLIER = 3.2f
     const val ELITE_XP_MULTIPLIER = 3
+
+    // Random map supply chests (distinct from elite evolution chests)
+    const val MAX_ACTIVE_MAP_CHESTS = 5
+    const val MAP_CHEST_INITIAL_COUNT = 4
+    const val MAP_CHEST_SPAWN_INTERVAL_SEC = 18f
+    const val MAP_CHEST_MIN_PLAYER_DIST = 180f
+    const val MAP_CHEST_WALL_MARGIN = 110f
+
+    // Multi-stage progression & Boss fight tuning
+    const val BOSS_BANNER_DURATION_SEC = 2.6f
+    const val BOSS_RADIUS_MULTIPLIER = 1.65f
+    const val BOSS_DAMAGE_MULTIPLIER = 1.65f
+    const val BOSS_XP_MULTIPLIER = 12
+    const val BOSS_MAX_ESCORT_ENEMIES = 32
+    const val STAGE_CLEAR_HEAL_RATIO = 0.45f
 }

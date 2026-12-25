@@ -12,6 +12,7 @@ import com.example.ergenekon.engine.Particle
 import com.example.ergenekon.engine.PlayerEntity
 import com.example.ergenekon.engine.XpGem
 import com.example.ergenekon.model.ChestRewardSnapshot
+import com.example.ergenekon.model.EnemyType
 import com.example.ergenekon.model.WeaponBadgeSnapshot
 import kotlin.math.PI
 import kotlin.math.atan2
@@ -46,6 +47,8 @@ class WeaponManager(
 
     // Callbacks hook into GameEngine without allocating per frame
     var onScreenShake: ((Float) -> Unit)? = null
+    var onEnemyKilledWithInfo: ((EnemyType, Boolean) -> Unit)? = null
+    var onBossKilled: ((Float, Float) -> Unit)? = null
 
     // Reusable output slot set by update() when a chest is opened (avoids per-frame Pair allocation)
     var lastClaimedChestReward: ChestRewardSnapshot? = null
@@ -878,8 +881,9 @@ class WeaponManager(
             val dx = enemy.x - sourceX
             val dy = enemy.y - sourceY
             val dist = hypot(dx, dy).coerceAtLeast(0.001f)
-            enemy.knockVx += (dx / dist) * knockback
-            enemy.knockVy += (dy / dist) * knockback
+            val kbMult = if (enemy.isBoss) 0.14f else 1.0f
+            enemy.knockVx += (dx / dist) * knockback * kbMult
+            enemy.knockVy += (dy / dist) * knockback * kbMult
         }
 
         damageTextPool.obtain()?.init(
@@ -897,17 +901,22 @@ class WeaponManager(
             val dropXp = enemy.xpValue
             val dropSeed = enemy.id * 0.7f
             val wasElite = enemy.isElite
+            val wasBoss = enemy.isBoss
+            val killedType = enemy.type
             enemyPool.releaseAtActiveIndex(activeIndex)
             experienceSystem.spawnGem(gemPool, dropX, dropY, dropXp, dropSeed)
             EffectsHelper.burstParticles(
-                particlePool, dropX, dropY, count = if (wasElite) 16 else 8,
-                speedMin = 50f, speedMax = if (wasElite) 210f else 155f,
-                colorA = tint, colorB = COLOR_GOLD, size = if (wasElite) 6f else 5f,
+                particlePool, dropX, dropY, count = if (wasBoss) 28 else if (wasElite) 16 else 8,
+                speedMin = 50f, speedMax = if (wasBoss) 280f else if (wasElite) 210f else 155f,
+                colorA = tint, colorB = COLOR_GOLD, size = if (wasBoss) 8f else if (wasElite) 6f else 5f,
                 random = random,
             )
-            if (wasElite) {
+            if (wasBoss) {
+                onBossKilled?.invoke(dropX, dropY)
+            } else if (wasElite) {
                 maybeSpawnChestFromElite(dropX, dropY, elapsedSeconds)
             }
+            onEnemyKilledWithInfo?.invoke(killedType, wasElite || wasBoss)
             soundEngine.playKill()
             return true
         }

@@ -99,6 +99,59 @@ class DamageText : Poolable {
     }
 }
 
+/**
+ * Pooled expanding crisp impact ring + optional diagonal cross-flash
+ * for punchy action hit, crit, kill, and combo-milestone feedback.
+ */
+class ImpactRing : Poolable {
+    override var active: Boolean = false
+    override var poolSlot: Int = -1
+    override var activeIndex: Int = -1
+
+    var x: Float = 0f
+    var y: Float = 0f
+    var startRadius: Float = 8f
+    var endRadius: Float = 44f
+    var strokeWidth: Float = 4f
+    var age: Float = 0f
+    var lifetime: Float = 0.22f
+    var color: Color = Color(0xFF22D3EE)
+    var drawCrossFlash: Boolean = false
+
+    fun init(
+        spawnX: Float,
+        spawnY: Float,
+        fromRadius: Float,
+        toRadius: Float,
+        width: Float,
+        life: Float,
+        tint: Color,
+        crossFlash: Boolean = false,
+    ) {
+        x = spawnX
+        y = spawnY
+        startRadius = fromRadius
+        endRadius = toRadius
+        strokeWidth = width
+        age = 0f
+        lifetime = life.coerceAtLeast(0.05f)
+        color = tint
+        drawCrossFlash = crossFlash
+    }
+
+    val progress: Float get() = (age / lifetime).coerceIn(0f, 1f)
+    val currentRadius: Float get() = startRadius + (endRadius - startRadius) * (1f - (1f - progress) * (1f - progress))
+    val alpha: Float get() = (1f - progress).coerceIn(0f, 1f)
+
+    override fun reset() {
+        x = 0f
+        y = 0f
+        age = 0f
+        lifetime = 0.22f
+        drawCrossFlash = false
+    }
+}
+
 object EffectsHelper {
     private const val TWO_PI = (Math.PI * 2.0).toFloat()
 
@@ -160,6 +213,20 @@ object EffectsHelper {
             d.y += d.vy * dt
             d.vy *= damping
             if (d.age >= d.lifetime) {
+                pool.releaseAtActiveIndex(i)
+            }
+            i--
+        }
+    }
+
+    fun updateImpactRings(dt: Float, pool: ObjectPool<ImpactRing>) {
+        if (!dt.isFinite() || dt <= 0f) return
+        val active = pool.active
+        var i = active.lastIndex
+        while (i >= 0) {
+            val r = active[i]
+            r.age += dt
+            if (r.age >= r.lifetime) {
                 pool.releaseAtActiveIndex(i)
             }
             i--

@@ -37,12 +37,16 @@ import com.example.ergenekon.i18n.GameStrings
 import com.example.ergenekon.i18n.LocalGameStrings
 import com.example.ergenekon.model.GamePhase
 import com.example.ergenekon.renderer.GameCanvas
+import com.example.ergenekon.renderer.PixelSpriteAtlas
+import com.example.ergenekon.ui.components.BestiaryOverlay
 import com.example.ergenekon.ui.components.ChestRewardOverlay
 import com.example.ergenekon.ui.components.GameHud
 import com.example.ergenekon.ui.components.GameOverOverlay
+import com.example.ergenekon.ui.components.HeroGearOverlay
 import com.example.ergenekon.ui.components.LevelUpOverlay
 import com.example.ergenekon.ui.components.MainMenuOverlay
 import com.example.ergenekon.ui.components.PauseOverlay
+import com.example.ergenekon.ui.components.StageClearOverlay
 import com.example.ergenekon.ui.components.VirtualJoystick
 import com.example.ergenekon.viewmodel.GameViewModel
 
@@ -53,6 +57,9 @@ import com.example.ergenekon.viewmodel.GameViewModel
 @Composable
 fun ErgenekonGameScreen(viewModel: GameViewModel) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val atlas = remember { PixelSpriteAtlas() }
+    var showGearOverlay by remember { mutableStateOf(false) }
+    var showBestiaryOverlay by remember { mutableStateOf(false) }
     var frameTick by remember { mutableLongStateOf(0L) }
     val focusRequester = remember { FocusRequester() }
 
@@ -74,15 +81,18 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
         viewModel.setMovementInput(finalX, finalY)
     }
 
-    // Back button behavior for sub-states
-    BackHandler(enabled = state.phase != GamePhase.MAIN_MENU) {
-        when (state.phase) {
-            GamePhase.PLAYING -> viewModel.pauseGame()
-            GamePhase.PAUSED -> viewModel.resumeGame()
-            GamePhase.GAME_OVER -> viewModel.returnToMenu()
-            GamePhase.LEVEL_UP -> Unit // Player picks one blessing to continue
-            GamePhase.CHEST_REWARD -> viewModel.dismissChestReward()
-            GamePhase.MAIN_MENU -> Unit
+    // Back button behavior for sub-screens and overlays
+    BackHandler(enabled = state.phase != GamePhase.MAIN_MENU || showGearOverlay || showBestiaryOverlay) {
+        when {
+            showGearOverlay -> showGearOverlay = false
+            showBestiaryOverlay -> showBestiaryOverlay = false
+            state.phase == GamePhase.PLAYING -> viewModel.pauseGame()
+            state.phase == GamePhase.PAUSED -> viewModel.resumeGame()
+            state.phase == GamePhase.GAME_OVER -> viewModel.returnToMenu()
+            state.phase == GamePhase.LEVEL_UP -> Unit // Player picks one blessing to continue
+            state.phase == GamePhase.CHEST_REWARD -> viewModel.dismissChestReward()
+            state.phase == GamePhase.STAGE_CLEAR -> Unit // Player chooses next map or menu
+            state.phase == GamePhase.MAIN_MENU -> Unit
         }
     }
 
@@ -166,16 +176,48 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
             engine = viewModel.engine,
             frameTick = frameTick,
             modifier = Modifier.fillMaxSize(),
+            atlas = atlas,
         )
 
         when (state.phase) {
             GamePhase.MAIN_MENU -> {
                 MainMenuOverlay(
                     state = state,
-                    onPlayClick = { viewModel.startGame() },
+                    atlas = atlas,
+                    onPlayClick = {
+                        showGearOverlay = false
+                        showBestiaryOverlay = false
+                        viewModel.startGame()
+                    },
                     onSoundToggle = { viewModel.toggleSound() },
+                    onMusicToggle = { viewModel.toggleMusic() },
                     onLanguageSelect = { viewModel.setLanguage(it) },
+                    onOpenGear = {
+                        showBestiaryOverlay = false
+                        showGearOverlay = true
+                    },
+                    onOpenBestiary = {
+                        showGearOverlay = false
+                        showBestiaryOverlay = true
+                    },
                 )
+                if (showGearOverlay) {
+                    HeroGearOverlay(
+                        atlas = atlas,
+                        ownedItemIds = state.ownedItemIds,
+                        equippedGear = state.equippedGear,
+                        onEquip = { viewModel.equipItem(it) },
+                        onUnequip = { viewModel.unequipSlot(it) },
+                        onClose = { showGearOverlay = false },
+                    )
+                }
+                if (showBestiaryOverlay) {
+                    BestiaryOverlay(
+                        atlas = atlas,
+                        stats = state.bestiaryStats,
+                        onClose = { showBestiaryOverlay = false },
+                    )
+                }
             }
 
             GamePhase.PLAYING -> {
@@ -228,6 +270,14 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
                 }
             }
 
+            GamePhase.STAGE_CLEAR -> {
+                StageClearOverlay(
+                    state = state,
+                    onNextStage = { viewModel.proceedToNextStage() },
+                    onMainMenu = { viewModel.returnToMenu() },
+                )
+            }
+
             GamePhase.PAUSED -> {
                 GameHud(
                     state = state,
@@ -240,6 +290,8 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
                     onResume = { viewModel.resumeGame() },
                     onRestart = { viewModel.startGame() },
                     onMainMenu = { viewModel.returnToMenu() },
+                    onSoundToggle = { viewModel.toggleSound() },
+                    onMusicToggle = { viewModel.toggleMusic() },
                 )
             }
 

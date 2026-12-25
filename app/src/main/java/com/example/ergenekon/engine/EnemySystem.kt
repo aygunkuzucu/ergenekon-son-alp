@@ -2,6 +2,7 @@ package com.example.ergenekon.engine
 
 import com.example.ergenekon.config.GameConfig
 import com.example.ergenekon.model.EnemyType
+import com.example.ergenekon.model.StageDef
 import kotlin.math.floor
 import kotlin.math.hypot
 
@@ -33,6 +34,7 @@ class EnemyEntity : Poolable {
 
     // Phase 2: Elite status & weapon status effects
     var isElite: Boolean = false
+    var isBoss: Boolean = false
     var slowTimer: Float = 0f
     var slowMultiplier: Float = 1f
     var burnTimer: Float = 0f
@@ -73,6 +75,7 @@ class EnemyEntity : Poolable {
         animTime = (nextId % 11) * 0.37f
         hitFlashTimer = 0f
         isElite = elite
+        isBoss = false
         slowTimer = 0f
         slowMultiplier = 1f
         burnTimer = 0f
@@ -111,6 +114,31 @@ class EnemyEntity : Poolable {
         hp = maxHp
     }
 
+    fun initAsBoss(
+        nextId: Int,
+        stageDef: StageDef,
+        spawnX: Float,
+        spawnY: Float,
+    ) {
+        val stageScale = 1f + (stageDef.stageNumber - 1) * 0.25f
+        init(
+            nextId = nextId,
+            enemyType = stageDef.bossType,
+            spawnX = spawnX,
+            spawnY = spawnY,
+            difficultyScale = stageScale,
+            elite = false,
+        )
+        isBoss = true
+        isElite = false
+        radius *= GameConfig.BOSS_RADIUS_MULTIPLIER
+        maxHp *= stageDef.bossHpMultiplier
+        hp = maxHp
+        speed *= 1.05f
+        contactDamage *= GameConfig.BOSS_DAMAGE_MULTIPLIER
+        xpValue *= GameConfig.BOSS_XP_MULTIPLIER
+    }
+
     override fun reset() {
         id = 0
         x = 0f
@@ -122,6 +150,7 @@ class EnemyEntity : Poolable {
         hitFlashTimer = 0f
         animTime = 0f
         isElite = false
+        isBoss = false
         slowTimer = 0f
         slowMultiplier = 1f
         burnTimer = 0f

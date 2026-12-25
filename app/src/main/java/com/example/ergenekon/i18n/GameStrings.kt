@@ -3,6 +3,9 @@ package com.example.ergenekon.i18n
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.example.ergenekon.model.AppLanguage
 import com.example.ergenekon.model.ChestRewardSnapshot
+import com.example.ergenekon.model.EnemyType
+import com.example.ergenekon.model.GearRarity
+import com.example.ergenekon.model.GearSlot
 import com.example.ergenekon.model.UpgradeOption
 import com.example.ergenekon.model.UpgradeType
 
@@ -22,7 +25,50 @@ data class GameStrings(
     val languageLabel: String,
     val cdMenuHero: String,
     val cdSoundToggle: String,
+    val cdMusicToggle: String,
+    val sfxLabel: String,
+    val musicLabel: String,
+    val comboLabel: String,
+    val maxComboStat: String,
+    val comboTier1: String,
+    val comboTier2: String,
+    val comboTier3: String,
+    val comboTier4: String,
     val cdPause: String,
+    // Meta: Gear & Bestiary
+    val gearButton: String,
+    val bestiaryButton: String,
+    val heroGearTitle: String,
+    val bestiaryTitle: String,
+    val bestiarySubtitle: String,
+    val slotWeapon: String,
+    val slotArmor: String,
+    val slotTalisman: String,
+    val emptySlot: String,
+    val equippedLabel: String,
+    val equipAction: String,
+    val unequipAction: String,
+    val ownedCountFormat: String,
+    val totalBonusesLabel: String,
+    val noBonusesLabel: String,
+    val inventoryHeader: String,
+    val tapSlotHint: String,
+    val closeButton: String,
+    val stageDropsTitle: String,
+    val bestiaryUndiscovered: String,
+    val bestiarySlainFormat: String,
+    val bestiaryTotalFormat: String,
+    val bestiaryEliteTitle: String,
+    val bestiaryEliteLore: String,
+    val karaburaLore: String,
+    val alkarisiLore: String,
+    val gulyabaniLore: String,
+    val rarityCommon: String,
+    val rarityRare: String,
+    val rarityEpic: String,
+    val rarityLegendary: String,
+    val cdClose: String,
+    val cdHeroSprite: String,
     // HUD
     val levelPrefix: String,
     val xpSuffix: String,
@@ -42,6 +88,18 @@ data class GameStrings(
     val claimRewardButton: String,
     val chestUpgradedSubtitle: String,
     val chestXpSubtitleFormat: String,
+    val mapChestOpenedTitle: String,
+    val mapChestNewItemTag: String,
+    val mapChestEquippedTag: String,
+    val gearUpgradeTag: String,
+    val gearUpgradeDeltaFormat: String,
+    val stageLabelFormat: String,
+    val bossIncomingBanner: String,
+    val stageClearTitle: String,
+    val stageClearSubtitleFormat: String,
+    val stageItemsSavedLabel: String,
+    val nextStageButton: String,
+    val stageUncommittedHint: String,
     // Pause
     val pausedTitle: String,
     val resumeButton: String,
@@ -62,6 +120,42 @@ data class GameStrings(
     val statHighestLevel: String,
 ) {
     fun formatLevelReached(level: Int): String = levelReachedFormat.format(level)
+    fun formatOwnedCount(owned: Int, total: Int): String = ownedCountFormat.format(owned, total)
+    fun formatSlainCount(count: Int): String = bestiarySlainFormat.format(count)
+    fun formatBestiaryTotal(count: Int): String = bestiaryTotalFormat.format(count)
+
+    fun comboTierTitle(tier: Int): String = when {
+        tier >= 4 -> comboTier4
+        tier == 3 -> comboTier3
+        tier == 2 -> comboTier2
+        tier == 1 -> comboTier1
+        else -> comboLabel
+    }
+
+    fun slotLabel(slot: GearSlot): String = when (slot) {
+        GearSlot.WEAPON -> slotWeapon
+        GearSlot.ARMOR -> slotArmor
+        GearSlot.TALISMAN -> slotTalisman
+    }
+
+    fun rarityLabel(rarity: GearRarity): String = when (rarity) {
+        GearRarity.COMMON -> rarityCommon
+        GearRarity.RARE -> rarityRare
+        GearRarity.EPIC -> rarityEpic
+        GearRarity.LEGENDARY -> rarityLegendary
+    }
+
+    fun enemyTitle(type: EnemyType): String = when (type) {
+        EnemyType.KARABURA -> "KARABURA"
+        EnemyType.ALKARISI -> "ALKARISI"
+        EnemyType.GULYABANI -> "GULYABANI"
+    }
+
+    fun enemyLore(type: EnemyType): String = when (type) {
+        EnemyType.KARABURA -> karaburaLore
+        EnemyType.ALKARISI -> alkarisiLore
+        EnemyType.GULYABANI -> gulyabaniLore
+    }
 
     fun localizeUpgrade(option: UpgradeOption): UpgradeOption {
         if (language == AppLanguage.EN) return option
@@ -163,7 +257,49 @@ data class GameStrings(
             languageLabel = "LANGUAGE",
             cdMenuHero = "Ancient Ergenekon valley gate with Alp warrior",
             cdSoundToggle = "Toggle sound effects",
+            cdMusicToggle = "Toggle background music",
+            sfxLabel = "SFX",
+            musicLabel = "MUSIC",
+            comboLabel = "COMBO",
+            maxComboStat = "MAX COMBO",
+            comboTier1 = "SURGE!",
+            comboTier2 = "FURY!",
+            comboTier3 = "WOLF RAGE!",
+            comboTier4 = "TENGRI!",
             cdPause = "Pause game",
+            gearButton = "GEAR",
+            bestiaryButton = "BESTIARY",
+            heroGearTitle = "ALP'S LOADOUT",
+            bestiaryTitle = "BESTIARY",
+            bestiarySubtitle = "Chronicle of the Slain",
+            slotWeapon = "WEAPON",
+            slotArmor = "ARMOR",
+            slotTalisman = "CHARM",
+            emptySlot = "Empty",
+            equippedLabel = "WORN",
+            equipAction = "EQUIP",
+            unequipAction = "REMOVE",
+            ownedCountFormat = "%d / %d OWNED",
+            totalBonusesLabel = "ACTIVE GEAR BONUSES",
+            noBonusesLabel = "No gear bonuses active",
+            inventoryHeader = "OWNED ITEMS",
+            tapSlotHint = "Tap slot to remove",
+            closeButton = "CLOSE",
+            stageDropsTitle = "STAGE-END DROPS",
+            bestiaryUndiscovered = "Slay this creature in the valley to reveal its chronicle.",
+            bestiarySlainFormat = "SLAIN: %d",
+            bestiaryTotalFormat = "TOTAL %d",
+            bestiaryEliteTitle = "ANCIENT ELITE",
+            bestiaryEliteLore = "Gold-crowned champion forged by dark steppe spirits. Always guards relics and drops ancient chests.",
+            karaburaLore = "Swift shadow hound born of volcanic ash. Hunts in relentless packs around the valley braziers.",
+            alkarisiLore = "Hovering turquoise wraith drifting across the night sky with chilling steppe whispers.",
+            gulyabaniLore = "Iron-horned colossus stalking the ruins of Ergenekon with towering strength and heavy armor.",
+            rarityCommon = "COMMON",
+            rarityRare = "RARE",
+            rarityEpic = "EPIC",
+            rarityLegendary = "LEGEND",
+            cdClose = "Close panel",
+            cdHeroSprite = "Alp pixel art character",
             levelPrefix = "LV",
             xpSuffix = "XP",
             wavePrefix = "WAVE",
@@ -180,6 +316,18 @@ data class GameStrings(
             claimRewardButton = "CLAIM REWARD",
             chestUpgradedSubtitle = "Ancient relic forged your weapon stronger & restored %s HP.",
             chestXpSubtitleFormat = "Restored %s HP and awakened +%s ancestral XP.",
+            mapChestOpenedTitle = "VALLEY CHEST",
+            mapChestNewItemTag = "NEW",
+            mapChestEquippedTag = "EQUIPPED",
+            gearUpgradeTag = "UPGRADE",
+            gearUpgradeDeltaFormat = "+%d PWR",
+            stageLabelFormat = "STAGE %d",
+            bossIncomingBanner = "STAGE BOSS APPEARED!",
+            stageClearTitle = "STAGE CLEARED!",
+            stageClearSubtitleFormat = "Next Map: %s",
+            stageItemsSavedLabel = "ITEMS SAVED PERMANENTLY",
+            nextStageButton = "NEXT MAP",
+            stageUncommittedHint = "Clear stage boss to keep loot!",
             pausedTitle = "PAUSED",
             resumeButton = "RESUME",
             restartButton = "RISE AGAIN",
@@ -209,7 +357,49 @@ data class GameStrings(
             languageLabel = "DİL",
             cdMenuHero = "Alp savaşçısıyla kadim Ergenekon vadi kapısı",
             cdSoundToggle = "Ses efektlerini aç/kapat",
+            cdMusicToggle = "Arkaplan müziğini aç/kapat",
+            sfxLabel = "SES",
+            musicLabel = "MÜZİK",
+            comboLabel = "KOMBO",
+            maxComboStat = "EN İYİ KOMBO",
+            comboTier1 = "ATILIM!",
+            comboTier2 = "GAZAP!",
+            comboTier3 = "BOZKURT!",
+            comboTier4 = "TENGRİ!",
             cdPause = "Oyunu duraklat",
+            gearButton = "EŞYALAR",
+            bestiaryButton = "ANI DEFTERİ",
+            heroGearTitle = "ALP'İN TEÇHİZATI",
+            bestiaryTitle = "ANI DEFTERİ",
+            bestiarySubtitle = "Yenilen Yaratıkların Kaydı",
+            slotWeapon = "SİLAH",
+            slotArmor = "ZIRH",
+            slotTalisman = "TILSIM",
+            emptySlot = "Boş",
+            equippedLabel = "TAKILI",
+            equipAction = "TAK",
+            unequipAction = "ÇIKAR",
+            ownedCountFormat = "%d / %d EŞYA",
+            totalBonusesLabel = "AKTİF TEÇHİZAT BONUSLARI",
+            noBonusesLabel = "Aktif eşya bonusu yok",
+            inventoryHeader = "SAHİP OLUNAN EŞYALAR",
+            tapSlotHint = "Çıkarmak için yuvaya dokun",
+            closeButton = "KAPAT",
+            stageDropsTitle = "BÖLÜM SONU DÜŞEN EŞYALAR",
+            bestiaryUndiscovered = "Anı defterinde açmak için bu yaratığı vadide alt et.",
+            bestiarySlainFormat = "YENİLEN: %d",
+            bestiaryTotalFormat = "TOPLAM %d",
+            bestiaryEliteTitle = "KADİM ELİT",
+            bestiaryEliteLore = "Altın taçlı karanlık bozkır muhafızı. Kadim sandıkları korur ve güçlü yadigârlar bırakır.",
+            karaburaLore = "Karanlık küllerden doğan hızlı gölge kurdu. Vadideki ateş çanaklarının etrafında sürü halinde avlanır.",
+            alkarisiLore = "Gece göğünde süzülen turkuaz bozkır hayaleti. Dondurucu fısıltısıyla avının üzerine çöker.",
+            gulyabaniLore = "Ergenekon harabelerinde dolaşan demir boynuzlu dev. Kalın zırhı ve ağır adımlarıyla önüne çıkanı ezer.",
+            rarityCommon = "SIRADAN",
+            rarityRare = "NADİR",
+            rarityEpic = "DESTANSI",
+            rarityLegendary = "EFSANE",
+            cdClose = "Paneli kapat",
+            cdHeroSprite = "Alp piksel karakter görünümü",
             levelPrefix = "SV",
             xpSuffix = "TP",
             wavePrefix = "DALGA",
@@ -226,6 +416,18 @@ data class GameStrings(
             claimRewardButton = "ÖDÜLÜ AL",
             chestUpgradedSubtitle = "Kadim yadigâr silahını güçlendirdi ve %s CAN yeniledi.",
             chestXpSubtitleFormat = "%s CAN yenilendi ve +%s ata tecrübesi kazanıldı.",
+            mapChestOpenedTitle = "VADİ SANDIĞI",
+            mapChestNewItemTag = "YENİ",
+            mapChestEquippedTag = "KUŞANILDI",
+            gearUpgradeTag = "YÜKSELTME",
+            gearUpgradeDeltaFormat = "+%d GÜÇ",
+            stageLabelFormat = "BÖLÜM %d",
+            bossIncomingBanner = "BÖLÜM PATRONU GELDİ!",
+            stageClearTitle = "BÖLÜM GEÇİLDİ!",
+            stageClearSubtitleFormat = "Sonraki Harita: %s",
+            stageItemsSavedLabel = "EŞYALAR KALICI KAYDEDİLDİ",
+            nextStageButton = "SONRAKİ HARİTA",
+            stageUncommittedHint = "Eşyalar bölüm geçilince kalıcı olur!",
             pausedTitle = "DURAKLATILDI",
             resumeButton = "DEVAM ET",
             restartButton = "YENİDEN DOĞ",

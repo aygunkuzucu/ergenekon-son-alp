@@ -1,14 +1,23 @@
 package com.example.ergenekon.engine
 
+import androidx.compose.ui.graphics.Color
 import com.example.ergenekon.audio.SoundPlayer
 import com.example.ergenekon.config.GameConfig
 import com.example.ergenekon.engine.weapons.WeaponManager
 import com.example.ergenekon.model.ArenaBrazier
 import com.example.ergenekon.model.ArenaObelisk
+import com.example.ergenekon.model.BestiaryStats
 import com.example.ergenekon.model.ChestRewardSnapshot
+import com.example.ergenekon.model.EnemyType
+import com.example.ergenekon.model.EquippedGear
 import com.example.ergenekon.model.FloorRune
 import com.example.ergenekon.model.GamePhase
+import com.example.ergenekon.model.GearBonuses
+import com.example.ergenekon.model.GearCatalog
+import com.example.ergenekon.model.MapChestLootSnapshot
 import com.example.ergenekon.model.RunStatsSnapshot
+import com.example.ergenekon.model.StageCatalog
+import com.example.ergenekon.model.StageDef
 import com.example.ergenekon.model.UpgradeOption
 import kotlin.math.PI
 import kotlin.math.cos
@@ -29,6 +38,7 @@ class GameEngine(
     val enemySpawner = EnemySpawner(random = random)
     val weaponSystem = WeaponSystem()
     val weaponManager = WeaponManager(random = random)
+    val mapChestSystem = MapChestSystem(random = random)
     val combatSystem = CombatSystem(random = random)
     val experienceSystem = ExperienceSystem(random = random)
 
@@ -36,6 +46,7 @@ class GameEngine(
     val gemPool = ObjectPool(GameConfig.MAX_ACTIVE_GEMS) { XpGem() }
     val particlePool = ObjectPool(GameConfig.MAX_ACTIVE_PARTICLES) { Particle() }
     val damageTextPool = ObjectPool(GameConfig.MAX_ACTIVE_DAMAGE_TEXTS) { DamageText() }
+    val impactRingPool = ObjectPool(MAX_IMPACT_RINGS) { ImpactRing() }
 
     // Camera state smoothly tracks Alp with subtle screen shake
     var cameraX: Float = 0f
@@ -43,9 +54,60 @@ class GameEngine(
     var screenShake: Float = 0f
     var worldTime: Float = 0f
 
+    // Action combat feel: brief hitstop & radial impact flash
+    var hitstopTimer: Float = 0f
+        private set
+    private var hitstopCooldown: Float = 0f
+    var impactFlashAlpha: Float = 0f
+        private set
+    var impactFlashColor: Color = COLOR_GOLD
+        private set
+
+    // Combo system
+    var comboCount: Int = 0
+        private set
+    var maxCombo: Int = 0
+        private set
+    var comboTimer: Float = 0f
+        private set
+    val comboTimerRatio: Float
+        get() = (comboTimer / COMBO_DURATION_SEC).coerceIn(0f, 1f)
+    val comboTier: Int
+        get() = computeComboTier(comboCount)
+    val comboDamageMultiplier: Float
+        get() = 1f + comboTier * 0.05f
+
     // Run metrics
     var elapsedSeconds: Float = 0f
     var kills: Int = 0
+    private var runKaraburaKills: Int = 0
+    private var runAlkarisiKills: Int = 0
+    private var runGulyabaniKills: Int = 0
+    private var runEliteKills: Int = 0
+    private var equippedBonuses: GearBonuses = GearBonuses()
+    private var ownedItemIdsSnapshot: Set<String> = GearCatalog.defaultOwnedIds
+
+    // Multi-stage progression & Boss fight state
+    var currentStage: Int = 1
+        private set
+    val currentStageDef: StageDef
+        get() = StageCatalog.forStage(currentStage)
+    var stageKills: Int = 0
+        private set
+    val stageKillTarget: Int
+        get() = currentStageDef.killTarget
+    var bossSpawned: Boolean = false
+        private set
+    var activeBossHp: Float = 0f
+        private set
+    var activeBossMaxHp: Float = 0f
+        private set
+    var bossBannerTimer: Float = 0f
+        private set
+    private var stageClearPending: Boolean = false
+    val isBossActive: Boolean
+        get() = bossSpawned && activeBossHp > 0f && !stageClearPending
+
     var phase: GamePhase = GamePhase.MAIN_MENU
         private set
     var pendingChoices: List<UpgradeOption> = emptyList()
@@ -65,53 +127,324 @@ class GameEngine(
     private var onGameOverCallback: ((timeSeconds: Int, kills: Int, level: Int) -> Unit)? = null
     private var onLevelUpCallback: ((choices: List<UpgradeOption>) -> Unit)? = null
     private var onChestRewardCallback: ((reward: ChestRewardSnapshot) -> Unit)? = null
+    private var onMapChestLootCallback: ((loot: MapChestLootSnapshot) -> Unit)? = null
+    private var onStageClearCallback: ((stageNumber: Int) -> Unit)? = null
     private var gameOverDispatched: Boolean = false
 
     // Pre-allocated callbacks object to avoid allocating every frame inside step()
     private val combatCallbacks = CombatSystem.CombatCallbacks(
         onEnemyHit = { soundEngine.playHit() },
         onEnemyKilled = { soundEngine.playKill() },
-        onPlayerHurt = { soundEngine.playHurt() },
+        onPlayerHurt = {
+            soundEngine.playHurt()
+            triggerImpactFlash(COLOR_CRIMSON, 0.32f)
+        },
         onScreenShake = { amount -> screenShake = maxOf(screenShake, amount) },
-        onEliteKilled = { ex, ey -> weaponManager.maybeSpawnChestFromElite(ex, ey, elapsedSeconds) },
+        onEliteKilled = { ex, ey ->
+            weaponManager.maybeSpawnChestFromElite(ex, ey, elapsedSeconds)
+            triggerImpactFlash(COLOR_GOLD, 0.28f)
+        },
+        onBossKilled = { _, _ ->
+            markBossDefeated()
+        },
+        onEnemyKilledWithInfo = { type, isElite ->
+            recordBestiaryKill(type, isElite)
+            recordComboKill()
+        },
+        onCritHit = {
+            soundEngine.playCritHit()
+            triggerImpactFlash(COLOR_GOLD, 0.14f)
+        },
+        onImpactRing = { x, y, fromR, toR, width, life, color, crossFlash ->
+            impactRingPool.obtain()?.init(x, y, fromR, toR, width, life, color, crossFlash)
+        },
+        onHitstop = { duration -> requestHitstop(duration) },
+        comboDamageMultiplier = { comboDamageMultiplier },
     )
 
     init {
         weaponManager.onScreenShake = { amount -> screenShake = maxOf(screenShake, amount) }
+        weaponManager.onEnemyKilledWithInfo = { type, isElite ->
+            recordBestiaryKill(type, isElite)
+            recordComboKill()
+        }
+        weaponManager.onBossKilled = { _, _ ->
+            markBossDefeated()
+        }
+    }
+
+    private fun markBossDefeated() {
+        stageClearPending = true
+        activeBossHp = 0f
+        bossBannerTimer = 0f
+        triggerImpactFlash(COLOR_GOLD, 0.40f)
+    }
+
+    fun setEquippedGear(equipped: EquippedGear) {
+        equippedBonuses = equipped.computeBonuses()
+    }
+
+    /**
+     * Applies an in-run auto-equip gear upgrade immediately without restarting the run
+     * or double-stacking existing bonuses.
+     */
+    fun applyLiveGearChange(newEquipped: EquippedGear) {
+        val oldB = equippedBonuses
+        val newB = newEquipped.computeBonuses()
+        equippedBonuses = newB
+
+        val deltaDmg = newB.bonusDamage - oldB.bonusDamage
+        if (deltaDmg != 0f) {
+            weaponSystem.baseDamage = (weaponSystem.baseDamage + deltaDmg).coerceAtLeast(GameConfig.WEAPON_BASE_DAMAGE)
+        }
+        val deltaHp = newB.bonusMaxHp - oldB.bonusMaxHp
+        if (deltaHp != 0f) {
+            player.maxHp = (player.maxHp + deltaHp).coerceAtLeast(GameConfig.PLAYER_BASE_MAX_HP)
+            player.hp = (player.hp + if (deltaHp > 0f) deltaHp else 0f).coerceAtMost(player.maxHp)
+        }
+        val deltaSpd = newB.bonusMoveSpeed - oldB.bonusMoveSpeed
+        if (deltaSpd != 0f) {
+            player.moveSpeed = (player.moveSpeed + deltaSpd).coerceIn(120f, 380f)
+        }
+        val oldMult = (1f - oldB.bonusAttackSpeedPct).coerceAtLeast(0.45f)
+        val newMult = (1f - newB.bonusAttackSpeedPct).coerceAtLeast(0.45f)
+        if (oldMult != newMult) {
+            weaponSystem.cooldown = (weaponSystem.cooldown / oldMult * newMult)
+                .coerceAtLeast(GameConfig.WEAPON_MIN_COOLDOWN)
+        }
+        val deltaPull = newB.bonusPickupRadius - oldB.bonusPickupRadius
+        if (deltaPull != 0f) {
+            player.pickupRadius = (player.pickupRadius + deltaPull).coerceIn(60f, 280f)
+        }
+    }
+
+    fun setOwnedItemIds(ids: Set<String>) {
+        ownedItemIdsSnapshot = ids
+    }
+
+    fun buildRunBestiaryDelta(): BestiaryStats = BestiaryStats(
+        karaburaKills = runKaraburaKills,
+        alkarisiKills = runAlkarisiKills,
+        gulyabaniKills = runGulyabaniKills,
+        eliteKills = runEliteKills,
+    )
+
+    private fun recordBestiaryKill(type: EnemyType, isElite: Boolean) {
+        when (type) {
+            EnemyType.KARABURA -> runKaraburaKills++
+            EnemyType.ALKARISI -> runAlkarisiKills++
+            EnemyType.GULYABANI -> runGulyabaniKills++
+        }
+        if (isElite) runEliteKills++
+    }
+
+    private fun recordComboKill() {
+        val prevTier = comboTier
+        comboCount++
+        if (comboCount > maxCombo) maxCombo = comboCount
+        comboTimer = COMBO_DURATION_SEC
+        val newTier = computeComboTier(comboCount)
+        if (newTier > prevTier) {
+            val tierColor = when (newTier) {
+                1 -> COLOR_TURQUOISE
+                2 -> COLOR_AMBER
+                3 -> COLOR_GOLD
+                else -> COLOR_CRIMSON_GOLD
+            }
+            impactRingPool.obtain()?.init(
+                spawnX = player.x,
+                spawnY = player.y,
+                fromRadius = 18f,
+                toRadius = 128f + newTier * 18f,
+                width = 6f + newTier,
+                life = 0.36f,
+                tint = tierColor,
+                crossFlash = true,
+            )
+            EffectsHelper.burstParticles(
+                pool = particlePool,
+                x = player.x,
+                y = player.y,
+                count = 16 + newTier * 4,
+                speedMin = 95f,
+                speedMax = 260f,
+                colorA = tierColor,
+                colorB = COLOR_ICE,
+                size = 6f,
+            )
+            damageTextPool.obtain()?.init(
+                spawnX = player.x,
+                spawnY = player.y - 34f,
+                valueText = "${comboCount}x!",
+                tint = tierColor,
+                crit = true,
+            )
+            screenShake = maxOf(screenShake, 5.2f + newTier * 1.1f)
+            triggerImpactFlash(tierColor, 0.24f)
+            soundEngine.playComboMilestone(newTier)
+        }
+    }
+
+    private fun requestHitstop(duration: Float) {
+        if (hitstopCooldown > 0f) return
+        hitstopTimer = maxOf(hitstopTimer, duration.coerceIn(0f, MAX_HITSTOP_SEC))
+        hitstopCooldown = HITSTOP_COOLDOWN_SEC
+    }
+
+    private fun triggerImpactFlash(color: Color, alpha: Float) {
+        impactFlashColor = color
+        impactFlashAlpha = maxOf(impactFlashAlpha, alpha.coerceIn(0f, 0.45f))
     }
 
     fun setCallbacks(
         onGameOver: (timeSeconds: Int, kills: Int, level: Int) -> Unit,
         onLevelUp: (choices: List<UpgradeOption>) -> Unit,
         onChestReward: (reward: ChestRewardSnapshot) -> Unit = {},
+        onMapChestLoot: (loot: MapChestLootSnapshot) -> Unit = {},
+        onStageClear: (stageNumber: Int) -> Unit = {},
     ) {
         onGameOverCallback = onGameOver
         onLevelUpCallback = onLevelUp
         onChestRewardCallback = onChestReward
+        onMapChestLootCallback = onMapChestLoot
+        onStageClearCallback = onStageClear
     }
 
     fun startNewRun() {
+        currentStage = 1
+        stageKills = 0
+        bossSpawned = false
+        activeBossHp = 0f
+        activeBossMaxHp = 0f
+        bossBannerTimer = 0f
+        stageClearPending = false
+
         player.reset()
         enemySpawner.reset()
         weaponSystem.reset()
         weaponManager.reset()
         experienceSystem.reset()
+        applyEquippedGearBonuses()
+        mapChestSystem.reset(player.x, player.y)
         enemyPool.releaseAll()
         gemPool.releaseAll()
         particlePool.releaseAll()
         damageTextPool.releaseAll()
+        impactRingPool.releaseAll()
 
         cameraX = 0f
         cameraY = 0f
         screenShake = 0f
+        hitstopTimer = 0f
+        hitstopCooldown = 0f
+        impactFlashAlpha = 0f
+        comboCount = 0
+        maxCombo = 0
+        comboTimer = 0f
         elapsedSeconds = 0f
         kills = 0
+        runKaraburaKills = 0
+        runAlkarisiKills = 0
+        runGulyabaniKills = 0
+        runEliteKills = 0
         moveInputX = 0f
         moveInputY = 0f
         pendingChoices = emptyList()
         pendingChestReward = null
         gameOverDispatched = false
         phase = GamePhase.PLAYING
+        soundEngine.setMusicContext(inBattle = true)
+    }
+
+    /**
+     * Advances to the next themed map after defeating the current stage boss,
+     * preserving Alp's level, XP, weapons, passives, and equipped gear.
+     */
+    fun advanceToNextStage() {
+        currentStage++
+        stageKills = 0
+        bossSpawned = false
+        activeBossHp = 0f
+        activeBossMaxHp = 0f
+        bossBannerTimer = 0f
+        stageClearPending = false
+
+        enemyPool.releaseAll()
+        gemPool.releaseAll()
+        particlePool.releaseAll()
+        damageTextPool.releaseAll()
+        impactRingPool.releaseAll()
+        weaponManager.projectilePool.releaseAll()
+        weaponManager.lightningPool.releaseAll()
+        weaponManager.shockwavePool.releaseAll()
+        weaponManager.spectralChainPool.releaseAll()
+
+        player.x = 0f
+        player.y = 0f
+        player.hp = (player.hp + player.maxHp * GameConfig.STAGE_CLEAR_HEAL_RATIO).coerceAtMost(player.maxHp)
+        player.invulnTimer = 1.2f
+        cameraX = 0f
+        cameraY = 0f
+        screenShake = 0f
+        moveInputX = 0f
+        moveInputY = 0f
+        pendingChoices = emptyList()
+        pendingChestReward = null
+        mapChestSystem.reset(0f, 0f)
+        phase = GamePhase.PLAYING
+        soundEngine.setMusicContext(inBattle = true)
+    }
+
+    fun spawnStageBoss() {
+        if (bossSpawned || stageClearPending) return
+        val boss = enemyPool.obtain() ?: return
+        val stageDef = currentStageDef
+        val angle = kotlin.math.PI.toFloat() * 1.5f
+        val dist = 340f
+        val bx = (player.x + cos(angle) * dist).coerceIn(
+            -GameConfig.ARENA_HALF_WIDTH + GameConfig.ARENA_WALL_THICKNESS + 60f,
+            GameConfig.ARENA_HALF_WIDTH - GameConfig.ARENA_WALL_THICKNESS - 60f,
+        )
+        val by = (player.y + sin(angle) * dist).coerceIn(
+            -GameConfig.ARENA_HALF_HEIGHT + GameConfig.ARENA_WALL_THICKNESS + 60f,
+            GameConfig.ARENA_HALF_HEIGHT - GameConfig.ARENA_WALL_THICKNESS - 60f,
+        )
+        boss.initAsBoss(
+            nextId = enemySpawner.allocateBossId(),
+            stageDef = stageDef,
+            spawnX = bx,
+            spawnY = by,
+        )
+        bossSpawned = true
+        activeBossHp = boss.hp
+        activeBossMaxHp = boss.maxHp
+        bossBannerTimer = GameConfig.BOSS_BANNER_DURATION_SEC
+        screenShake = maxOf(screenShake, 10f)
+        triggerImpactFlash(COLOR_CRIMSON, 0.36f)
+        impactRingPool.obtain()?.init(bx, by, 18f, 160f, 9f, 0.45f, COLOR_GOLD, true)
+        soundEngine.playBossHorn()
+    }
+
+    private fun applyEquippedGearBonuses() {
+        val b = equippedBonuses
+        if (b.isEmpty) return
+        if (b.bonusDamage > 0f) {
+            weaponSystem.baseDamage += b.bonusDamage
+        }
+        if (b.bonusMaxHp > 0f) {
+            player.maxHp += b.bonusMaxHp
+            player.hp = player.maxHp
+        }
+        if (b.bonusMoveSpeed > 0f) {
+            player.moveSpeed = (player.moveSpeed + b.bonusMoveSpeed).coerceAtMost(380f)
+        }
+        if (b.bonusAttackSpeedPct > 0f) {
+            weaponSystem.cooldown = (weaponSystem.cooldown * (1f - b.bonusAttackSpeedPct))
+                .coerceAtLeast(GameConfig.WEAPON_MIN_COOLDOWN)
+        }
+        if (b.bonusPickupRadius > 0f) {
+            player.pickupRadius = (player.pickupRadius + b.bonusPickupRadius).coerceAtMost(280f)
+        }
     }
 
     fun returnToMenu() {
@@ -119,15 +452,29 @@ class GameEngine(
         gemPool.releaseAll()
         particlePool.releaseAll()
         damageTextPool.releaseAll()
+        impactRingPool.releaseAll()
         weaponSystem.reset()
         weaponManager.releaseVisualsOnly()
+        mapChestSystem.releaseVisualsOnly()
         pendingChoices = emptyList()
         pendingChestReward = null
         moveInputX = 0f
         moveInputY = 0f
         screenShake = 0f
+        hitstopTimer = 0f
+        impactFlashAlpha = 0f
+        comboCount = 0
+        comboTimer = 0f
+        currentStage = 1
+        stageKills = 0
+        bossSpawned = false
+        activeBossHp = 0f
+        activeBossMaxHp = 0f
+        bossBannerTimer = 0f
+        stageClearPending = false
         gameOverDispatched = false
         phase = GamePhase.MAIN_MENU
+        soundEngine.setMusicContext(inBattle = false)
     }
 
     fun pause() {
@@ -193,13 +540,38 @@ class GameEngine(
         }
 
         worldTime += dt
+        if (hitstopCooldown > 0f) {
+            hitstopCooldown = (hitstopCooldown - dt).coerceAtLeast(0f)
+        }
+        if (impactFlashAlpha > 0f) {
+            impactFlashAlpha = (impactFlashAlpha - dt * 1.9f).coerceAtLeast(0f)
+        }
+        // Brief action hitstop freezes world entities for crisp impact feel while keeping VFX alive
+        if (hitstopTimer > 0f) {
+            hitstopTimer = (hitstopTimer - dt).coerceAtLeast(0f)
+            EffectsHelper.updateParticles(dt * 0.45f, particlePool)
+            EffectsHelper.updateImpactRings(dt, impactRingPool)
+            return
+        }
+
         elapsedSeconds += dt
+        if (comboTimer > 0f) {
+            comboTimer = (comboTimer - dt).coerceAtLeast(0f)
+            if (comboTimer == 0f) {
+                comboCount = 0
+            }
+        }
+
+        if (bossBannerTimer > 0f) {
+            bossBannerTimer = (bossBannerTimer - dt).coerceAtLeast(0f)
+        }
 
         // 1. Update player movement & bounds
         player.update(dt, moveInputX, moveInputY)
 
-        // 2. Spawn continuous waves around player (outside safe exclusion zone)
-        enemySpawner.update(dt, elapsedSeconds, player.x, player.y, enemyPool)
+        // 2. Spawn continuous waves around player (lighter escort cap during boss fight)
+        val spawnCap = if (bossSpawned) GameConfig.BOSS_MAX_ESCORT_ENEMIES else GameConfig.MAX_ACTIVE_ENEMIES
+        enemySpawner.update(dt, elapsedSeconds, player.x, player.y, enemyPool, maxActiveCap = spawnCap)
 
         // 3. Update enemy chase AI
         enemySystem.update(dt, enemyPool.active, player.x, player.y)
@@ -235,7 +607,49 @@ class GameEngine(
             soundEngine = soundEngine,
         )
         kills += weaponKills
+        val totalNewKills = killsDelta + weaponKills
+        if (totalNewKills > 0 && !bossSpawned && !stageClearPending) {
+            stageKills += totalNewKills
+            if (stageKills >= stageKillTarget) {
+                spawnStageBoss()
+            }
+        }
+        // Keep active boss HP synced for the HUD Boss Health Bar
+        if (bossSpawned && !stageClearPending) {
+            var foundBoss: EnemyEntity? = null
+            val active = enemyPool.active
+            for (i in active.indices) {
+                val e = active[i]
+                if (e.active && e.isBoss && e.hp > 0f) {
+                    foundBoss = e
+                    break
+                }
+            }
+            if (foundBoss != null) {
+                activeBossHp = foundBoss.hp
+                activeBossMaxHp = foundBoss.maxHp
+            } else {
+                activeBossHp = 0f
+            }
+        }
         val chestReward = weaponManager.lastClaimedChestReward
+
+        // 5c. Update random valley supply chests (HP / XP / Gear with anti-repeat guarantee)
+        mapChestSystem.update(
+            dt = dt,
+            elapsedSeconds = elapsedSeconds,
+            waveReached = enemySpawner.currentWave(elapsedSeconds),
+            player = player,
+            experienceSystem = experienceSystem,
+            ownedItemIds = ownedItemIdsSnapshot,
+            particlePool = particlePool,
+            damageTextPool = damageTextPool,
+            impactRingPool = impactRingPool,
+            soundEngine = soundEngine,
+            onLootOpened = { loot ->
+                onMapChestLootCallback?.invoke(loot)
+            },
+        )
 
         // 6. Update XP gems magnetic pull & collection
         experienceSystem.updateGems(dt, player, gemPool) {
@@ -245,6 +659,7 @@ class GameEngine(
         // 7. Update pooled visual effects
         EffectsHelper.updateParticles(dt, particlePool)
         EffectsHelper.updateDamageTexts(dt, damageTextPool)
+        EffectsHelper.updateImpactRings(dt, impactRingPool)
 
         // 8. Smoothly follow player with camera + decay shake
         val lerp = (1f - kotlin.math.exp(-GameConfig.CAMERA_LERP_SPEED * dt)).coerceIn(0f, 1f)
@@ -257,6 +672,7 @@ class GameEngine(
         // 9. Check Game Over (guarded against duplicate dispatch)
         if (!player.isAlive()) {
             phase = GamePhase.GAME_OVER
+            soundEngine.setMusicContext(inBattle = false)
             if (!gameOverDispatched) {
                 gameOverDispatched = true
                 onGameOverCallback?.invoke(
@@ -265,6 +681,16 @@ class GameEngine(
                     experienceSystem.level,
                 )
             }
+            return
+        }
+
+        // 9a. Check Stage Clear (Boss defeated -> commit stage loot & transition modal)
+        if (stageClearPending) {
+            stageClearPending = false
+            phase = GamePhase.STAGE_CLEAR
+            soundEngine.playStageClear()
+            soundEngine.setMusicContext(inBattle = false)
+            onStageClearCallback?.invoke(currentStage)
             return
         }
 
@@ -358,5 +784,27 @@ class GameEngine(
             }
         }
         return list
+    }
+
+    companion object {
+        const val MAX_IMPACT_RINGS = 64
+        const val COMBO_DURATION_SEC = 3.2f
+        private const val MAX_HITSTOP_SEC = 0.036f
+        private const val HITSTOP_COOLDOWN_SEC = 0.16f
+
+        private val COLOR_TURQUOISE = Color(0xFF22D3EE)
+        private val COLOR_AMBER = Color(0xFFF59E0B)
+        private val COLOR_GOLD = Color(0xFFF2C94C)
+        private val COLOR_CRIMSON = Color(0xFFE11D48)
+        private val COLOR_CRIMSON_GOLD = Color(0xFFFF4D6D)
+        private val COLOR_ICE = Color(0xFFE2F9FF)
+
+        fun computeComboTier(combo: Int): Int = when {
+            combo >= 50 -> 4
+            combo >= 30 -> 3
+            combo >= 15 -> 2
+            combo >= 5 -> 1
+            else -> 0
+        }
     }
 }

@@ -7,14 +7,20 @@ import com.example.ergenekon.config.GameConfig
 import com.example.ergenekon.data.SaveRepository
 import com.example.ergenekon.engine.GameEngine
 import com.example.ergenekon.model.AppLanguage
+import com.example.ergenekon.model.BestiaryStats
 import com.example.ergenekon.model.ChestRewardSnapshot
+import com.example.ergenekon.model.EquippedGear
 import com.example.ergenekon.model.GamePhase
 import com.example.ergenekon.model.GameUiState
+import com.example.ergenekon.model.GearCatalog
+import com.example.ergenekon.model.GearItemDef
+import com.example.ergenekon.model.GearSlot
 import com.example.ergenekon.model.UpgradeOption
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlin.random.Random
 
 /**
  * Coordinates the decoupled GameEngine, SaveRepository (localStorage equivalent),
@@ -24,7 +30,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     private val saveRepository = SaveRepository(application.applicationContext)
     private val initialRecord = saveRepository.loadRecord()
-    private val soundEngine = SoundEngine(initialRecord.soundEnabled)
+    private val soundEngine = SoundEngine(
+        initialEnabled = initialRecord.soundEnabled,
+        initialMusicEnabled = initialRecord.musicEnabled,
+    )
 
     val engine: GameEngine = GameEngine(soundEngine)
 
@@ -33,28 +42,68 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             phase = GamePhase.MAIN_MENU,
             saveRecord = initialRecord,
             soundEnabled = initialRecord.soundEnabled,
+            musicEnabled = initialRecord.musicEnabled,
             language = initialRecord.language,
+            ownedItemIds = initialRecord.ownedItemIds,
+            equippedGear = initialRecord.equippedGear,
+            bestiaryStats = initialRecord.bestiaryStats,
         )
     )
     val uiState: StateFlow<GameUiState> = _uiState.asStateFlow()
 
     private var hudSyncAccumulator = 0f
+    private var mapChestToastTimer = 0f
+
+    // Pending items & auto-equipped loadout earned inside the CURRENT un-cleared stage.
+    // Permanently saved to SaveRepository ONLY when the player defeats the stage boss!
+    private val pendingStageDrops = ArrayList<GearItemDef>()
+    private val runCommittedDrops = ArrayList<GearItemDef>()
+    private var pendingEquippedGear: EquippedGear = initialRecord.equippedGear
+    private var committedOwnedIds: Set<String> = initialRecord.ownedItemIds
+    private var committedEquippedGear: EquippedGear = initialRecord.equippedGear
 
     init {
+        engine.setEquippedGear(initialRecord.equippedGear)
+        engine.setOwnedItemIds(initialRecord.ownedItemIds)
         engine.setCallbacks(
             onGameOver = { timeSec, kills, level ->
                 val outcome = saveRepository.saveRunResult(timeSec, kills, level)
+                val bestiaryDelta = engine.buildRunBestiaryDelta()
+                val waveReached = engine.enemySpawner.currentWave(timeSec.toFloat())
+                // Save bestiary kills permanently, but DO NOT commit un-cleared stage items!
+                val updatedRecord = saveRepository.grantItemsAndBestiary(
+                    newItemIds = emptyList(),
+                    bestiaryDelta = bestiaryDelta,
+                )
+                // Roll back uncommitted stage drops & gear back to last cleared-stage snapshot
+                pendingStageDrops.clear()
+                committedOwnedIds = updatedRecord.ownedItemIds
+                committedEquippedGear = updatedRecord.equippedGear
+                pendingEquippedGear = updatedRecord.equippedGear
+                engine.setOwnedItemIds(updatedRecord.ownedItemIds)
+                engine.setEquippedGear(updatedRecord.equippedGear)
                 _uiState.update { state ->
                     state.copy(
                         phase = GamePhase.GAME_OVER,
-                        saveRecord = outcome.record,
+                        saveRecord = updatedRecord,
                         isNewBestTime = outcome.isNewBestTime,
                         isNewBestKills = outcome.isNewBestKills,
                         hp = 0f,
                         elapsedSeconds = timeSec.toFloat(),
                         kills = kills,
                         level = level,
+                        wave = waveReached,
                         runStats = engine.buildRunStats(),
+                        ownedItemIds = updatedRecord.ownedItemIds,
+                        equippedGear = updatedRecord.equippedGear,
+                        bestiaryStats = updatedRecord.bestiaryStats,
+                        lastDroppedItems = runCommittedDrops.toList(),
+                        pendingStageItemCount = 0,
+                        mapChestToast = null,
+                        comboCount = 0,
+                        maxCombo = engine.maxCombo,
+                        comboTimerRatio = 0f,
+                        comboTier = 0,
                     )
                 }
             },
@@ -66,12 +115,99 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 hudSyncAccumulator = 0f
                 syncHudNow(overrideChestReward = reward)
             },
+            onMapChestLoot = { loot ->
+                mapChestToastTimer = MAP_CHEST_TOAST_SEC
+                val item = loot.item
+                val enrichedLoot = if (item != null) {
+                    val currentInSlot = GearCatalog.findById(pendingEquippedGear.idFor(item.slot))
+                    val isUpgrade = item.isUpgradeOver(currentInSlot)
+                    pendingStageDrops.add(item)
+                    if (isUpgrade) {
+                        pendingEquippedGear = pendingEquippedGear.withItem(item)
+                        engine.applyLiveGearChange(pendingEquippedGear)
+                    }
+                    val combinedOwned = HashSet<String>(committedOwnedIds.size + pendingStageDrops.size).apply {
+                        addAll(committedOwnedIds)
+                        pendingStageDrops.forEach { add(it.id) }
+                    }
+                    engine.setOwnedItemIds(combinedOwned)
+                    loot.copy(
+                        isNewItem = !committedOwnedIds.contains(item.id),
+                        autoEquipped = isUpgrade,
+                        isUpgrade = isUpgrade,
+                    )
+                } else {
+                    loot
+                }
+                _uiState.update { state ->
+                    state.copy(
+                        mapChestToast = enrichedLoot,
+                        equippedGear = pendingEquippedGear,
+                        pendingStageItemCount = pendingStageDrops.size,
+                    )
+                }
+                hudSyncAccumulator = 0f
+                syncHudNow()
+            },
+            onStageClear = { clearedStage ->
+                // Roll guaranteed boss/stage-clear bonus item and auto-equip if stronger
+                val combinedOwnedBefore = LinkedHashSet<String>(committedOwnedIds).apply {
+                    pendingStageDrops.forEach { add(it.id) }
+                }
+                val bonusDrop = GearCatalog.rollDrop(
+                    waveReached = clearedStage + 1,
+                    ownedIds = combinedOwnedBefore,
+                    random = Random.Default,
+                )
+                pendingStageDrops.add(bonusDrop)
+                val currentInSlot = GearCatalog.findById(pendingEquippedGear.idFor(bonusDrop.slot))
+                if (bonusDrop.isUpgradeOver(currentInSlot)) {
+                    pendingEquippedGear = pendingEquippedGear.withItem(bonusDrop)
+                    engine.applyLiveGearChange(pendingEquippedGear)
+                }
+
+                // PERMANENTLY commit all items & auto-equipped gear earned in this cleared stage!
+                val committedRecord = saveRepository.grantItemsAndBestiary(
+                    newItemIds = pendingStageDrops.map { it.id },
+                    bestiaryDelta = BestiaryStats(),
+                )
+                saveRepository.setEquippedGear(pendingEquippedGear)
+                val savedSnapshot = pendingStageDrops.toList()
+                runCommittedDrops.addAll(savedSnapshot)
+                pendingStageDrops.clear()
+                committedOwnedIds = committedRecord.ownedItemIds
+                committedEquippedGear = pendingEquippedGear
+                engine.setOwnedItemIds(committedOwnedIds)
+
+                val finalRecord = committedRecord.copy(equippedGear = pendingEquippedGear)
+                _uiState.update { state ->
+                    state.copy(
+                        phase = GamePhase.STAGE_CLEAR,
+                        saveRecord = finalRecord,
+                        ownedItemIds = finalRecord.ownedItemIds,
+                        equippedGear = pendingEquippedGear,
+                        clearedStageItems = savedSnapshot,
+                        pendingStageItemCount = 0,
+                        mapChestToast = null,
+                    )
+                }
+                hudSyncAccumulator = 0f
+                syncHudNow()
+            },
         )
     }
 
     fun startGame() {
         soundEngine.playButton()
         hudSyncAccumulator = 0f
+        mapChestToastTimer = 0f
+        pendingStageDrops.clear()
+        runCommittedDrops.clear()
+        committedOwnedIds = _uiState.value.saveRecord.ownedItemIds
+        committedEquippedGear = _uiState.value.saveRecord.equippedGear
+        pendingEquippedGear = committedEquippedGear
+        engine.setEquippedGear(committedEquippedGear)
+        engine.setOwnedItemIds(committedOwnedIds)
         engine.startNewRun()
         _uiState.update {
             it.copy(
@@ -80,9 +216,67 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 isNewBestKills = false,
                 upgradeChoices = emptyList(),
                 chestReward = null,
+                mapChestToast = null,
+                lastDroppedItems = emptyList(),
+                clearedStageItems = emptyList(),
+                pendingStageItemCount = 0,
+                ownedItemIds = committedOwnedIds,
+                equippedGear = committedEquippedGear,
             )
         }
         syncHudNow()
+    }
+
+    fun proceedToNextStage() {
+        soundEngine.playButton()
+        hudSyncAccumulator = 0f
+        mapChestToastTimer = 0f
+        pendingStageDrops.clear()
+        engine.advanceToNextStage()
+        _uiState.update {
+            it.copy(
+                phase = GamePhase.PLAYING,
+                clearedStageItems = emptyList(),
+                pendingStageItemCount = 0,
+                mapChestToast = null,
+            )
+        }
+        syncHudNow()
+    }
+
+    fun equipItem(item: GearItemDef) {
+        val currentState = _uiState.value
+        if (!currentState.ownedItemIds.contains(item.id)) return
+        val nextEquipped = currentState.equippedGear.withItem(item)
+        if (nextEquipped == currentState.equippedGear) return
+        soundEngine.playButton()
+        saveRepository.setEquippedGear(nextEquipped)
+        committedEquippedGear = nextEquipped
+        pendingEquippedGear = nextEquipped
+        engine.setEquippedGear(nextEquipped)
+        _uiState.update {
+            it.copy(
+                equippedGear = nextEquipped,
+                saveRecord = it.saveRecord.copy(equippedGear = nextEquipped),
+            )
+        }
+    }
+
+    fun unequipSlot(slot: GearSlot) {
+        val currentState = _uiState.value
+        if (currentState.equippedGear.idFor(slot) == null) return
+        soundEngine.playButton()
+        val nextEquipped = currentState.equippedGear.withoutSlot(slot)
+        saveRepository.setEquippedGear(nextEquipped)
+        committedEquippedGear = nextEquipped
+        pendingEquippedGear = nextEquipped
+        engine.setEquippedGear(nextEquipped)
+        _uiState.update {
+            it.copy(
+                equippedGear = nextEquipped,
+                saveRecord = it.saveRecord.copy(equippedGear = nextEquipped),
+            )
+        }
     }
 
     fun pauseGame() {
@@ -106,7 +300,23 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     fun returnToMenu() {
         soundEngine.playButton()
         hudSyncAccumulator = 0f
+        mapChestToastTimer = 0f
+        // Leaving before clearing a stage rolls back uncommitted stage drops & gear
+        pendingStageDrops.clear()
+        runCommittedDrops.clear()
+        pendingEquippedGear = committedEquippedGear
+        engine.setEquippedGear(committedEquippedGear)
+        engine.setOwnedItemIds(committedOwnedIds)
         engine.returnToMenu()
+        _uiState.update {
+            it.copy(
+                mapChestToast = null,
+                clearedStageItems = emptyList(),
+                pendingStageItemCount = 0,
+                ownedItemIds = committedOwnedIds,
+                equippedGear = committedEquippedGear,
+            )
+        }
         syncHudNow()
     }
 
@@ -131,6 +341,19 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 soundEnabled = next,
                 saveRecord = it.saveRecord.copy(soundEnabled = next),
+            )
+        }
+    }
+
+    fun toggleMusic() {
+        val next = !soundEngine.isMusicEnabled
+        soundEngine.isMusicEnabled = next
+        saveRepository.setMusicEnabled(next)
+        if (soundEngine.isEnabled) soundEngine.playButton()
+        _uiState.update {
+            it.copy(
+                musicEnabled = next,
+                saveRecord = it.saveRecord.copy(musicEnabled = next),
             )
         }
     }
@@ -175,6 +398,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val dt = rawDt.coerceAtMost(GameConfig.MAX_DELTA_SECONDS)
         engine.step(dt)
         if (engine.phase == GamePhase.PLAYING) {
+            if (mapChestToastTimer > 0f) {
+                mapChestToastTimer = (mapChestToastTimer - dt).coerceAtLeast(0f)
+                if (mapChestToastTimer == 0f) {
+                    _uiState.update { it.copy(mapChestToast = null) }
+                }
+            }
             hudSyncAccumulator += dt
             if (hudSyncAccumulator >= HUD_SYNC_INTERVAL_SEC) {
                 hudSyncAccumulator = 0f
@@ -204,6 +433,17 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 passives = engine.weaponManager.passives.buildBadges(),
                 chestReward = overrideChestReward ?: engine.pendingChestReward,
                 runStats = engine.buildRunStats(),
+                comboCount = engine.comboCount,
+                maxCombo = engine.maxCombo,
+                comboTimerRatio = engine.comboTimerRatio,
+                comboTier = engine.comboTier,
+                stageNumber = engine.currentStage,
+                stageKills = engine.stageKills,
+                stageKillTarget = engine.stageKillTarget,
+                bossActive = engine.isBossActive,
+                bossHp = engine.activeBossHp,
+                bossMaxHp = engine.activeBossMaxHp,
+                bossBannerTimer = engine.bossBannerTimer,
             )
         }
     }
@@ -215,5 +455,6 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     companion object {
         private const val HUD_SYNC_INTERVAL_SEC = 0.066f
+        private const val MAP_CHEST_TOAST_SEC = 2.8f
     }
 }

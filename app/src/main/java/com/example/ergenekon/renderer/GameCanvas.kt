@@ -27,6 +27,7 @@ import com.example.ergenekon.engine.weapons.ProjectileKind
 import com.example.ergenekon.engine.weapons.WeaponId
 import com.example.ergenekon.model.EnemyType
 import com.example.ergenekon.model.GemTier
+import com.example.ergenekon.model.StageDef
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -46,8 +47,8 @@ fun GameCanvas(
     engine: GameEngine,
     frameTick: Long,
     modifier: Modifier = Modifier,
+    atlas: PixelSpriteAtlas = remember { PixelSpriteAtlas() },
 ) {
-    val atlas = remember { PixelSpriteAtlas() }
     val renderCache = remember { RenderCache() }
 
     Canvas(modifier = modifier.fillMaxSize()) {
@@ -80,19 +81,22 @@ fun GameCanvas(
             val viewTop = camY - h * 0.55f
             val viewBottom = camY + h * 0.55f
 
-            // 1. Tiled basalt valley floor
-            drawArenaFloor(viewLeft, viewRight, viewTop, viewBottom)
+            val stage = engine.currentStageDef
+
+            // 1. Tiled basalt valley floor (themed per stage map)
+            drawArenaFloor(viewLeft, viewRight, viewTop, viewBottom, stage)
 
             // 2. Central Ergenekon sanctuary medallion & Göktürk tamgas
-            drawCenterMedallion(engine.worldTime, renderCache)
-            drawFloorRunes(engine, viewLeft, viewRight, viewTop, viewBottom, renderCache)
+            drawCenterMedallion(engine.worldTime, renderCache, stage)
+            drawFloorRunes(engine, viewLeft, viewRight, viewTop, viewBottom, renderCache, stage)
 
             // 3. Outer basalt walls with bronze corner trims
-            drawArenaWalls(renderCache)
+            drawArenaWalls(renderCache, stage)
 
             // 4. XP crystals & interactable treasure chests
             drawXpGems(engine, atlas, viewLeft, viewRight, viewTop, viewBottom)
             drawTreasureChests(engine, atlas, viewLeft, viewRight, viewTop, viewBottom, renderCache)
+            drawMapChests(engine, atlas, viewLeft, viewRight, viewTop, viewBottom, renderCache)
 
             // 5. Ancient braziers & stone obelisks
             drawLandmarks(engine, atlas, viewLeft, viewRight, viewTop, viewBottom)
@@ -115,8 +119,9 @@ fun GameCanvas(
             drawProjectiles(engine, atlas)
             drawLightningBolts(engine)
 
-            // 9. Pooled pixel particles
+            // 9. Pooled pixel particles & crisp impact rings/cross-flashes
             drawParticles(engine)
+            drawImpactRings(engine)
 
             // 10. Floating damage popups
             drawDamageTexts(engine, renderCache.damagePaint)
@@ -139,6 +144,15 @@ fun GameCanvas(
             drawRect(
                 brush = renderCache.lowHpBrush(w, h),
                 alpha = intensity * 0.75f,
+                size = size,
+            )
+        }
+
+        // Crisp action impact / crit / combo-milestone edge flash
+        if (engine.impactFlashAlpha > 0.01f) {
+            drawRect(
+                color = engine.impactFlashColor,
+                alpha = engine.impactFlashAlpha * 0.32f,
                 size = size,
             )
         }
@@ -264,6 +278,9 @@ private val COLOR_BURN_CORE = Color(0xFFFDE047)
 private val COLOR_ELITE_GOLD = Color(0xFFF2C94C)
 private val COLOR_CHEST_GLOW = Color(0x44F2C94C)
 private val COLOR_CHEST_GLOW_INNER = Color(0x77FDE047)
+private val COLOR_MAP_CHEST_RING = Color(0xFF34D399)
+private val COLOR_MAP_CHEST_GLOW = Color(0x3D34D399)
+private val COLOR_MAP_CHEST_GLOW_INNER = Color(0x6622D3EE)
 private val COLOR_LIGHTNING_OUTER = Color(0xFF3B82F6)
 private val COLOR_LIGHTNING_MID = Color(0xFF93C5FD)
 private val COLOR_LIGHTNING_CORE = Color(0xFFFFFFFF)
@@ -281,12 +298,18 @@ private fun DrawScope.drawArenaFloor(
     viewRight: Float,
     viewTop: Float,
     viewBottom: Float,
+    stage: StageDef,
 ) {
     val tile = GameConfig.TILE_SIZE
     val minTx = floor((viewLeft.coerceAtLeast(-GameConfig.ARENA_HALF_WIDTH)) / tile).toInt()
     val maxTx = floor((viewRight.coerceAtMost(GameConfig.ARENA_HALF_WIDTH - 1f)) / tile).toInt()
     val minTy = floor((viewTop.coerceAtLeast(-GameConfig.ARENA_HALF_HEIGHT)) / tile).toInt()
     val maxTy = floor((viewBottom.coerceAtMost(GameConfig.ARENA_HALF_HEIGHT - 1f)) / tile).toInt()
+
+    val tileDark = Color(stage.tileDarkHex)
+    val tileAlt = Color(stage.tileAltHex)
+    val tileAccent = Color(stage.tileAccentHex)
+    val tileGrout = Color(stage.tileGroutHex)
 
     val tileSize = Size(tile, tile)
     val groutH = Size(tile, 2f)
@@ -298,15 +321,15 @@ private fun DrawScope.drawArenaFloor(
         for (tx in minTx..maxTx) {
             val hash = ((tx * 73856093) xor (ty * 19349663)) and 0x7
             val baseColor = when {
-                (tx + ty) % 2 == 0 && hash == 0 -> COLOR_TILE_ACCENT
-                (tx + ty) % 2 == 0 -> COLOR_TILE_ALT
-                else -> COLOR_TILE_DARK
+                (tx + ty) % 2 == 0 && hash == 0 -> tileAccent
+                (tx + ty) % 2 == 0 -> tileAlt
+                else -> tileDark
             }
             val px = tx * tile
             val py = ty * tile
             drawRect(color = baseColor, topLeft = Offset(px, py), size = tileSize)
-            drawRect(color = COLOR_TILE_GROUT, topLeft = Offset(px, py), size = groutH)
-            drawRect(color = COLOR_TILE_GROUT, topLeft = Offset(px, py), size = groutV)
+            drawRect(color = tileGrout, topLeft = Offset(px, py), size = groutH)
+            drawRect(color = tileGrout, topLeft = Offset(px, py), size = groutV)
             if (hash == 3) {
                 drawRect(color = COLOR_TILE_CRACK_LIGHT, topLeft = Offset(px + 12f, py + 18f), size = crackLight)
             } else if (hash == 6) {
@@ -316,28 +339,28 @@ private fun DrawScope.drawArenaFloor(
     }
 }
 
-private fun DrawScope.drawCenterMedallion(worldTime: Float, cache: RenderCache) {
+private fun DrawScope.drawCenterMedallion(worldTime: Float, cache: RenderCache, stage: StageDef) {
     val pulse = 0.22f + 0.08f * sin(worldTime * 1.9f)
     val gold = COLOR_BRONZE.copy(alpha = 0.45f)
-    val cyan = COLOR_TURQUOISE.copy(alpha = pulse)
+    val accent = Color(stage.runeAccentHex).copy(alpha = pulse)
 
-    drawCircle(color = COLOR_TILE_ACCENT.copy(alpha = 0.6f), radius = 165f, center = Offset.Zero)
+    drawCircle(color = Color(stage.tileAccentHex).copy(alpha = 0.65f), radius = 165f, center = Offset.Zero)
     drawCircle(color = gold, radius = 165f, center = Offset.Zero, style = cache.stroke6)
-    drawCircle(color = cyan, radius = 132f, center = Offset.Zero, style = cache.stroke3)
+    drawCircle(color = accent, radius = 132f, center = Offset.Zero, style = cache.stroke3)
     drawCircle(color = gold, radius = 78f, center = Offset.Zero, style = cache.stroke4)
 
     for (i in 0 until 8) {
         val c = STAR_COS[i]
         val s = STAR_SIN[i]
         drawLine(
-            color = cyan,
+            color = accent,
             start = Offset(c * 78f, s * 78f),
             end = Offset(c * 132f, s * 132f),
             strokeWidth = 3f,
         )
     }
     drawPath(cache.centerDiamondPath, color = gold, style = cache.stroke4)
-    drawCircle(color = cyan, radius = 10f, center = Offset.Zero)
+    drawCircle(color = accent, radius = 10f, center = Offset.Zero)
 }
 
 private fun DrawScope.drawFloorRunes(
@@ -347,9 +370,10 @@ private fun DrawScope.drawFloorRunes(
     viewTop: Float,
     viewBottom: Float,
     cache: RenderCache,
+    stage: StageDef,
 ) {
     val glow = 0.16f + 0.05f * sin(engine.worldTime * 2.2f)
-    val runeColor = COLOR_TURQUOISE.copy(alpha = glow)
+    val runeColor = Color(stage.runeAccentHex).copy(alpha = glow)
     val runes = engine.floorRunes
     for (i in runes.indices) {
         val r = runes[i]
@@ -385,20 +409,22 @@ private fun DrawScope.drawFloorRunes(
     }
 }
 
-private fun DrawScope.drawArenaWalls(cache: RenderCache) {
+private fun DrawScope.drawArenaWalls(cache: RenderCache, stage: StageDef) {
     val hw = GameConfig.ARENA_HALF_WIDTH
     val hh = GameConfig.ARENA_HALF_HEIGHT
     val t = GameConfig.ARENA_WALL_THICKNESS
+    val wallColor = Color(stage.wallHex)
+    val wallTop = Color(stage.wallTopHex)
 
-    drawRect(COLOR_WALL, Offset(-hw, -hh), Size(hw * 2f, t))
-    drawRect(COLOR_WALL, Offset(-hw, hh - t), Size(hw * 2f, t))
-    drawRect(COLOR_WALL, Offset(-hw, -hh), Size(t, hh * 2f))
-    drawRect(COLOR_WALL, Offset(hw - t, -hh), Size(t, hh * 2f))
+    drawRect(wallColor, Offset(-hw, -hh), Size(hw * 2f, t))
+    drawRect(wallColor, Offset(-hw, hh - t), Size(hw * 2f, t))
+    drawRect(wallColor, Offset(-hw, -hh), Size(t, hh * 2f))
+    drawRect(wallColor, Offset(hw - t, -hh), Size(t, hh * 2f))
 
-    drawRect(COLOR_WALL_TOP, Offset(-hw + t - 10f, -hh + t - 10f), Size((hw - t) * 2f + 20f, 10f))
-    drawRect(COLOR_WALL_TOP, Offset(-hw + t - 10f, hh - t), Size((hw - t) * 2f + 20f, 10f))
-    drawRect(COLOR_WALL_TOP, Offset(-hw + t - 10f, -hh + t - 10f), Size(10f, (hh - t) * 2f + 20f))
-    drawRect(COLOR_WALL_TOP, Offset(hw - t, -hh + t - 10f), Size(10f, (hh - t) * 2f + 20f))
+    drawRect(wallTop, Offset(-hw + t - 10f, -hh + t - 10f), Size((hw - t) * 2f + 20f, 10f))
+    drawRect(wallTop, Offset(-hw + t - 10f, hh - t), Size((hw - t) * 2f + 20f, 10f))
+    drawRect(wallTop, Offset(-hw + t - 10f, -hh + t - 10f), Size(10f, (hh - t) * 2f + 20f))
+    drawRect(wallTop, Offset(hw - t, -hh + t - 10f), Size(10f, (hh - t) * 2f + 20f))
 
     drawRect(
         color = COLOR_BRONZE,
@@ -533,37 +559,58 @@ private fun DrawScope.drawEnemies(
         }
         val frameToggle = (e.animTime.toInt() and 1) == 0
         val img: ImageBitmap
-        val dstSize: IntSize
-        val sizePx: Float
-        val shadowW: Float
+        val baseDstSize: IntSize
+        val baseSizePx: Float
+        val baseShadowW: Float
         when (e.type) {
             EnemyType.KARABURA -> {
                 img = if (frameToggle) atlas.karaburaA else atlas.karaburaB
-                dstSize = SIZE_KARABURA
-                sizePx = 40f
-                shadowW = 28f
+                baseDstSize = SIZE_KARABURA
+                baseSizePx = 40f
+                baseShadowW = 28f
             }
             EnemyType.ALKARISI -> {
                 img = if (frameToggle) atlas.alkarisiA else atlas.alkarisiB
-                dstSize = SIZE_ALKARISI
-                sizePx = 44f
-                shadowW = 24f
+                baseDstSize = SIZE_ALKARISI
+                baseSizePx = 44f
+                baseShadowW = 24f
             }
             EnemyType.GULYABANI -> {
                 img = if (frameToggle) atlas.gulyabaniA else atlas.gulyabaniB
-                dstSize = SIZE_GULYABANI
-                sizePx = 58f
-                shadowW = 40f
+                baseDstSize = SIZE_GULYABANI
+                baseSizePx = 58f
+                baseShadowW = 40f
             }
         }
+        val bossScale = if (e.isBoss) 1.85f else 1f
+        val dstSize = if (e.isBoss) {
+            IntSize((baseDstSize.width * bossScale).roundToInt(), (baseDstSize.height * bossScale).roundToInt())
+        } else baseDstSize
+        val sizePx = baseSizePx * bossScale
+        val shadowW = baseShadowW * bossScale
 
         val floatOffset = if (e.type == EnemyType.ALKARISI) sin(e.animTime * 1.4f) * 4f else 0f
 
         drawOval(
             color = COLOR_SHADOW,
             topLeft = Offset(e.x - shadowW * 0.5f, e.y + e.radius * 0.55f),
-            size = Size(shadowW, 9f),
+            size = Size(shadowW, if (e.isBoss) 15f else 9f),
         )
+
+        if (e.isBoss) {
+            val bPulse = 0.78f + 0.22f * sin(engine.worldTime * 4.5f)
+            drawCircle(
+                color = Color(0x33E11D48),
+                radius = e.radius * 1.55f * bPulse,
+                center = Offset(e.x, e.y + floatOffset),
+            )
+            drawCircle(
+                color = COLOR_ELITE_GOLD.copy(alpha = 0.8f * bPulse),
+                radius = e.radius * 1.28f * bPulse,
+                center = Offset(e.x, e.y + floatOffset),
+                style = cache.stroke4,
+            )
+        }
 
         val dstX = (e.x - sizePx * 0.5f).roundToInt()
         val dstY = (e.y + floatOffset - sizePx * 0.5f).roundToInt()
@@ -591,7 +638,15 @@ private fun DrawScope.drawEnemies(
             }
         }
 
-        if (e.isElite) {
+        if (e.isBoss) {
+            // Monumental horned golden crown above the stage boss
+            val cy = e.y - sizePx * 0.52f - 16f + floatOffset
+            drawRect(COLOR_ELITE_GOLD, Offset(e.x - 16f, cy + 4f), Size(32f, 8f))
+            drawRect(COLOR_ELITE_GOLD, Offset(e.x - 16f, cy - 5f), Size(6f, 10f))
+            drawRect(COLOR_ELITE_GOLD, Offset(e.x - 3f, cy - 8f), Size(6f, 13f))
+            drawRect(COLOR_ELITE_GOLD, Offset(e.x + 10f, cy - 5f), Size(6f, 10f))
+            drawRect(Color(0xFFE11D48), Offset(e.x - 3f, cy + 5f), Size(6f, 5f))
+        } else if (e.isElite) {
             val haloPulse = 0.72f + 0.28f * sin(engine.worldTime * 5f + e.id)
             drawCircle(
                 color = COLOR_ELITE_GOLD.copy(alpha = 0.55f * haloPulse),
@@ -616,10 +671,27 @@ private fun DrawScope.drawEnemies(
         }
 
         if (e.hitFlashTimer > 0f) {
+            val flashAlpha = (e.hitFlashTimer / 0.16f).coerceIn(0f, 1f)
             drawCircle(
-                color = Color(0x99FFFFFF),
-                radius = e.radius * 0.8f,
+                color = Color.White.copy(alpha = 0.65f * flashAlpha),
+                radius = e.radius * 0.92f,
                 center = Offset(e.x, e.y + floatOffset),
+            )
+            // Crisp diagonal X hit-slash flash on struck enemies
+            val span = e.radius * 1.15f
+            drawLine(
+                color = COLOR_GOLD.copy(alpha = 0.9f * flashAlpha),
+                start = Offset(e.x - span, e.y + floatOffset - span),
+                end = Offset(e.x + span, e.y + floatOffset + span),
+                strokeWidth = 3f,
+                cap = StrokeCap.Round,
+            )
+            drawLine(
+                color = COLOR_BLADE_CORE.copy(alpha = 0.9f * flashAlpha),
+                start = Offset(e.x + span, e.y + floatOffset - span),
+                end = Offset(e.x - span, e.y + floatOffset + span),
+                strokeWidth = 2.5f,
+                cap = StrokeCap.Round,
             )
         }
 
@@ -653,6 +725,24 @@ private fun DrawScope.drawPlayer(engine: GameEngine, atlas: PixelSpriteAtlas) {
 
     drawCircle(color = COLOR_GLOW_PLAYER_OUTER, radius = 44f, center = Offset(p.x, p.y + 4f))
     drawCircle(color = COLOR_GLOW_PLAYER_INNER, radius = 24f, center = Offset(p.x, p.y + 4f))
+
+    // Glowing combat combo aura around Alp when combo tier is active
+    val comboTier = engine.comboTier
+    if (comboTier >= 1) {
+        val auraColor = when (comboTier) {
+            1 -> COLOR_TURQUOISE
+            2 -> Color(0xFFF59E0B)
+            3 -> COLOR_GOLD
+            else -> Color(0xFFFF4D6D)
+        }
+        val auraPulse = 0.85f + 0.15f * sin(engine.worldTime * (6f + comboTier * 2f))
+        drawCircle(
+            color = auraColor.copy(alpha = (0.28f + comboTier * 0.08f) * auraPulse),
+            radius = (34f + comboTier * 6f) * auraPulse,
+            center = Offset(p.x, p.y + 4f),
+            style = Stroke(width = 2.5f + comboTier * 0.7f),
+        )
+    }
 
     drawOval(
         color = COLOR_SHADOW_STRONG,
@@ -763,6 +853,33 @@ private fun DrawScope.drawParticles(engine: GameEngine) {
     }
 }
 
+private fun DrawScope.drawImpactRings(engine: GameEngine) {
+    val active = engine.impactRingPool.active
+    for (i in active.indices) {
+        val ring = active[i]
+        if (!ring.active) continue
+        val a = ring.alpha
+        val r = ring.currentRadius
+        val w = (ring.strokeWidth * (1f - ring.progress * 0.55f)).coerceAtLeast(1.5f)
+        drawCircle(
+            color = ring.color.copy(alpha = a * 0.85f),
+            radius = r,
+            center = Offset(ring.x, ring.y),
+            style = Stroke(width = w),
+        )
+        if (ring.drawCrossFlash) {
+            val ray = r * 1.18f
+            val inner = r * 0.35f
+            val rayColor = Color.White.copy(alpha = a * 0.92f)
+            val rw = (w * 0.65f).coerceAtLeast(1.8f)
+            drawLine(rayColor, Offset(ring.x - ray, ring.y), Offset(ring.x - inner, ring.y), rw, StrokeCap.Round)
+            drawLine(rayColor, Offset(ring.x + inner, ring.y), Offset(ring.x + ray, ring.y), rw, StrokeCap.Round)
+            drawLine(rayColor, Offset(ring.x, ring.y - ray), Offset(ring.x, ring.y - inner), rw, StrokeCap.Round)
+            drawLine(rayColor, Offset(ring.x, ring.y + inner), Offset(ring.x, ring.y + ray), rw, StrokeCap.Round)
+        }
+    }
+}
+
 private fun DrawScope.drawDamageTexts(
     engine: GameEngine,
     paint: android.graphics.Paint,
@@ -819,6 +936,42 @@ private fun DrawScope.drawTreasureChests(
     }
 }
 
+private fun DrawScope.drawMapChests(
+    engine: GameEngine,
+    atlas: PixelSpriteAtlas,
+    viewLeft: Float,
+    viewRight: Float,
+    viewTop: Float,
+    viewBottom: Float,
+    cache: RenderCache,
+) {
+    val chests = engine.mapChestSystem.pool.active
+    for (i in chests.indices) {
+        val chest = chests[i]
+        if (!chest.active || chest.granted) continue
+        if (chest.x < viewLeft - 48f || chest.x > viewRight + 48f || chest.y < viewTop - 48f || chest.y > viewBottom + 48f) {
+            continue
+        }
+        val bob = sin(chest.bobPhase) * 3f
+        val pulse = 0.84f + 0.16f * sin(engine.worldTime * 5.2f + chest.id * 1.3f)
+        drawCircle(color = COLOR_MAP_CHEST_GLOW, radius = 40f * pulse, center = Offset(chest.x, chest.y + bob))
+        drawCircle(
+            color = COLOR_MAP_CHEST_RING.copy(alpha = 0.78f * pulse),
+            radius = 29f * pulse,
+            center = Offset(chest.x, chest.y + bob),
+            style = cache.stroke2,
+        )
+        drawCircle(color = COLOR_MAP_CHEST_GLOW_INNER, radius = 16f * pulse, center = Offset(chest.x, chest.y + bob))
+        drawOval(color = COLOR_SHADOW_STRONG, topLeft = Offset(chest.x - 19f, chest.y + 13f), size = Size(38f, 10f))
+        drawImage(
+            image = atlas.treasureChest,
+            dstOffset = IntOffset((chest.x - 21f).roundToInt(), (chest.y + bob - 16f).roundToInt()),
+            dstSize = SIZE_CHEST,
+            filterQuality = FilterQuality.None,
+        )
+    }
+}
+
 private fun DrawScope.drawOffscreenChestIndicator(
     engine: GameEngine,
     camX: Float,
@@ -827,28 +980,46 @@ private fun DrawScope.drawOffscreenChestIndicator(
     viewH: Float,
     cache: RenderCache,
 ) {
-    val chests = engine.weaponManager.chestPool.active
-    if (chests.isEmpty()) return
+    val eliteChests = engine.weaponManager.chestPool.active
+    val mapChests = engine.mapChestSystem.pool.active
+    if (eliteChests.isEmpty() && mapChests.isEmpty()) return
 
     val halfW = viewW * 0.5f
     val halfH = viewH * 0.5f
     var bestChestX = 0f
     var bestChestY = 0f
     var bestDistSq = Float.MAX_VALUE
+    var bestIsElite = false
     var found = false
 
-    for (i in chests.indices) {
-        val c = chests[i]
+    for (i in eliteChests.indices) {
+        val c = eliteChests[i]
         if (!c.active || c.granted) continue
         val dx = c.x - camX
         val dy = c.y - camY
-        // Skip chests already visible on screen
         if (kotlin.math.abs(dx) < halfW - 36f && kotlin.math.abs(dy) < halfH - 36f) continue
         val dSq = dx * dx + dy * dy
         if (dSq < bestDistSq) {
             bestDistSq = dSq
             bestChestX = dx
             bestChestY = dy
+            bestIsElite = true
+            found = true
+        }
+    }
+
+    for (i in mapChests.indices) {
+        val c = mapChests[i]
+        if (!c.active || c.granted) continue
+        val dx = c.x - camX
+        val dy = c.y - camY
+        if (kotlin.math.abs(dx) < halfW - 36f && kotlin.math.abs(dy) < halfH - 36f) continue
+        val dSq = dx * dx + dy * dy
+        if (dSq < bestDistSq) {
+            bestDistSq = dSq
+            bestChestX = dx
+            bestChestY = dy
+            bestIsElite = false
             found = true
         }
     }
@@ -868,13 +1039,15 @@ private fun DrawScope.drawOffscreenChestIndicator(
     val py = halfH + s * scale
     val deg = Math.toDegrees(angle.toDouble()).toFloat()
     val pulse = 0.72f + 0.28f * sin(engine.worldTime * 7f)
+    val glowColor = if (bestIsElite) COLOR_CHEST_GLOW else COLOR_MAP_CHEST_GLOW
+    val arrowColor = if (bestIsElite) COLOR_ELITE_GOLD else COLOR_MAP_CHEST_RING
 
     withTransform({
         translate(px, py)
         rotate(deg, pivot = Offset.Zero)
     }) {
-        drawCircle(color = COLOR_CHEST_GLOW, radius = 18f * pulse, center = Offset.Zero)
-        drawPath(cache.beaconArrowPath, color = COLOR_ELITE_GOLD.copy(alpha = pulse))
+        drawCircle(color = glowColor, radius = 18f * pulse, center = Offset.Zero)
+        drawPath(cache.beaconArrowPath, color = arrowColor.copy(alpha = pulse))
     }
 }
 

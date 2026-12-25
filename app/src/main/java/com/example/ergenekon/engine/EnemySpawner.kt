@@ -35,12 +35,15 @@ class EnemySpawner(
         return 1 + (safeElapsed / 25f).toInt()
     }
 
+    fun allocateBossId(): Int = nextEnemyId++
+
     fun update(
         dt: Float,
         elapsedSeconds: Float,
         playerX: Float,
         playerY: Float,
         enemyPool: ObjectPool<EnemyEntity>,
+        maxActiveCap: Int = GameConfig.MAX_ACTIVE_ENEMIES,
     ) {
         if (!dt.isFinite() || dt <= 0f) return
         val safeElapsed = if (elapsedSeconds.isFinite()) elapsedSeconds.coerceAtLeast(0f) else 0f
@@ -69,7 +72,7 @@ class EnemySpawner(
         val maxBoundY = GameConfig.ARENA_HALF_HEIGHT - GameConfig.ARENA_WALL_THICKNESS - 28f
 
         for (i in 0 until burstCount) {
-            if (enemyPool.activeCount >= GameConfig.MAX_ACTIVE_ENEMIES) return
+            if (enemyPool.activeCount >= maxActiveCap) return
             val foundSafe = findSafeSpawnPoint(
                 playerX = safePlayerX,
                 playerY = safePlayerY,

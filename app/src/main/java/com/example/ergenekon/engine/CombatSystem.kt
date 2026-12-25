@@ -2,6 +2,7 @@ package com.example.ergenekon.engine
 
 import androidx.compose.ui.graphics.Color
 import com.example.ergenekon.config.GameConfig
+import com.example.ergenekon.model.EnemyType
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -24,6 +25,12 @@ class CombatSystem(
         val onPlayerHurt: () -> Unit,
         val onScreenShake: (Float) -> Unit,
         val onEliteKilled: (Float, Float) -> Unit = { _, _ -> },
+        val onBossKilled: (Float, Float) -> Unit = { _, _ -> },
+        val onEnemyKilledWithInfo: (EnemyType, Boolean) -> Unit = { _, _ -> },
+        val onCritHit: () -> Unit = {},
+        val onImpactRing: (x: Float, y: Float, fromR: Float, toR: Float, width: Float, life: Float, color: Color, crossFlash: Boolean) -> Unit = { _, _, _, _, _, _, _, _ -> },
+        val onHitstop: (Float) -> Unit = {},
+        val comboDamageMultiplier: () -> Float = { 1f },
     )
 
     fun resolve(
@@ -69,20 +76,22 @@ class CombatSystem(
                         }
 
                         val isCrit = random.nextFloat() < 0.14f
-                        val finalDamage = slash.damage * if (isCrit) 1.5f else 1f
+                        val comboMult = callbacks.comboDamageMultiplier()
+                        val finalDamage = slash.damage * comboMult * if (isCrit) 1.5f else 1f
                         enemy.hp = (enemy.hp - finalDamage).coerceAtLeast(0f)
-                        enemy.hitFlashTimer = 0.13f
+                        enemy.hitFlashTimer = if (isCrit) 0.18f else 0.13f
 
-                        // Apply knockback away from Alp
+                        // Apply knockback away from Alp (heavier punch on crits, boss resists knockback)
                         val norm = dist.coerceAtLeast(0.001f)
-                        enemy.knockVx += (dx / norm) * GameConfig.WEAPON_KNOCKBACK
-                        enemy.knockVy += (dy / norm) * GameConfig.WEAPON_KNOCKBACK
+                        val kbScale = (if (isCrit) 1.38f else 1.0f) * (if (enemy.isBoss) 0.14f else 1.0f)
+                        enemy.knockVx += (dx / norm) * GameConfig.WEAPON_KNOCKBACK * kbScale
+                        enemy.knockVy += (dy / norm) * GameConfig.WEAPON_KNOCKBACK * kbScale
 
-                        // Spawn damage popup & spark particles
+                        // Spawn damage popup & energetic hit spark burst
                         damageTextPool.obtain()?.init(
                             spawnX = enemy.x,
                             spawnY = enemy.y - enemy.radius,
-                            valueText = finalDamage.roundToInt().toString(),
+                            valueText = if (isCrit) "${finalDamage.roundToInt()}!" else finalDamage.roundToInt().toString(),
                             tint = if (isCrit) COLOR_GOLD else COLOR_ICE,
                             crit = isCrit,
                             random = random,
@@ -91,13 +100,24 @@ class CombatSystem(
                             pool = particlePool,
                             x = enemy.x,
                             y = enemy.y,
-                            count = if (isCrit) 8 else 5,
-                            speedMin = 65f,
-                            speedMax = 190f,
-                            colorA = COLOR_TURQUOISE,
-                            colorB = COLOR_GOLD,
-                            size = 4f,
+                            count = if (isCrit) 13 else 7,
+                            speedMin = if (isCrit) 90f else 65f,
+                            speedMax = if (isCrit) 260f else 200f,
+                            colorA = if (isCrit) COLOR_GOLD else COLOR_TURQUOISE,
+                            colorB = if (isCrit) COLOR_ICE else COLOR_GOLD,
+                            size = if (isCrit) 5.5f else 4.2f,
                             random = random,
+                        )
+                        // Impact cross-flash ring right at contact
+                        callbacks.onImpactRing(
+                            enemy.x,
+                            enemy.y,
+                            if (isCrit) 10f else 7f,
+                            if (isCrit) 56f else 34f,
+                            if (isCrit) 5.5f else 3.2f,
+                            if (isCrit) 0.24f else 0.16f,
+                            if (isCrit) COLOR_GOLD else COLOR_ICE,
+                            isCrit,
                         )
 
                         if (enemy.hp <= 0f) {
@@ -107,6 +127,8 @@ class CombatSystem(
                             val dropXp = enemy.xpValue
                             val dropSeed = enemy.id * 0.7f
                             val wasElite = enemy.isElite
+                            val wasBoss = enemy.isBoss
+                            val killedType = enemy.type
                             // Release enemy BEFORE callbacks so state is always clean and duplicate XP is impossible
                             enemyPool.releaseAtActiveIndex(eIdx)
                             experienceSystem.spawnGem(
@@ -120,19 +142,40 @@ class CombatSystem(
                                 pool = particlePool,
                                 x = dropX,
                                 y = dropY,
-                                count = if (wasElite) 16 else 10,
-                                speedMin = 50f,
-                                speedMax = if (wasElite) 210f else 165f,
-                                colorA = COLOR_TURQUOISE,
-                                colorB = if (wasElite) COLOR_GOLD else COLOR_BRONZE,
-                                size = 6f,
+                                count = if (wasBoss) 32 else if (wasElite) 22 else 14,
+                                speedMin = 60f,
+                                speedMax = if (wasBoss) 300f else if (wasElite) 250f else 200f,
+                                colorA = if (wasBoss || wasElite) COLOR_GOLD else COLOR_TURQUOISE,
+                                colorB = if (wasBoss || wasElite) COLOR_CRIMSON else COLOR_GOLD,
+                                size = if (wasBoss) 8.5f else if (wasElite) 7f else 6f,
                                 random = random,
                             )
-                            if (wasElite) {
+                            callbacks.onImpactRing(
+                                dropX,
+                                dropY,
+                                12f,
+                                if (wasBoss) 150f else if (wasElite) 94f else 54f,
+                                if (wasBoss) 9f else if (wasElite) 7f else 4.5f,
+                                if (wasBoss) 0.45f else if (wasElite) 0.34f else 0.24f,
+                                if (wasBoss || wasElite) COLOR_GOLD else COLOR_TURQUOISE,
+                                wasBoss || wasElite,
+                            )
+                            if (wasBoss) {
+                                callbacks.onBossKilled(dropX, dropY)
+                                callbacks.onHitstop(0.036f)
+                            } else if (wasElite) {
                                 callbacks.onEliteKilled(dropX, dropY)
+                                callbacks.onHitstop(0.032f)
+                            } else if (isCrit) {
+                                callbacks.onHitstop(0.020f)
                             }
+                            callbacks.onEnemyKilledWithInfo(killedType, wasElite || wasBoss)
                             callbacks.onEnemyKilled()
-                            callbacks.onScreenShake(3.2f)
+                            callbacks.onScreenShake(if (wasBoss) 11f else if (wasElite) 6.5f else if (isCrit) 4.8f else 3.4f)
+                        } else if (isCrit) {
+                            callbacks.onCritHit()
+                            callbacks.onHitstop(0.018f)
+                            callbacks.onScreenShake(4.0f)
                         } else {
                             callbacks.onEnemyHit()
                         }

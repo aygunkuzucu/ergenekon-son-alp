@@ -4,8 +4,10 @@ import com.example.ergenekon.audio.SoundPlayer
 
 class RecordingSoundPlayer : SoundPlayer {
     override var isEnabled: Boolean = true
+    override var isMusicEnabled: Boolean = true
     var slashes = 0
     var hits = 0
+    var critHits = 0
     var kills = 0
     var xpPickups = 0
     var hurts = 0
@@ -18,9 +20,15 @@ class RecordingSoundPlayer : SoundPlayer {
     var axeImpacts = 0
     var chestOpens = 0
     var evolutions = 0
+    var comboMilestones = 0
+    var lastComboTier = 0
+    var bossHorns = 0
+    var stageClears = 0
+    var inBattleMusic = false
 
     override fun playSlash() { slashes++ }
     override fun playHit() { hits++ }
+    override fun playCritHit() { critHits++ }
     override fun playKill() { kills++ }
     override fun playXp() { xpPickups++ }
     override fun playHurt() { hurts++ }
@@ -33,6 +41,13 @@ class RecordingSoundPlayer : SoundPlayer {
     override fun playAxeImpact() { axeImpacts++ }
     override fun playChestOpen() { chestOpens++ }
     override fun playEvolution() { evolutions++ }
+    override fun playComboMilestone(tier: Int) {
+        comboMilestones++
+        lastComboTier = tier
+    }
+    override fun playBossHorn() { bossHorns++ }
+    override fun playStageClear() { stageClears++ }
+    override fun setMusicContext(inBattle: Boolean) { inBattleMusic = inBattle }
     override fun pause() {}
     override fun resume() {}
     override fun release() {}
