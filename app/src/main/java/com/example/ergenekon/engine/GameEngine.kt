@@ -223,7 +223,7 @@ class GameEngine(
         kills += killsDelta
 
         // 5b. Update all 5 legendary weapons, projectiles, status DOTs & treasure chests
-        val (weaponKills, chestReward) = weaponManager.update(
+        val weaponKills = weaponManager.update(
             dt = dt,
             elapsedSeconds = elapsedSeconds,
             player = player,
@@ -235,6 +235,7 @@ class GameEngine(
             soundEngine = soundEngine,
         )
         kills += weaponKills
+        val chestReward = weaponManager.lastClaimedChestReward
 
         // 6. Update XP gems magnetic pull & collection
         experienceSystem.updateGems(dt, player, gemPool) {

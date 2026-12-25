@@ -55,7 +55,7 @@ class PassiveInventory {
     /** RUH MUSKASI: +16% spectral effect damage per level */
     fun spectralDamageMult(): Float = 1f + getLevel(PassiveItemId.RUH_MUSKASI) * 0.16f
 
-    /** RUH MUSKASI: +16% slow/burn duration per level */
+    /** RUH MUSKASI: +16% spectral effect duration per level */
     fun spectralDurationMult(): Float = 1f + getLevel(PassiveItemId.RUH_MUSKASI) * 0.16f
 
     /** DEMİR BİLEZİK: +12% heavy weapon damage per level */

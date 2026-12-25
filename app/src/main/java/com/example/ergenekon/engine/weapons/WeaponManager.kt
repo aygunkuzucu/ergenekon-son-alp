@@ -47,6 +47,10 @@ class WeaponManager(
     // Callbacks hook into GameEngine without allocating per frame
     var onScreenShake: ((Float) -> Unit)? = null
 
+    // Reusable output slot set by update() when a chest is opened (avoids per-frame Pair allocation)
+    var lastClaimedChestReward: ChestRewardSnapshot? = null
+        private set
+
     fun reset() {
         ownedWeapons.clear()
         passives.reset()
@@ -59,6 +63,7 @@ class WeaponManager(
         nextChestId = 1
         lastChestSpawnTime = -100f
         firstEliteDroppedChest = false
+        lastClaimedChestReward = null
 
         // Alp begins his run bearing Gök Kılıcı Lv 1 alongside his classic curved sabre
         unlockWeapon(WeaponId.GOK_KILICI)
@@ -71,6 +76,7 @@ class WeaponManager(
         spectralChainPool.releaseAll()
         chestPool.releaseAll()
         chainVisitedIds.clear()
+        lastClaimedChestReward = null
     }
 
     fun getWeaponSlot(id: WeaponId): WeaponSlot? = ownedWeapons.firstOrNull { it.definition.id == id }
@@ -207,6 +213,7 @@ class WeaponManager(
     /**
      * Advances all active weapons, projectiles, status DOTs, VFX lifetimes, and chest pickup checks.
      * Returns total kills caused by weapons and burn effects during this tick.
+     * Any opened chest reward is published via [lastClaimedChestReward] to avoid per-frame Pair allocations.
      */
     fun update(
         dt: Float,
@@ -218,8 +225,9 @@ class WeaponManager(
         damageTextPool: ObjectPool<DamageText>,
         experienceSystem: ExperienceSystem,
         soundEngine: SoundPlayer,
-    ): Pair<Int, ChestRewardSnapshot?> {
-        if (!dt.isFinite() || dt <= 0f) return 0 to null
+    ): Int {
+        lastClaimedChestReward = null
+        if (!dt.isFinite() || dt <= 0f) return 0
         var kills = 0
 
         // 1. Update visual effect lifetimes
@@ -267,6 +275,7 @@ class WeaponManager(
             val interactDist = GameConfig.CHEST_INTERACT_RADIUS + player.radius
             if (dx * dx + dy * dy <= interactDist * interactDist && claimedReward == null) {
                 claimedReward = claimChestReward(chest, player, experienceSystem, soundEngine)
+                lastClaimedChestReward = claimedReward
                 EffectsHelper.burstParticles(
                     particlePool, chest.x, chest.y, count = 16,
                     speedMin = 80f, speedMax = 240f,
@@ -277,7 +286,7 @@ class WeaponManager(
             cIdx--
         }
 
-        return kills to claimedReward
+        return kills
     }
 
     // =========================================================================
@@ -299,11 +308,13 @@ class WeaponManager(
         slot.orbitAngle = (slot.orbitAngle + stats.projectileSpeed * dt) % TWO_PI
 
         // Tick down per-enemy hit cooldowns so rotating blades don't spam every single frame
-        val iter = slot.orbitHitCooldowns.entries.iterator()
-        while (iter.hasNext()) {
-            val entry = iter.next()
-            val next = entry.value - dt
-            if (next <= 0f) iter.remove() else entry.setValue(next)
+        if (slot.orbitHitCooldowns.isNotEmpty()) {
+            val iter = slot.orbitHitCooldowns.entries.iterator()
+            while (iter.hasNext()) {
+                val entry = iter.next()
+                val next = entry.value - dt
+                if (next <= 0f) iter.remove() else entry.setValue(next)
+            }
         }
 
         val dmg = stats.damage * passives.skyBladeDamageMult()
@@ -398,7 +409,8 @@ class WeaponManager(
         val count = stats.count
         val spreadStep = 0.16f
         val pierce = if (slot.isEvolved) 4 else 1
-        val burnDur = if (slot.isEvolved) stats.effectDuration * passives.spectralDurationMult() else stats.effectDuration
+        // Fire arrow burn duration uses its own weapon progression/evolution stats (never Ruh Muskası)
+        val burnDur = stats.effectDuration
         val burnDps = if (slot.isEvolved) stats.damage * 0.36f else stats.damage * 0.2f
 
         for (k in 0 until count) {
