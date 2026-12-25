@@ -1,0 +1,18 @@
+<resources>
+    <string name="app_name">Ergenekon</string>
+    <string name="game_title">ERGENEKON</string>
+    <string name="game_subtitle">SON ALP</string>
+    <string name="action_play">ENTER THE VALLEY</string>
+    <string name="action_continue">RESUME</string>
+    <string name="action_restart">RISE AGAIN</string>
+    <string name="action_menu">MAIN MENU</string>
+    <string name="action_pause">Pause</string>
+    <string name="label_level_up">ASCENSION</string>
+    <string name="label_level_up_hint">Choose a blessing of the Steppe</string>
+    <string name="label_game_over">FALLEN</string>
+    <string name="label_paused">PAUSED</string>
+    <string name="label_controls_hint">Touch joystick or WASD / Arrows to move • Attacks are automatic</string>
+    <string name="cd_menu_hero">Ancient Ergenekon valley gate with Alp warrior</string>
+    <string name="cd_pause">Pause game</string>
+    <string name="cd_sound_toggle">Toggle sound effects</string>
+</resources>

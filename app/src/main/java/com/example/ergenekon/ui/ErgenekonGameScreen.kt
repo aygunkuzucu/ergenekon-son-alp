@@ -1,0 +1,225 @@
+package com.example.ergenekon.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ergenekon.model.GamePhase
+import com.example.ergenekon.renderer.GameCanvas
+import com.example.ergenekon.ui.components.GameHud
+import com.example.ergenekon.ui.components.GameOverOverlay
+import com.example.ergenekon.ui.components.LevelUpOverlay
+import com.example.ergenekon.ui.components.MainMenuOverlay
+import com.example.ergenekon.ui.components.PauseOverlay
+import com.example.ergenekon.ui.components.VirtualJoystick
+import com.example.ergenekon.viewmodel.GameViewModel
+
+/**
+ * Root game screen wiring the delta-time frame loop, GameCanvas, keyboard (WASD/Arrows),
+ * virtual touch joystick, HUD, and state-driven overlays.
+ */
+@Composable
+fun ErgenekonGameScreen(viewModel: GameViewModel) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    var frameTick by remember { mutableLongStateOf(0L) }
+    val focusRequester = remember { FocusRequester() }
+
+    // Track hardware keyboard directional state (for Chromebook / desktop emulator / keyboard)
+    val pressedKeys = remember { HashSet<Key>() }
+    var joystickX by remember { mutableStateOf(0f) }
+    var joystickY by remember { mutableStateOf(0f) }
+
+    fun pushCombinedMovement() {
+        var kx = 0f
+        var ky = 0f
+        if (pressedKeys.contains(Key.A) || pressedKeys.contains(Key.DirectionLeft)) kx -= 1f
+        if (pressedKeys.contains(Key.D) || pressedKeys.contains(Key.DirectionRight)) kx += 1f
+        if (pressedKeys.contains(Key.W) || pressedKeys.contains(Key.DirectionUp)) ky -= 1f
+        if (pressedKeys.contains(Key.S) || pressedKeys.contains(Key.DirectionDown)) ky += 1f
+
+        val finalX = if (kx != 0f || ky != 0f) kx else joystickX
+        val finalY = if (kx != 0f || ky != 0f) ky else joystickY
+        viewModel.setMovementInput(finalX, finalY)
+    }
+
+    // Back button behavior for sub-states
+    BackHandler(enabled = state.phase != GamePhase.MAIN_MENU) {
+        when (state.phase) {
+            GamePhase.PLAYING -> viewModel.pauseGame()
+            GamePhase.PAUSED -> viewModel.resumeGame()
+            GamePhase.GAME_OVER -> viewModel.returnToMenu()
+            GamePhase.LEVEL_UP -> Unit // Player picks one blessing to continue
+            GamePhase.MAIN_MENU -> Unit
+        }
+    }
+
+    // Auto-pause when the app leaves foreground
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) {
+                viewModel.pauseGame()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // Request keyboard focus when playing begins
+    LaunchedEffect(state.phase) {
+        if (state.phase == GamePhase.PLAYING) {
+            runCatching { focusRequester.requestFocus() }
+        } else {
+            pressedKeys.clear()
+            joystickX = 0f
+            joystickY = 0f
+            viewModel.setMovementInput(0f, 0f)
+        }
+    }
+
+    // High-precision delta-time game loop synchronized to display VSync
+    LaunchedEffect(Unit) {
+        var lastNanos = 0L
+        while (true) {
+            withFrameNanos { nowNanos ->
+                if (lastNanos != 0L) {
+                    val dt = ((nowNanos - lastNanos) / 1_000_000_000f)
+                    viewModel.onFrame(dt)
+                }
+                lastNanos = nowNanos
+                frameTick = nowNanos
+            }
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .focusRequester(focusRequester)
+            .focusable()
+            .onKeyEvent { event ->
+                val isDown = event.type == KeyEventType.KeyDown
+                val isUp = event.type == KeyEventType.KeyUp
+                when (event.key) {
+                    Key.W, Key.A, Key.S, Key.D,
+                    Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight,
+                    -> {
+                        if (isDown) pressedKeys.add(event.key)
+                        else if (isUp) pressedKeys.remove(event.key)
+                        pushCombinedMovement()
+                        true
+                    }
+                    Key.Escape, Key.P -> {
+                        if (isDown) {
+                            if (state.phase == GamePhase.PLAYING) viewModel.pauseGame()
+                            else if (state.phase == GamePhase.PAUSED) viewModel.resumeGame()
+                        }
+                        true
+                    }
+                    else -> false
+                }
+            },
+    ) {
+        // Live pixel-art world rendered beneath HUD & overlays
+        GameCanvas(
+            engine = viewModel.engine,
+            frameTick = frameTick,
+            modifier = Modifier.fillMaxSize(),
+        )
+
+        when (state.phase) {
+            GamePhase.MAIN_MENU -> {
+                MainMenuOverlay(
+                    state = state,
+                    onPlayClick = { viewModel.startGame() },
+                    onSoundToggle = { viewModel.toggleSound() },
+                )
+            }
+
+            GamePhase.PLAYING -> {
+                GameHud(
+                    state = state,
+                    onPauseClick = { viewModel.pauseGame() },
+                    onSoundToggle = { viewModel.toggleSound() },
+                    modifier = Modifier.align(Alignment.TopCenter),
+                )
+
+                VirtualJoystick(
+                    onDirectionChanged = { x, y ->
+                        joystickX = x
+                        joystickY = y
+                        pushCombinedMovement()
+                    },
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .windowInsetsPadding(WindowInsets.safeDrawing)
+                        .padding(start = 18.dp, bottom = 18.dp),
+                )
+            }
+
+            GamePhase.LEVEL_UP -> {
+                GameHud(
+                    state = state,
+                    onPauseClick = {},
+                    onSoundToggle = { viewModel.toggleSound() },
+                    modifier = Modifier.align(Alignment.TopCenter),
+                )
+                LevelUpOverlay(
+                    level = state.level,
+                    choices = state.upgradeChoices,
+                    onSelectUpgrade = { viewModel.selectUpgrade(it) },
+                )
+            }
+
+            GamePhase.PAUSED -> {
+                GameHud(
+                    state = state,
+                    onPauseClick = { viewModel.resumeGame() },
+                    onSoundToggle = { viewModel.toggleSound() },
+                    modifier = Modifier.align(Alignment.TopCenter),
+                )
+                PauseOverlay(
+                    state = state,
+                    onResume = { viewModel.resumeGame() },
+                    onRestart = { viewModel.startGame() },
+                    onMainMenu = { viewModel.returnToMenu() },
+                )
+            }
+
+            GamePhase.GAME_OVER -> {
+                GameOverOverlay(
+                    state = state,
+                    onRestart = { viewModel.startGame() },
+                    onMainMenu = { viewModel.returnToMenu() },
+                )
+            }
+        }
+    }
+}

@@ -1,0 +1,108 @@
+package com.example.ergenekon.engine
+
+import com.example.ergenekon.config.GameConfig
+import kotlin.math.hypot
+
+/**
+ * Represents the playable hero ALP and manages movement, collision bounds,
+ * animation state, facing direction, and stat scaling from upgrades.
+ */
+class PlayerEntity {
+    var x: Float = 0f
+    var y: Float = 0f
+    var vx: Float = 0f
+    var vy: Float = 0f
+    var radius: Float = GameConfig.PLAYER_RADIUS
+
+    var hp: Float = GameConfig.PLAYER_BASE_MAX_HP
+    var maxHp: Float = GameConfig.PLAYER_BASE_MAX_HP
+    var moveSpeed: Float = GameConfig.PLAYER_BASE_SPEED
+    var pickupRadius: Float = GameConfig.PLAYER_PICKUP_RADIUS
+
+    var facingX: Float = 1f
+    var facingY: Float = 0f
+    var facingRight: Boolean = true
+    var isMoving: Boolean = false
+    var walkAnimTime: Float = 0f
+
+    var invulnTimer: Float = 0f
+    var hurtFlashTimer: Float = 0f
+
+    // Upgrade levels
+    var damageRank: Int = 1
+    var speedRank: Int = 1
+    var attackSpeedRank: Int = 1
+    var healthRank: Int = 1
+    var rangeRank: Int = 1
+    var magnetRank: Int = 1
+
+    fun reset() {
+        x = 0f
+        y = 0f
+        vx = 0f
+        vy = 0f
+        hp = GameConfig.PLAYER_BASE_MAX_HP
+        maxHp = GameConfig.PLAYER_BASE_MAX_HP
+        moveSpeed = GameConfig.PLAYER_BASE_SPEED
+        pickupRadius = GameConfig.PLAYER_PICKUP_RADIUS
+        facingX = 1f
+        facingY = 0f
+        facingRight = true
+        isMoving = false
+        walkAnimTime = 0f
+        invulnTimer = 0f
+        hurtFlashTimer = 0f
+        damageRank = 1
+        speedRank = 1
+        attackSpeedRank = 1
+        healthRank = 1
+        rangeRank = 1
+        magnetRank = 1
+    }
+
+    fun update(dt: Float, inputX: Float, inputY: Float) {
+        if (invulnTimer > 0f) invulnTimer = (invulnTimer - dt).coerceAtLeast(0f)
+        if (hurtFlashTimer > 0f) hurtFlashTimer = (hurtFlashTimer - dt).coerceAtLeast(0f)
+
+        val mag = hypot(inputX, inputY)
+        if (mag > 0.08f) {
+            val clamped = mag.coerceAtMost(1f)
+            val nx = inputX / mag
+            val ny = inputY / mag
+            vx = nx * moveSpeed * clamped
+            vy = ny * moveSpeed * clamped
+            facingX = nx
+            facingY = ny
+            if (nx > 0.08f) facingRight = true
+            else if (nx < -0.08f) facingRight = false
+            isMoving = true
+            walkAnimTime += dt * (7.5f + clamped * 3.5f)
+        } else {
+            vx = 0f
+            vy = 0f
+            isMoving = false
+            walkAnimTime += dt * 1.8f
+        }
+
+        x += vx * dt
+        y += vy * dt
+
+        // Clamp inside the valley basalt walls
+        val minX = -GameConfig.ARENA_HALF_WIDTH + GameConfig.ARENA_WALL_THICKNESS + radius
+        val maxX = GameConfig.ARENA_HALF_WIDTH - GameConfig.ARENA_WALL_THICKNESS - radius
+        val minY = -GameConfig.ARENA_HALF_HEIGHT + GameConfig.ARENA_WALL_THICKNESS + radius
+        val maxY = GameConfig.ARENA_HALF_HEIGHT - GameConfig.ARENA_WALL_THICKNESS - radius
+        x = x.coerceIn(minX, maxX)
+        y = y.coerceIn(minY, maxY)
+    }
+
+    fun takeDamage(amount: Float): Boolean {
+        if (invulnTimer > 0f || hp <= 0f) return false
+        hp = (hp - amount).coerceAtLeast(0f)
+        invulnTimer = GameConfig.PLAYER_INVULN_DURATION
+        hurtFlashTimer = 0.22f
+        return true
+    }
+
+    fun isAlive(): Boolean = hp > 0f
+}

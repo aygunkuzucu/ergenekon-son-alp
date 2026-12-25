@@ -1,0 +1,75 @@
+package com.example.ergenekon.config
+
+/**
+ * Central configuration for ERGENEKON – SON ALP.
+ * All world coordinates are measured in virtual game pixels (px).
+ */
+object GameConfig {
+    // Arena dimensions (large top-down valley surrounded by basalt walls)
+    const val ARENA_HALF_WIDTH = 1280f
+    const val ARENA_HALF_HEIGHT = 1280f
+    const val ARENA_WALL_THICKNESS = 72f
+    const val TILE_SIZE = 64f
+
+    // Player (ALP) base stats
+    const val PLAYER_RADIUS = 18f
+    const val PLAYER_BASE_SPEED = 205f
+    const val PLAYER_BASE_MAX_HP = 100f
+    const val PLAYER_INVULN_DURATION = 0.65f
+    const val PLAYER_PICKUP_RADIUS = 92f
+
+    // Automatic Curved Sabre (Kilij) defaults
+    const val WEAPON_BASE_DAMAGE = 26f
+    const val WEAPON_BASE_COOLDOWN = 0.78f
+    const val WEAPON_MIN_COOLDOWN = 0.22f
+    const val WEAPON_BASE_RANGE = 112f
+    const val WEAPON_ARC_RADIANS = 1.85f // ~106 degree sweeping arc
+    const val WEAPON_SLASH_DURATION = 0.22f
+    const val WEAPON_KNOCKBACK = 210f
+
+    // Spawning & performance caps
+    const val MAX_ACTIVE_ENEMIES = 120
+    const val MAX_ACTIVE_GEMS = 160
+    const val MAX_ACTIVE_PARTICLES = 180
+    const val MAX_ACTIVE_DAMAGE_TEXTS = 40
+
+    const val SPAWN_BASE_INTERVAL = 1.25f
+    const val SPAWN_MIN_INTERVAL = 0.26f
+    const val SPAWN_SAFE_RADIUS = 310f
+    const val SPAWN_MAX_RADIUS = 520f
+
+    // Camera smoothing
+    const val CAMERA_LERP_SPEED = 8.5f
+    const val CAMERA_VIRTUAL_ZOOM = 1.0f
+
+    // Simulation safety
+    const val MAX_DELTA_SECONDS = 0.05f
+
+    // Enemy base stats
+    const val KARABURA_HP = 30f
+    const val KARABURA_SPEED = 118f
+    const val KARABURA_DAMAGE = 9f
+    const val KARABURA_RADIUS = 15f
+    const val KARABURA_XP = 14
+
+    const val ALKARISI_HP = 56f
+    const val ALKARISI_SPEED = 88f
+    const val ALKARISI_DAMAGE = 14f
+    const val ALKARISI_RADIUS = 17f
+    const val ALKARISI_XP = 24
+
+    const val GULYABANI_HP = 150f
+    const val GULYABANI_SPEED = 64f
+    const val GULYABANI_DAMAGE = 22f
+    const val GULYABANI_RADIUS = 24f
+    const val GULYABANI_XP = 55
+
+    // Experience progression curve
+    const val XP_BASE_TO_LEVEL = 45
+    const val XP_LEVEL_STEP = 28
+    const val XP_LEVEL_CURVE = 1.16f
+
+    // Landmarks generated deterministically inside the valley
+    const val BRAZIER_RING_COUNT = 12
+    const val OBELISK_COUNT = 8
+}

@@ -1,0 +1,238 @@
+package com.example.ergenekon.engine
+
+import com.example.ergenekon.config.GameConfig
+import com.example.ergenekon.model.GemTier
+import com.example.ergenekon.model.UpgradeOption
+import com.example.ergenekon.model.UpgradeType
+import kotlin.math.hypot
+import kotlin.math.pow
+import kotlin.math.roundToInt
+
+/**
+ * Pooled collectible XP crystal entity.
+ */
+class XpGem : Poolable {
+    override var active: Boolean = false
+    var x: Float = 0f
+    var y: Float = 0f
+    var tier: GemTier = GemTier.TURQUOISE
+    var xpValue: Int = GemTier.TURQUOISE.xpValue
+    var bobPhase: Float = 0f
+    var magnetized: Boolean = false
+    var pullSpeed: Float = 0f
+
+    fun init(spawnX: Float, spawnY: Float, value: Int, phaseSeed: Float) {
+        x = spawnX
+        y = spawnY
+        xpValue = value
+        tier = when {
+            value >= 45 -> GemTier.RADIANT
+            value >= 22 -> GemTier.GOLD
+            else -> GemTier.TURQUOISE
+        }
+        bobPhase = phaseSeed
+        magnetized = false
+        pullSpeed = 140f
+    }
+
+    override fun reset() {
+        x = 0f
+        y = 0f
+        magnetized = false
+        pullSpeed = 0f
+        bobPhase = 0f
+    }
+}
+
+/**
+ * Manages XP crystals, magnetic collection, level thresholds, and generating 3 upgrade choices.
+ */
+class ExperienceSystem {
+    var level: Int = 1
+    var currentXp: Int = 0
+    var xpToNextLevel: Int = GameConfig.XP_BASE_TO_LEVEL
+    var pendingLevelUps: Int = 0
+
+    fun reset() {
+        level = 1
+        currentXp = 0
+        xpToNextLevel = computeThreshold(1)
+        pendingLevelUps = 0
+    }
+
+    fun computeThreshold(lvl: Int): Int {
+        val base = GameConfig.XP_BASE_TO_LEVEL + (lvl - 1) * GameConfig.XP_LEVEL_STEP
+        val curved = base * GameConfig.XP_LEVEL_CURVE.pow((lvl - 1).coerceAtMost(12))
+        return curved.roundToInt()
+    }
+
+    fun spawnGem(
+        gemPool: ObjectPool<XpGem>,
+        x: Float,
+        y: Float,
+        xpValue: Int,
+        seed: Float,
+    ) {
+        val gem = gemPool.obtain() ?: return
+        gem.init(x, y, xpValue, seed)
+    }
+
+    fun updateGems(
+        dt: Float,
+        player: PlayerEntity,
+        gemPool: ObjectPool<XpGem>,
+        onGemCollected: (XpGem) -> Unit,
+    ) {
+        val active = gemPool.active
+        val pickupR = player.pickupRadius
+        val collectDist = player.radius + 12f
+
+        var i = active.lastIndex
+        while (i >= 0) {
+            val gem = active[i]
+            gem.bobPhase += dt * 4.2f
+            val dx = player.x - gem.x
+            val dy = player.y - gem.y
+            val dist = hypot(dx, dy).coerceAtLeast(0.001f)
+
+            if (dist <= pickupR) {
+                gem.magnetized = true
+            }
+
+            if (gem.magnetized) {
+                gem.pullSpeed = (gem.pullSpeed + 680f * dt).coerceAtMost(560f)
+                gem.x += (dx / dist) * gem.pullSpeed * dt
+                gem.y += (dy / dist) * gem.pullSpeed * dt
+            }
+
+            if (dist <= collectDist) {
+                addXp(gem.xpValue)
+                onGemCollected(gem)
+                gemPool.releaseAtActiveIndex(i)
+            }
+            i--
+        }
+    }
+
+    private fun addXp(amount: Int) {
+        currentXp += amount
+        while (currentXp >= xpToNextLevel) {
+            currentXp -= xpToNextLevel
+            level++
+            pendingLevelUps++
+            xpToNextLevel = computeThreshold(level)
+        }
+    }
+
+    /**
+     * Generates 3 random distinct upgrade choices. Guarantees the three core requested upgrades
+     * (Attack Damage, Movement Speed, Attack Speed) appear prominently on early levels!
+     */
+    fun rollUpgradeChoices(player: PlayerEntity, weapon: WeaponSystem): List<UpgradeOption> {
+        val all = listOf(
+            UpgradeOption(
+                id = "dmg_${player.damageRank + 1}",
+                type = UpgradeType.ATTACK_DAMAGE,
+                title = "BLADE OF TENGRI",
+                subtitle = "Forged edge cuts deeper through shadow flesh.",
+                statDelta = "+8 DMG",
+                rankLabel = "LV ${player.damageRank} -> ${player.damageRank + 1}",
+                isCoreStat = true,
+            ),
+            UpgradeOption(
+                id = "spd_${player.speedRank + 1}",
+                type = UpgradeType.MOVE_SPEED,
+                title = "WIND OF BOZKIR",
+                subtitle = "Swift steppe stride outruns the encroaching horde.",
+                statDelta = "+22 SPD",
+                rankLabel = "LV ${player.speedRank} -> ${player.speedRank + 1}",
+                isCoreStat = true,
+            ),
+            UpgradeOption(
+                id = "aspd_${player.attackSpeedRank + 1}",
+                type = UpgradeType.ATTACK_SPEED,
+                title = "IRON FORGE RHYTHM",
+                subtitle = "Strike faster with the glowing curved kilij.",
+                statDelta = "+18% ASPD",
+                rankLabel = "LV ${player.attackSpeedRank} -> ${player.attackSpeedRank + 1}",
+                isCoreStat = true,
+            ),
+            UpgradeOption(
+                id = "hp_${player.healthRank + 1}",
+                type = UpgradeType.MAX_HEALTH,
+                title = "WOLF'S VITALITY",
+                subtitle = "Raises max health and restores 30 HP immediately.",
+                statDelta = "+25 MAX HP",
+                rankLabel = "LV ${player.healthRank} -> ${player.healthRank + 1}",
+                isCoreStat = false,
+            ),
+            UpgradeOption(
+                id = "rng_${player.rangeRank + 1}",
+                type = UpgradeType.SLASH_RANGE,
+                title = "KILIJ REACH",
+                subtitle = "Extends the turquoise arc and sweeping radius.",
+                statDelta = "+18 RANGE",
+                rankLabel = "LV ${player.rangeRank} -> ${player.rangeRank + 1}",
+                isCoreStat = false,
+            ),
+            UpgradeOption(
+                id = "mag_${player.magnetRank + 1}",
+                type = UpgradeType.PICKUP_MAGNET,
+                title = "RUNE LODESTONE",
+                subtitle = "Draws fallen XP crystals from much farther away.",
+                statDelta = "+32 PULL",
+                rankLabel = "LV ${player.magnetRank} -> ${player.magnetRank + 1}",
+                isCoreStat = false,
+            ),
+        )
+
+        // First level-up always presents the 3 requested core upgrades so players test them immediately
+        return if (level <= 2) {
+            all.take(3).shuffled()
+        } else {
+            // Shuffle full pool while keeping at most 3 distinct blessings
+            val filterSpeed = if (weapon.cooldown <= GameConfig.WEAPON_MIN_COOLDOWN + 0.01f) {
+                all.filterNot { it.type == UpgradeType.ATTACK_SPEED }
+            } else {
+                all
+            }
+            filterSpeed.shuffled().take(3)
+        }
+    }
+
+    fun applyUpgrade(
+        option: UpgradeOption,
+        player: PlayerEntity,
+        weapon: WeaponSystem,
+    ) {
+        when (option.type) {
+            UpgradeType.ATTACK_DAMAGE -> {
+                weapon.baseDamage += 8f
+                player.damageRank++
+            }
+            UpgradeType.MOVE_SPEED -> {
+                player.moveSpeed = (player.moveSpeed + 22f).coerceAtMost(380f)
+                player.speedRank++
+            }
+            UpgradeType.ATTACK_SPEED -> {
+                weapon.cooldown = (weapon.cooldown * 0.84f)
+                    .coerceAtLeast(GameConfig.WEAPON_MIN_COOLDOWN)
+                player.attackSpeedRank++
+            }
+            UpgradeType.MAX_HEALTH -> {
+                player.maxHp += 25f
+                player.hp = (player.hp + 30f).coerceAtMost(player.maxHp)
+                player.healthRank++
+            }
+            UpgradeType.SLASH_RANGE -> {
+                weapon.range = (weapon.range + 18f).coerceAtMost(210f)
+                weapon.arcWidth = (weapon.arcWidth + 0.14f).coerceAtMost(2.85f)
+                player.rangeRank++
+            }
+            UpgradeType.PICKUP_MAGNET -> {
+                player.pickupRadius = (player.pickupRadius + 32f).coerceAtMost(240f)
+                player.magnetRank++
+            }
+        }
+    }
+}

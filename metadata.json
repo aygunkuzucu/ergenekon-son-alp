@@ -1,0 +1,6 @@
+{
+  "name": "Ergenekon",
+  "description": "Ancient Turkic mythology dark-fantasy survivors-like pixel-art action game featuring Alp.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

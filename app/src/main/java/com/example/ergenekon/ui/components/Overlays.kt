@@ -1,0 +1,712 @@
+package com.example.ergenekon.ui.components
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.VolumeOff
+import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.EmojiEvents
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.MyLocation
+import androidx.compose.material.icons.outlined.Radar
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import com.example.R
+import com.example.ergenekon.model.GameUiState
+import com.example.ergenekon.model.UpgradeOption
+import com.example.ergenekon.model.UpgradeType
+import com.example.ui.theme.AbyssNight
+import com.example.ui.theme.AntiqueGold
+import com.example.ui.theme.BronzeBorder
+import com.example.ui.theme.CrimsonHealth
+import com.example.ui.theme.ElevatedStone
+import com.example.ui.theme.HammeredBronze
+import com.example.ui.theme.MidnightStone
+import com.example.ui.theme.MutedSteel
+import com.example.ui.theme.ParchmentWhite
+import com.example.ui.theme.SlateBlue
+import com.example.ui.theme.TurquoiseContainer
+import com.example.ui.theme.TurquoiseGlow
+
+/**
+ * Full-bleed atmospheric main menu featuring the generated Ergenekon valley key art.
+ */
+@Composable
+fun MainMenuOverlay(
+    state: GameUiState,
+    onPlayClick: () -> Unit,
+    onSoundToggle: () -> Unit,
+) {
+    val previewPainter = if (LocalInspectionMode.current) {
+        painterResource(R.drawable.img_menu_hero_1798213355760)
+    } else {
+        null
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Full-screen hero pixel artwork loaded asynchronously via Coil
+        AsyncImage(
+            model = R.drawable.img_menu_hero_1798213355760,
+            contentDescription = stringResource(R.string.cd_menu_hero),
+            placeholder = previewPainter,
+            error = previewPainter,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
+
+        // Atmospheric gradient scrim so title and CTA pop sharply
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to AbyssNight.copy(alpha = 0.88f),
+                        0.34f to AbyssNight.copy(alpha = 0.35f),
+                        0.68f to AbyssNight.copy(alpha = 0.25f),
+                        1.0f to AbyssNight.copy(alpha = 0.94f),
+                    )
+                ),
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(horizontal = 24.dp, vertical = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            // Top bar with audio toggle
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (state.saveRecord.totalRuns > 0) {
+                    Surface(
+                        shape = RoundedCornerShape(4.dp),
+                        color = MidnightStone.copy(alpha = 0.82f),
+                        border = BorderStroke(1.dp, BronzeBorder),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.EmojiEvents,
+                                contentDescription = null,
+                                tint = AntiqueGold,
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Text(
+                                text = "BEST ${formatTime(state.saveRecord.bestTimeSeconds)} • ${state.saveRecord.bestKills} K",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = AntiqueGold,
+                            )
+                        }
+                    }
+                } else {
+                    Spacer(modifier = Modifier.size(1.dp))
+                }
+
+                IconButton(
+                    onClick = onSoundToggle,
+                    modifier = Modifier.testTag("menu_sound_button"),
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = MidnightStone.copy(alpha = 0.82f),
+                        border = BorderStroke(1.dp, BronzeBorder),
+                    ) {
+                        Icon(
+                            imageVector = if (state.soundEnabled) Icons.Filled.VolumeUp else Icons.Filled.VolumeOff,
+                            contentDescription = stringResource(R.string.cd_sound_toggle),
+                            tint = if (state.soundEnabled) TurquoiseGlow else MutedSteel,
+                            modifier = Modifier
+                                .padding(8.dp)
+                                .size(20.dp),
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            // Ornamental bronze-turquoise title crest
+            Text(
+                text = "◈  ANCIENT TURKIC SURVIVOR  ◈",
+                style = MaterialTheme.typography.labelSmall,
+                color = TurquoiseGlow,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = stringResource(R.string.game_title),
+                style = MaterialTheme.typography.displayLarge,
+                color = AntiqueGold,
+                textAlign = TextAlign.Center,
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(width = 36.dp, height = 2.dp)
+                        .background(BronzeBorder),
+                )
+                Text(
+                    text = stringResource(R.string.game_subtitle),
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = TurquoiseGlow,
+                )
+                Box(
+                    modifier = Modifier
+                        .size(width = 36.dp, height = 2.dp)
+                        .background(BronzeBorder),
+                )
+            }
+
+            Spacer(modifier = Modifier.weight(1f))
+
+            // Bottom play panel
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 420.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Button(
+                    onClick = onPlayClick,
+                    shape = RoundedCornerShape(6.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = TurquoiseGlow,
+                        contentColor = AbyssNight,
+                    ),
+                    border = BorderStroke(2.dp, AntiqueGold),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(56.dp)
+                        .testTag("play_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.PlayArrow,
+                        contentDescription = null,
+                        modifier = Modifier.size(24.dp),
+                    )
+                    Spacer(modifier = Modifier.size(8.dp))
+                    Text(
+                        text = stringResource(R.string.action_play),
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                }
+
+                // Hero badge + Controls hint
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = MidnightStone.copy(alpha = 0.80f),
+                    border = BorderStroke(1.dp, BronzeBorder.copy(alpha = 0.7f)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Shield,
+                            contentDescription = null,
+                            tint = AntiqueGold,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "WARRIOR: ALP  •  CURVED KILIJ",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = AntiqueGold,
+                            )
+                            Text(
+                                text = stringResource(R.string.label_controls_hint),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MutedSteel,
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+        }
+    }
+}
+
+/**
+ * Level-Up modal pausing the battle and presenting 3 random upgrade blessings.
+ */
+@Composable
+fun LevelUpOverlay(
+    level: Int,
+    choices: List<UpgradeOption>,
+    onSelectUpgrade: (UpgradeOption) -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(AbyssNight.copy(alpha = 0.84f))
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 480.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Surface(
+                shape = RoundedCornerShape(4.dp),
+                color = TurquoiseContainer,
+                border = BorderStroke(1.dp, TurquoiseGlow),
+            ) {
+                Text(
+                    text = "LEVEL $level REACHED",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = TurquoiseGlow,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                )
+            }
+
+            Text(
+                text = stringResource(R.string.label_level_up),
+                style = MaterialTheme.typography.displayMedium,
+                color = AntiqueGold,
+            )
+            Text(
+                text = stringResource(R.string.label_level_up_hint),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MutedSteel,
+                textAlign = TextAlign.Center,
+            )
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            choices.forEachIndexed { index, option ->
+                UpgradeCard(
+                    option = option,
+                    onClick = { onSelectUpgrade(option) },
+                    modifier = Modifier.testTag("upgrade_card_$index"),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun UpgradeCard(
+    option: UpgradeOption,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val (icon, accent) = upgradeVisuals(option.type)
+
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = SlateBlue.copy(alpha = 0.96f),
+        border = BorderStroke(1.5.dp, if (option.isCoreStat) AntiqueGold else TurquoiseGlow),
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Surface(
+                shape = RoundedCornerShape(6.dp),
+                color = ElevatedStone,
+                border = BorderStroke(1.5.dp, accent),
+                modifier = Modifier.size(50.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(26.dp),
+                    )
+                }
+            }
+
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = option.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = ParchmentWhite,
+                    )
+                }
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = option.subtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MutedSteel,
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = option.rankLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = HammeredBronze,
+                )
+            }
+
+            Surface(
+                shape = RoundedCornerShape(4.dp),
+                color = MidnightStone,
+                border = BorderStroke(1.dp, accent),
+            ) {
+                Text(
+                    text = option.statDelta,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = accent,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                )
+            }
+        }
+    }
+}
+
+private fun upgradeVisuals(type: UpgradeType): Pair<ImageVector, Color> = when (type) {
+    UpgradeType.ATTACK_DAMAGE -> Icons.Outlined.MyLocation to AntiqueGold
+    UpgradeType.MOVE_SPEED -> Icons.Filled.Speed to TurquoiseGlow
+    UpgradeType.ATTACK_SPEED -> Icons.Filled.Bolt to Color(0xFF67E8F9)
+    UpgradeType.MAX_HEALTH -> Icons.Filled.Favorite to CrimsonHealth
+    UpgradeType.SLASH_RANGE -> Icons.Outlined.AutoAwesome to AntiqueGold
+    UpgradeType.PICKUP_MAGNET -> Icons.Outlined.Radar to TurquoiseGlow
+}
+
+/**
+ * Clean dark-fantasy pause overlay.
+ */
+@Composable
+fun PauseOverlay(
+    state: GameUiState,
+    onResume: () -> Unit,
+    onRestart: () -> Unit,
+    onMainMenu: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(AbyssNight.copy(alpha = 0.78f))
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .padding(24.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = MidnightStone.copy(alpha = 0.96f),
+            border = BorderStroke(1.5.dp, BronzeBorder),
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 360.dp),
+        ) {
+            Column(
+                modifier = Modifier.padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.label_paused),
+                    style = MaterialTheme.typography.displayMedium,
+                    color = AntiqueGold,
+                )
+
+                StatRow("DMG", "${state.runStats.currentDamage}", "SPD", "${state.runStats.currentMoveSpeed}")
+                StatRow(
+                    "ASPD",
+                    "%.2f/s".format(state.runStats.currentAttacksPerSec),
+                    "TIME",
+                    formatTime(state.elapsedSeconds.toInt()),
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Button(
+                    onClick = onResume,
+                    shape = RoundedCornerShape(6.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = TurquoiseGlow,
+                        contentColor = AbyssNight,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .testTag("resume_button"),
+                ) {
+                    Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                    Spacer(Modifier.size(8.dp))
+                    Text(stringResource(R.string.action_continue), style = MaterialTheme.typography.titleMedium)
+                }
+
+                OutlinedButton(
+                    onClick = onRestart,
+                    shape = RoundedCornerShape(6.dp),
+                    border = BorderStroke(1.dp, AntiqueGold),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("pause_restart_button"),
+                ) {
+                    Icon(Icons.Filled.Refresh, contentDescription = null, tint = AntiqueGold)
+                    Spacer(Modifier.size(8.dp))
+                    Text(
+                        stringResource(R.string.action_restart),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = AntiqueGold,
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = onMainMenu,
+                    shape = RoundedCornerShape(6.dp),
+                    border = BorderStroke(1.dp, BronzeBorder),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("pause_menu_button"),
+                ) {
+                    Icon(Icons.Outlined.Home, contentDescription = null, tint = MutedSteel)
+                    Spacer(Modifier.size(8.dp))
+                    Text(
+                        stringResource(R.string.action_menu),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MutedSteel,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Game Over screen showing run summary, personal bests saved locally, and instant restart.
+ */
+@Composable
+fun GameOverOverlay(
+    state: GameUiState,
+    onRestart: () -> Unit,
+    onMainMenu: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(AbyssNight.copy(alpha = 0.86f))
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .padding(24.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = MidnightStone.copy(alpha = 0.97f),
+            border = BorderStroke(1.5.dp, CrimsonHealth.copy(alpha = 0.85f)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 390.dp),
+        ) {
+            Column(
+                modifier = Modifier.padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.label_game_over),
+                    style = MaterialTheme.typography.displayLarge,
+                    color = CrimsonHealth,
+                )
+                if (state.isNewBestTime || state.isNewBestKills) {
+                    Surface(
+                        shape = RoundedCornerShape(4.dp),
+                        color = TurquoiseContainer,
+                        border = BorderStroke(1.dp, AntiqueGold),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.EmojiEvents,
+                                contentDescription = null,
+                                tint = AntiqueGold,
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Text(
+                                text = "NEW RECORD SAVED",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = AntiqueGold,
+                            )
+                        }
+                    }
+                }
+
+                StatRow(
+                    "SURVIVED",
+                    formatTime(state.elapsedSeconds.toInt()),
+                    "BEST",
+                    formatTime(state.saveRecord.bestTimeSeconds),
+                )
+                StatRow(
+                    "SLAIN",
+                    "${state.kills}",
+                    "BEST KILLS",
+                    "${state.saveRecord.bestKills}",
+                )
+                StatRow(
+                    "LEVEL",
+                    "${state.level}",
+                    "HIGHEST LV",
+                    "${state.saveRecord.highestLevel}",
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Button(
+                    onClick = onRestart,
+                    shape = RoundedCornerShape(6.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = TurquoiseGlow,
+                        contentColor = AbyssNight,
+                    ),
+                    border = BorderStroke(1.5.dp, AntiqueGold),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .testTag("restart_button"),
+                ) {
+                    Icon(Icons.Filled.Refresh, contentDescription = null)
+                    Spacer(Modifier.size(8.dp))
+                    Text(
+                        stringResource(R.string.action_restart),
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = onMainMenu,
+                    shape = RoundedCornerShape(6.dp),
+                    border = BorderStroke(1.dp, BronzeBorder),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("gameover_menu_button"),
+                ) {
+                    Icon(Icons.Outlined.Home, contentDescription = null, tint = MutedSteel)
+                    Spacer(Modifier.size(8.dp))
+                    Text(
+                        stringResource(R.string.action_menu),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MutedSteel,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatRow(
+    labelA: String,
+    valueA: String,
+    labelB: String,
+    valueB: String,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        StatBox(labelA, valueA, Modifier.weight(1f))
+        StatBox(labelB, valueB, Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun StatBox(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = RoundedCornerShape(6.dp),
+        color = SlateBlue.copy(alpha = 0.72f),
+        border = BorderStroke(1.dp, BronzeBorder.copy(alpha = 0.6f)),
+        modifier = modifier,
+    ) {
+        Column(
+            modifier = Modifier.padding(vertical = 8.dp, horizontal = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MutedSteel,
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleLarge,
+                color = ParchmentWhite,
+            )
+        }
+    }
+}

@@ -1,0 +1,153 @@
+package com.example.ergenekon.viewmodel
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import com.example.ergenekon.audio.SoundEngine
+import com.example.ergenekon.data.SaveRepository
+import com.example.ergenekon.engine.GameEngine
+import com.example.ergenekon.model.GamePhase
+import com.example.ergenekon.model.GameUiState
+import com.example.ergenekon.model.UpgradeOption
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+
+/**
+ * Coordinates the decoupled GameEngine, SaveRepository (localStorage equivalent),
+ * SoundEngine, and publishes lightweight immutable HUD snapshots to Jetpack Compose.
+ */
+class GameViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val saveRepository = SaveRepository(application.applicationContext)
+    private val initialRecord = saveRepository.loadRecord()
+    private val soundEngine = SoundEngine(initialRecord.soundEnabled)
+
+    val engine: GameEngine = GameEngine(soundEngine)
+
+    private val _uiState = MutableStateFlow(
+        GameUiState(
+            phase = GamePhase.MAIN_MENU,
+            saveRecord = initialRecord,
+            soundEnabled = initialRecord.soundEnabled,
+        )
+    )
+    val uiState: StateFlow<GameUiState> = _uiState.asStateFlow()
+
+    private var hudSyncAccumulator = 0f
+
+    init {
+        engine.setCallbacks(
+            onGameOver = { timeSec, kills, level ->
+                val outcome = saveRepository.saveRunResult(timeSec, kills, level)
+                _uiState.update { state ->
+                    state.copy(
+                        phase = GamePhase.GAME_OVER,
+                        saveRecord = outcome.record,
+                        isNewBestTime = outcome.isNewBestTime,
+                        isNewBestKills = outcome.isNewBestKills,
+                        hp = 0f,
+                        elapsedSeconds = timeSec.toFloat(),
+                        kills = kills,
+                        level = level,
+                        runStats = engine.buildRunStats(),
+                    )
+                }
+            },
+            onLevelUp = { choices ->
+                syncHudNow(overrideChoices = choices)
+            },
+        )
+    }
+
+    fun startGame() {
+        soundEngine.playButton()
+        engine.startNewRun()
+        _uiState.update {
+            it.copy(
+                phase = GamePhase.PLAYING,
+                isNewBestTime = false,
+                isNewBestKills = false,
+                upgradeChoices = emptyList(),
+            )
+        }
+        syncHudNow()
+    }
+
+    fun pauseGame() {
+        if (engine.phase == GamePhase.PLAYING) {
+            soundEngine.playButton()
+            engine.pause()
+            syncHudNow()
+        }
+    }
+
+    fun resumeGame() {
+        if (engine.phase == GamePhase.PAUSED) {
+            soundEngine.playButton()
+            engine.resume()
+            syncHudNow()
+        }
+    }
+
+    fun returnToMenu() {
+        soundEngine.playButton()
+        engine.returnToMenu()
+        syncHudNow()
+    }
+
+    fun selectUpgrade(option: UpgradeOption) {
+        engine.selectUpgrade(option)
+        syncHudNow()
+    }
+
+    fun toggleSound() {
+        val next = !soundEngine.isEnabled
+        soundEngine.isEnabled = next
+        saveRepository.setSoundEnabled(next)
+        if (next) soundEngine.playButton()
+        _uiState.update {
+            it.copy(
+                soundEnabled = next,
+                saveRecord = it.saveRecord.copy(soundEnabled = next),
+            )
+        }
+    }
+
+    fun setMovementInput(x: Float, y: Float) {
+        engine.moveInputX = x
+        engine.moveInputY = y
+    }
+
+    /**
+     * Advances the simulation frame and throttles Compose HUD state updates to ~15 Hz
+     * for silky-smooth 60 fps rendering without unnecessary UI recompositions.
+     */
+    fun onFrame(dt: Float) {
+        engine.step(dt)
+        hudSyncAccumulator += dt
+        if (engine.phase == GamePhase.PLAYING && hudSyncAccumulator >= 0.066f) {
+            hudSyncAccumulator = 0f
+            syncHudNow()
+        }
+    }
+
+    fun syncHudNow(overrideChoices: List<UpgradeOption>? = null) {
+        _uiState.update { state ->
+            state.copy(
+                phase = engine.phase,
+                hp = engine.player.hp,
+                maxHp = engine.player.maxHp,
+                xp = engine.experienceSystem.currentXp,
+                xpToNextLevel = engine.experienceSystem.xpToNextLevel,
+                level = engine.experienceSystem.level,
+                elapsedSeconds = engine.elapsedSeconds,
+                kills = engine.kills,
+                wave = engine.enemySpawner.currentWave(engine.elapsedSeconds),
+                activeEnemies = engine.enemyPool.activeCount,
+                upgradeChoices = overrideChoices ?: engine.pendingChoices,
+                runStats = engine.buildRunStats(),
+            )
+        }
+    }
+}
