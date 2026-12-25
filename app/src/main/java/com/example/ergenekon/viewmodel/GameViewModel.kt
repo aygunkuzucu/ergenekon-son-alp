@@ -3,6 +3,7 @@ package com.example.ergenekon.viewmodel
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import com.example.ergenekon.audio.SoundEngine
+import com.example.ergenekon.config.GameConfig
 import com.example.ergenekon.data.SaveRepository
 import com.example.ergenekon.engine.GameEngine
 import com.example.ergenekon.model.GamePhase
@@ -15,7 +16,7 @@ import kotlinx.coroutines.flow.update
 
 /**
  * Coordinates the decoupled GameEngine, SaveRepository (localStorage equivalent),
- * SoundEngine, and publishes lightweight immutable HUD snapshots to Jetpack Compose.
+ * reusable SoundEngine, and publishes lightweight immutable HUD snapshots to Jetpack Compose.
  */
 class GameViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -55,6 +56,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 }
             },
             onLevelUp = { choices ->
+                hudSyncAccumulator = 0f
                 syncHudNow(overrideChoices = choices)
             },
         )
@@ -62,6 +64,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     fun startGame() {
         soundEngine.playButton()
+        hudSyncAccumulator = 0f
         engine.startNewRun()
         _uiState.update {
             it.copy(
@@ -77,6 +80,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     fun pauseGame() {
         if (engine.phase == GamePhase.PLAYING) {
             soundEngine.playButton()
+            hudSyncAccumulator = 0f
             engine.pause()
             syncHudNow()
         }
@@ -85,6 +89,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     fun resumeGame() {
         if (engine.phase == GamePhase.PAUSED) {
             soundEngine.playButton()
+            hudSyncAccumulator = 0f
             engine.resume()
             syncHudNow()
         }
@@ -92,11 +97,13 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     fun returnToMenu() {
         soundEngine.playButton()
+        hudSyncAccumulator = 0f
         engine.returnToMenu()
         syncHudNow()
     }
 
     fun selectUpgrade(option: UpgradeOption) {
+        hudSyncAccumulator = 0f
         engine.selectUpgrade(option)
         syncHudNow()
     }
@@ -114,21 +121,39 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun onHostPause() {
+        soundEngine.pause()
+        if (engine.phase == GamePhase.PLAYING) {
+            hudSyncAccumulator = 0f
+            engine.pause()
+            syncHudNow()
+        }
+    }
+
+    fun onHostResume() {
+        soundEngine.resume()
+        hudSyncAccumulator = 0f
+    }
+
     fun setMovementInput(x: Float, y: Float) {
-        engine.moveInputX = x
-        engine.moveInputY = y
+        engine.moveInputX = if (x.isFinite()) x else 0f
+        engine.moveInputY = if (y.isFinite()) y else 0f
     }
 
     /**
-     * Advances the simulation frame and throttles Compose HUD state updates to ~15 Hz
-     * for silky-smooth 60 fps rendering without unnecessary UI recompositions.
+     * Advances the simulation frame with clamped delta time and throttles Compose HUD
+     * state updates to ~15 Hz for smooth 60 fps rendering without unnecessary recompositions.
      */
-    fun onFrame(dt: Float) {
+    fun onFrame(rawDt: Float) {
+        if (!rawDt.isFinite() || rawDt <= 0f) return
+        val dt = rawDt.coerceAtMost(GameConfig.MAX_DELTA_SECONDS)
         engine.step(dt)
-        hudSyncAccumulator += dt
-        if (engine.phase == GamePhase.PLAYING && hudSyncAccumulator >= 0.066f) {
-            hudSyncAccumulator = 0f
-            syncHudNow()
+        if (engine.phase == GamePhase.PLAYING) {
+            hudSyncAccumulator += dt
+            if (hudSyncAccumulator >= HUD_SYNC_INTERVAL_SEC) {
+                hudSyncAccumulator = 0f
+                syncHudNow()
+            }
         }
     }
 
@@ -149,5 +174,14 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 runStats = engine.buildRunStats(),
             )
         }
+    }
+
+    override fun onCleared() {
+        soundEngine.release()
+        super.onCleared()
+    }
+
+    companion object {
+        private const val HUD_SYNC_INTERVAL_SEC = 0.066f
     }
 }

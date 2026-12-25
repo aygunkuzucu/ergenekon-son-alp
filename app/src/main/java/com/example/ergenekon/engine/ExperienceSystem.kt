@@ -7,12 +7,16 @@ import com.example.ergenekon.model.UpgradeType
 import kotlin.math.hypot
 import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlin.random.Random
 
 /**
  * Pooled collectible XP crystal entity.
  */
 class XpGem : Poolable {
     override var active: Boolean = false
+    override var poolSlot: Int = -1
+    override var activeIndex: Int = -1
+
     var x: Float = 0f
     var y: Float = 0f
     var tier: GemTier = GemTier.TURQUOISE
@@ -22,15 +26,15 @@ class XpGem : Poolable {
     var pullSpeed: Float = 0f
 
     fun init(spawnX: Float, spawnY: Float, value: Int, phaseSeed: Float) {
-        x = spawnX
-        y = spawnY
-        xpValue = value
+        x = if (spawnX.isFinite()) spawnX else 0f
+        y = if (spawnY.isFinite()) spawnY else 0f
+        xpValue = value.coerceAtLeast(1)
         tier = when {
-            value >= 45 -> GemTier.RADIANT
-            value >= 22 -> GemTier.GOLD
+            xpValue >= 45 -> GemTier.RADIANT
+            xpValue >= 22 -> GemTier.GOLD
             else -> GemTier.TURQUOISE
         }
-        bobPhase = phaseSeed
+        bobPhase = if (phaseSeed.isFinite()) phaseSeed else 0f
         magnetized = false
         pullSpeed = 140f
     }
@@ -38,6 +42,8 @@ class XpGem : Poolable {
     override fun reset() {
         x = 0f
         y = 0f
+        xpValue = GemTier.TURQUOISE.xpValue
+        tier = GemTier.TURQUOISE
         magnetized = false
         pullSpeed = 0f
         bobPhase = 0f
@@ -46,8 +52,11 @@ class XpGem : Poolable {
 
 /**
  * Manages XP crystals, magnetic collection, level thresholds, and generating 3 upgrade choices.
+ * Accepts an injectable Random for deterministic testing.
  */
-class ExperienceSystem {
+class ExperienceSystem(
+    private val random: Random = Random.Default,
+) {
     var level: Int = 1
     var currentXp: Int = 0
     var xpToNextLevel: Int = GameConfig.XP_BASE_TO_LEVEL
@@ -61,9 +70,10 @@ class ExperienceSystem {
     }
 
     fun computeThreshold(lvl: Int): Int {
-        val base = GameConfig.XP_BASE_TO_LEVEL + (lvl - 1) * GameConfig.XP_LEVEL_STEP
-        val curved = base * GameConfig.XP_LEVEL_CURVE.pow((lvl - 1).coerceAtMost(12))
-        return curved.roundToInt()
+        val safeLvl = lvl.coerceAtLeast(1)
+        val base = GameConfig.XP_BASE_TO_LEVEL + (safeLvl - 1) * GameConfig.XP_LEVEL_STEP
+        val curved = base * GameConfig.XP_LEVEL_CURVE.pow((safeLvl - 1).coerceAtMost(12))
+        return curved.roundToInt().coerceAtLeast(1)
     }
 
     fun spawnGem(
@@ -73,6 +83,7 @@ class ExperienceSystem {
         xpValue: Int,
         seed: Float,
     ) {
+        if (xpValue <= 0) return
         val gem = gemPool.obtain() ?: return
         gem.init(x, y, xpValue, seed)
     }
@@ -83,6 +94,7 @@ class ExperienceSystem {
         gemPool: ObjectPool<XpGem>,
         onGemCollected: (XpGem) -> Unit,
     ) {
+        if (!dt.isFinite() || dt <= 0f) return
         val active = gemPool.active
         val pickupR = player.pickupRadius
         val collectDist = player.radius + 12f
@@ -90,31 +102,40 @@ class ExperienceSystem {
         var i = active.lastIndex
         while (i >= 0) {
             val gem = active[i]
+            if (!gem.active) {
+                i--
+                continue
+            }
             gem.bobPhase += dt * 4.2f
             val dx = player.x - gem.x
             val dy = player.y - gem.y
-            val dist = hypot(dx, dy).coerceAtLeast(0.001f)
+            val dist = hypot(dx, dy)
 
             if (dist <= pickupR) {
                 gem.magnetized = true
             }
 
-            if (gem.magnetized) {
+            if (gem.magnetized && dist > 0.001f) {
                 gem.pullSpeed = (gem.pullSpeed + 680f * dt).coerceAtMost(560f)
-                gem.x += (dx / dist) * gem.pullSpeed * dt
-                gem.y += (dy / dist) * gem.pullSpeed * dt
+                // Clamp step length to dist so high-speed gems never overshoot past Alp
+                val step = minOf(gem.pullSpeed * dt, dist)
+                gem.x += (dx / dist) * step
+                gem.y += (dy / dist) * step
             }
 
-            if (dist <= collectDist) {
-                addXp(gem.xpValue)
+            val updatedDist = hypot(player.x - gem.x, player.y - gem.y)
+            if (updatedDist <= collectDist) {
+                val collectedXp = gem.xpValue
                 onGemCollected(gem)
                 gemPool.releaseAtActiveIndex(i)
+                addXp(collectedXp)
             }
             i--
         }
     }
 
     private fun addXp(amount: Int) {
+        if (amount <= 0) return
         currentXp += amount
         while (currentXp >= xpToNextLevel) {
             currentXp -= xpToNextLevel
@@ -188,15 +209,14 @@ class ExperienceSystem {
 
         // First level-up always presents the 3 requested core upgrades so players test them immediately
         return if (level <= 2) {
-            all.take(3).shuffled()
+            all.take(3).shuffled(random)
         } else {
-            // Shuffle full pool while keeping at most 3 distinct blessings
             val filterSpeed = if (weapon.cooldown <= GameConfig.WEAPON_MIN_COOLDOWN + 0.01f) {
                 all.filterNot { it.type == UpgradeType.ATTACK_SPEED }
             } else {
                 all
             }
-            filterSpeed.shuffled().take(3)
+            filterSpeed.shuffled(random).take(3)
         }
     }
 

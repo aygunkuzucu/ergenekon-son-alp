@@ -5,10 +5,14 @@ import kotlin.math.atan2
 import kotlin.math.hypot
 
 /**
- * Active sweeping sabre (kilij) slash arc emitted by the WeaponSystem.
+ * Pooled sweeping sabre (kilij) slash arc emitted by the WeaponSystem.
+ * Reuses its hitEnemyIds HashSet across swings to eliminate per-attack allocations.
  */
-class SlashEffect {
-    var active: Boolean = false
+class SlashEffect : Poolable {
+    override var active: Boolean = false
+    override var poolSlot: Int = -1
+    override var activeIndex: Int = -1
+
     var x: Float = 0f
     var y: Float = 0f
     var angle: Float = 0f
@@ -18,14 +22,45 @@ class SlashEffect {
     var age: Float = 0f
     var duration: Float = GameConfig.WEAPON_SLASH_DURATION
     var swingDirection: Int = 1 // Alternates forehand / backhand
-    val hitEnemyIds: HashSet<Int> = HashSet()
+    val hitEnemyIds: HashSet<Int> = HashSet(16)
 
-    val progress: Float get() = (age / duration).coerceIn(0f, 1f)
+    val progress: Float get() = if (duration > 0f) (age / duration).coerceIn(0f, 1f) else 1f
+
+    fun init(
+        originX: Float,
+        originY: Float,
+        slashAngle: Float,
+        slashRange: Float,
+        slashArc: Float,
+        slashDamage: Float,
+        slashDuration: Float,
+        direction: Int,
+    ) {
+        x = originX
+        y = originY
+        angle = slashAngle
+        range = slashRange
+        arcWidth = slashArc
+        damage = slashDamage
+        age = 0f
+        duration = slashDuration.coerceAtLeast(0.01f)
+        swingDirection = direction
+        hitEnemyIds.clear()
+    }
+
+    override fun reset() {
+        x = 0f
+        y = 0f
+        angle = 0f
+        age = 0f
+        hitEnemyIds.clear()
+    }
 }
 
 /**
  * Automatic curved sabre (Kilij) weapon system for ALP.
  * Aims toward the nearest enemy in range (or facing direction) and swings on a cooldown timer.
+ * Uses ObjectPool<SlashEffect> so attacks produce zero heap allocations.
  */
 class WeaponSystem {
     var baseDamage: Float = GameConfig.WEAPON_BASE_DAMAGE
@@ -35,8 +70,8 @@ class WeaponSystem {
 
     private var timer: Float = 0.25f
     private var swingToggle: Int = 1
-    private val slashesList: MutableList<SlashEffect> = ArrayList(4)
-    val activeSlashes: List<SlashEffect> get() = slashesList
+    val slashPool: ObjectPool<SlashEffect> = ObjectPool(MAX_ACTIVE_SLASHES) { SlashEffect() }
+    val activeSlashes: List<SlashEffect> get() = slashPool.active
 
     fun reset() {
         baseDamage = GameConfig.WEAPON_BASE_DAMAGE
@@ -45,7 +80,11 @@ class WeaponSystem {
         arcWidth = GameConfig.WEAPON_ARC_RADIANS
         timer = 0.25f
         swingToggle = 1
-        slashesList.clear()
+        slashPool.releaseAll()
+    }
+
+    fun releaseAllSlashes() {
+        slashPool.releaseAll()
     }
 
     fun update(
@@ -54,15 +93,18 @@ class WeaponSystem {
         enemies: List<EnemyEntity>,
         onSlashTriggered: () -> Unit,
     ) {
-        // Advance existing slashes and keep them anchored near player
-        var i = slashesList.lastIndex
+        if (!dt.isFinite() || dt <= 0f) return
+
+        // Advance existing slashes and keep them anchored to the player
+        val slashes = slashPool.active
+        var i = slashes.lastIndex
         while (i >= 0) {
-            val slash = slashesList[i]
+            val slash = slashes[i]
             slash.age += dt
             slash.x = player.x
             slash.y = player.y
             if (slash.age >= slash.duration) {
-                slashesList.removeAt(i)
+                slashPool.releaseAtActiveIndex(i)
             }
             i--
         }
@@ -70,21 +112,19 @@ class WeaponSystem {
         timer -= dt
         if (timer > 0f) return
 
-        // Find nearest enemy to aim the automatic sabre intelligently
+        val slash = slashPool.obtain() ?: return
         val targetAngle = findTargetAngle(player, enemies)
-        val slash = SlashEffect().apply {
-            active = true
-            x = player.x
-            y = player.y
-            angle = targetAngle
-            range = this@WeaponSystem.range
-            arcWidth = this@WeaponSystem.arcWidth
-            damage = this@WeaponSystem.baseDamage
-            duration = GameConfig.WEAPON_SLASH_DURATION
-            swingDirection = swingToggle
-        }
+        slash.init(
+            originX = player.x,
+            originY = player.y,
+            slashAngle = targetAngle,
+            slashRange = range,
+            slashArc = arcWidth,
+            slashDamage = baseDamage,
+            slashDuration = GameConfig.WEAPON_SLASH_DURATION,
+            direction = swingToggle,
+        )
         swingToggle = -swingToggle
-        slashesList.add(slash)
         timer = cooldown.coerceAtLeast(GameConfig.WEAPON_MIN_COOLDOWN)
         onSlashTriggered()
     }
@@ -98,7 +138,7 @@ class WeaponSystem {
         val seekMaxSq = (range * 3.1f) * (range * 3.1f)
         for (i in enemies.indices) {
             val e = enemies[i]
-            if (!e.active) continue
+            if (!e.active || e.hp <= 0f) continue
             val dx = e.x - player.x
             val dy = e.y - player.y
             val dSq = dx * dx + dy * dy
@@ -115,5 +155,9 @@ class WeaponSystem {
         } else {
             atan2(player.facingY, player.facingX)
         }
+    }
+
+    companion object {
+        private const val MAX_ACTIVE_SLASHES = 8
     }
 }

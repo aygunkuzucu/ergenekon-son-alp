@@ -61,14 +61,19 @@ class PlayerEntity {
     }
 
     fun update(dt: Float, inputX: Float, inputY: Float) {
+        if (!dt.isFinite() || dt <= 0f) return
+
         if (invulnTimer > 0f) invulnTimer = (invulnTimer - dt).coerceAtLeast(0f)
         if (hurtFlashTimer > 0f) hurtFlashTimer = (hurtFlashTimer - dt).coerceAtLeast(0f)
 
-        val mag = hypot(inputX, inputY)
+        val safeInX = if (inputX.isFinite()) inputX else 0f
+        val safeInY = if (inputY.isFinite()) inputY else 0f
+
+        val mag = hypot(safeInX, safeInY)
         if (mag > 0.08f) {
             val clamped = mag.coerceAtMost(1f)
-            val nx = inputX / mag
-            val ny = inputY / mag
+            val nx = safeInX / mag
+            val ny = safeInY / mag
             vx = nx * moveSpeed * clamped
             vy = ny * moveSpeed * clamped
             facingX = nx
@@ -87,18 +92,19 @@ class PlayerEntity {
         x += vx * dt
         y += vy * dt
 
-        // Clamp inside the valley basalt walls
+        // Guard against any non-finite drift and clamp strictly inside the valley basalt walls
         val minX = -GameConfig.ARENA_HALF_WIDTH + GameConfig.ARENA_WALL_THICKNESS + radius
         val maxX = GameConfig.ARENA_HALF_WIDTH - GameConfig.ARENA_WALL_THICKNESS - radius
         val minY = -GameConfig.ARENA_HALF_HEIGHT + GameConfig.ARENA_WALL_THICKNESS + radius
         val maxY = GameConfig.ARENA_HALF_HEIGHT - GameConfig.ARENA_WALL_THICKNESS - radius
-        x = x.coerceIn(minX, maxX)
-        y = y.coerceIn(minY, maxY)
+        x = if (x.isFinite()) x.coerceIn(minX, maxX) else 0f
+        y = if (y.isFinite()) y.coerceIn(minY, maxY) else 0f
     }
 
     fun takeDamage(amount: Float): Boolean {
+        if (!amount.isFinite() || amount <= 0f) return false
         if (invulnTimer > 0f || hp <= 0f) return false
-        hp = (hp - amount).coerceAtLeast(0f)
+        hp = (hp - amount).coerceIn(0f, maxHp)
         invulnTimer = GameConfig.PLAYER_INVULN_DURATION
         hurtFlashTimer = 0.22f
         return true

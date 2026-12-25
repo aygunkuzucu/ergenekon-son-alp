@@ -1,6 +1,6 @@
 package com.example.ergenekon.engine
 
-import com.example.ergenekon.audio.SoundEngine
+import com.example.ergenekon.audio.SoundPlayer
 import com.example.ergenekon.config.GameConfig
 import com.example.ergenekon.model.ArenaBrazier
 import com.example.ergenekon.model.ArenaObelisk
@@ -11,6 +11,7 @@ import com.example.ergenekon.model.UpgradeOption
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.random.Random
 
 /**
  * Decoupled 2D game simulation engine for ERGENEKON – SON ALP.
@@ -18,14 +19,15 @@ import kotlin.math.sin
  * ExperienceSystem, Camera smoothing, Arena landmarks, and pooled visual effects.
  */
 class GameEngine(
-    private val soundEngine: SoundEngine,
+    private val soundEngine: SoundPlayer,
+    random: Random = Random.Default,
 ) {
     val player = PlayerEntity()
     val enemySystem = EnemySystem()
-    val enemySpawner = EnemySpawner()
+    val enemySpawner = EnemySpawner(random = random)
     val weaponSystem = WeaponSystem()
-    val combatSystem = CombatSystem()
-    val experienceSystem = ExperienceSystem()
+    val combatSystem = CombatSystem(random = random)
+    val experienceSystem = ExperienceSystem(random = random)
 
     val enemyPool = ObjectPool(GameConfig.MAX_ACTIVE_ENEMIES) { EnemyEntity() }
     val gemPool = ObjectPool(GameConfig.MAX_ACTIVE_GEMS) { XpGem() }
@@ -42,7 +44,9 @@ class GameEngine(
     var elapsedSeconds: Float = 0f
     var kills: Int = 0
     var phase: GamePhase = GamePhase.MAIN_MENU
+        private set
     var pendingChoices: List<UpgradeOption> = emptyList()
+        private set
 
     // Movement input vector (-1..1) fed by virtual joystick or hardware WASD/arrows
     var moveInputX: Float = 0f
@@ -55,6 +59,15 @@ class GameEngine(
 
     private var onGameOverCallback: ((timeSeconds: Int, kills: Int, level: Int) -> Unit)? = null
     private var onLevelUpCallback: ((choices: List<UpgradeOption>) -> Unit)? = null
+    private var gameOverDispatched: Boolean = false
+
+    // Pre-allocated callbacks object to avoid allocating every frame inside step()
+    private val combatCallbacks = CombatSystem.CombatCallbacks(
+        onEnemyHit = { soundEngine.playHit() },
+        onEnemyKilled = { soundEngine.playKill() },
+        onPlayerHurt = { soundEngine.playHurt() },
+        onScreenShake = { amount -> screenShake = maxOf(screenShake, amount) },
+    )
 
     fun setCallbacks(
         onGameOver: (timeSeconds: Int, kills: Int, level: Int) -> Unit,
@@ -82,6 +95,7 @@ class GameEngine(
         moveInputX = 0f
         moveInputY = 0f
         pendingChoices = emptyList()
+        gameOverDispatched = false
         phase = GamePhase.PLAYING
     }
 
@@ -90,14 +104,19 @@ class GameEngine(
         gemPool.releaseAll()
         particlePool.releaseAll()
         damageTextPool.releaseAll()
+        weaponSystem.reset()
         pendingChoices = emptyList()
         moveInputX = 0f
         moveInputY = 0f
+        screenShake = 0f
+        gameOverDispatched = false
         phase = GamePhase.MAIN_MENU
     }
 
     fun pause() {
         if (phase == GamePhase.PLAYING) {
+            moveInputX = 0f
+            moveInputY = 0f
             phase = GamePhase.PAUSED
         }
     }
@@ -110,6 +129,8 @@ class GameEngine(
 
     fun selectUpgrade(option: UpgradeOption) {
         if (phase != GamePhase.LEVEL_UP) return
+        if (pendingChoices.none { it.id == option.id }) return
+
         experienceSystem.applyUpgrade(option, player, weaponSystem)
         soundEngine.playButton()
         if (experienceSystem.pendingLevelUps > 0) {
@@ -123,21 +144,23 @@ class GameEngine(
     }
 
     /**
-     * Advances the entire simulation by deltaTime (clamped to prevent huge tunneling jumps).
+     * Advances the entire simulation by deltaTime (clamped & guarded against NaN/Inf/negative spikes).
      */
     fun step(rawDt: Float) {
+        if (!rawDt.isFinite() || rawDt <= 0f) return
         val dt = rawDt.coerceIn(0f, GameConfig.MAX_DELTA_SECONDS)
-        worldTime += dt
 
         if (phase != GamePhase.PLAYING) {
-            // Subtle idle camera drift on main menu
+            // Subtle idle camera drift only on main menu; freeze time completely while paused/level-up/game-over
             if (phase == GamePhase.MAIN_MENU) {
+                worldTime += dt
                 cameraX = sin(worldTime * 0.25f) * 32f
                 cameraY = cos(worldTime * 0.2f) * 20f
             }
             return
         }
 
+        worldTime += dt
         elapsedSeconds += dt
 
         // 1. Update player movement & bounds
@@ -163,12 +186,7 @@ class GameEngine(
             particlePool = particlePool,
             damageTextPool = damageTextPool,
             experienceSystem = experienceSystem,
-            callbacks = CombatSystem.CombatCallbacks(
-                onEnemyHit = { soundEngine.playHit() },
-                onEnemyKilled = { soundEngine.playKill() },
-                onPlayerHurt = { soundEngine.playHurt() },
-                onScreenShake = { amount -> screenShake = maxOf(screenShake, amount) },
-            ),
+            callbacks = combatCallbacks,
         )
         kills += killsDelta
 
@@ -189,14 +207,17 @@ class GameEngine(
             screenShake = (screenShake - dt * 26f).coerceAtLeast(0f)
         }
 
-        // 9. Check Game Over
+        // 9. Check Game Over (guarded against duplicate dispatch)
         if (!player.isAlive()) {
             phase = GamePhase.GAME_OVER
-            onGameOverCallback?.invoke(
-                elapsedSeconds.toInt(),
-                kills,
-                experienceSystem.level,
-            )
+            if (!gameOverDispatched) {
+                gameOverDispatched = true
+                onGameOverCallback?.invoke(
+                    elapsedSeconds.toInt(),
+                    kills,
+                    experienceSystem.level,
+                )
+            }
             return
         }
 

@@ -31,6 +31,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.example.ergenekon.model.GamePhase
 import com.example.ergenekon.renderer.GameCanvas
 import com.example.ergenekon.ui.components.GameHud
@@ -42,8 +43,8 @@ import com.example.ergenekon.ui.components.VirtualJoystick
 import com.example.ergenekon.viewmodel.GameViewModel
 
 /**
- * Root game screen wiring the delta-time frame loop, GameCanvas, keyboard (WASD/Arrows),
- * virtual touch joystick, HUD, and state-driven overlays.
+ * Root game screen wiring the single lifecycle-bound VSync delta-time loop,
+ * GameCanvas, hardware keyboard (WASD/Arrows), virtual touch joystick, HUD, and overlays.
  */
 @Composable
 fun ErgenekonGameScreen(viewModel: GameViewModel) {
@@ -80,19 +81,21 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
         }
     }
 
-    // Auto-pause when the app leaves foreground
+    // Auto-pause game and audio when the host leaves foreground; resume timing cleanly on return
     val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
+    DisposableEffect(lifecycleOwner, viewModel) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_PAUSE) {
-                viewModel.pauseGame()
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> viewModel.onHostPause()
+                Lifecycle.Event.ON_RESUME -> viewModel.onHostResume()
+                else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    // Request keyboard focus when playing begins
+    // Clear stale input and request keyboard focus when transitioning phases
     LaunchedEffect(state.phase) {
         if (state.phase == GamePhase.PLAYING) {
             runCatching { focusRequester.requestFocus() }
@@ -104,17 +107,20 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
         }
     }
 
-    // High-precision delta-time game loop synchronized to display VSync
-    LaunchedEffect(Unit) {
-        var lastNanos = 0L
-        while (true) {
-            withFrameNanos { nowNanos ->
-                if (lastNanos != 0L) {
-                    val dt = ((nowNanos - lastNanos) / 1_000_000_000f)
-                    viewModel.onFrame(dt)
+    // Single lifecycle-scoped VSync delta-time loop: pauses strictly in background and
+    // resets lastNanos to 0L on every resume so extreme dt spikes can never happen.
+    LaunchedEffect(lifecycleOwner, viewModel) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            var lastNanos = 0L
+            while (true) {
+                withFrameNanos { nowNanos ->
+                    if (lastNanos != 0L && nowNanos > lastNanos) {
+                        val dt = (nowNanos - lastNanos) / 1_000_000_000f
+                        viewModel.onFrame(dt)
+                    }
+                    lastNanos = nowNanos
+                    frameTick = nowNanos
                 }
-                lastNanos = nowNanos
-                frameTick = nowNanos
             }
         }
     }

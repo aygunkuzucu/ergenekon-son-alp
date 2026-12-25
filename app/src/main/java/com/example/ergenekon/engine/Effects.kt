@@ -8,6 +8,9 @@ import kotlin.random.Random
  */
 class Particle : Poolable {
     override var active: Boolean = false
+    override var poolSlot: Int = -1
+    override var activeIndex: Int = -1
+
     var x: Float = 0f
     var y: Float = 0f
     var vx: Float = 0f
@@ -32,16 +35,19 @@ class Particle : Poolable {
         vy = velY
         size = pxSize
         age = 0f
-        lifetime = life
+        lifetime = life.coerceAtLeast(0.01f)
         color = tint
     }
 
     val alpha: Float get() = (1f - age / lifetime).coerceIn(0f, 1f)
 
     override fun reset() {
+        x = 0f
+        y = 0f
         age = 0f
         vx = 0f
         vy = 0f
+        lifetime = 0.4f
     }
 }
 
@@ -50,6 +56,9 @@ class Particle : Poolable {
  */
 class DamageText : Poolable {
     override var active: Boolean = false
+    override var poolSlot: Int = -1
+    override var activeIndex: Int = -1
+
     var x: Float = 0f
     var y: Float = 0f
     var vy: Float = -48f
@@ -59,8 +68,15 @@ class DamageText : Poolable {
     var isCritical: Boolean = false
     var color: Color = Color(0xFFF2C94C)
 
-    fun init(spawnX: Float, spawnY: Float, valueText: String, tint: Color, crit: Boolean = false) {
-        x = spawnX + (Random.nextFloat() * 14f - 7f)
+    fun init(
+        spawnX: Float,
+        spawnY: Float,
+        valueText: String,
+        tint: Color,
+        crit: Boolean = false,
+        random: Random = Random.Default,
+    ) {
+        x = spawnX + (random.nextFloat() * 14f - 7f)
         y = spawnY - 10f
         vy = if (crit) -68f else -46f
         text = valueText
@@ -73,12 +89,19 @@ class DamageText : Poolable {
     val alpha: Float get() = (1f - age / lifetime).coerceIn(0f, 1f)
 
     override fun reset() {
+        x = 0f
+        y = 0f
+        vy = -48f
         text = ""
         age = 0f
+        lifetime = 0.55f
+        isCritical = false
     }
 }
 
 object EffectsHelper {
+    private const val TWO_PI = (Math.PI * 2.0).toFloat()
+
     fun burstParticles(
         pool: ObjectPool<Particle>,
         x: Float,
@@ -89,24 +112,27 @@ object EffectsHelper {
         colorA: Color,
         colorB: Color,
         size: Float = 5f,
+        random: Random = Random.Default,
     ) {
-        repeat(count) {
+        for (i in 0 until count) {
             val p = pool.obtain() ?: return
-            val angle = Random.nextFloat() * (Math.PI * 2.0).toFloat()
-            val speed = speedMin + Random.nextFloat() * (speedMax - speedMin)
+            val angle = random.nextFloat() * TWO_PI
+            val speed = speedMin + random.nextFloat() * (speedMax - speedMin)
             p.init(
                 spawnX = x,
                 spawnY = y,
                 velX = kotlin.math.cos(angle) * speed,
                 velY = kotlin.math.sin(angle) * speed,
-                pxSize = size * (0.7f + Random.nextFloat() * 0.6f),
-                life = 0.25f + Random.nextFloat() * 0.28f,
-                tint = if (Random.nextBoolean()) colorA else colorB,
+                pxSize = size * (0.7f + random.nextFloat() * 0.6f),
+                life = 0.25f + random.nextFloat() * 0.28f,
+                tint = if (random.nextBoolean()) colorA else colorB,
             )
         }
     }
 
     fun updateParticles(dt: Float, pool: ObjectPool<Particle>) {
+        if (!dt.isFinite() || dt <= 0f) return
+        val damping = (1f - 3.5f * dt).coerceAtLeast(0f)
         val active = pool.active
         var i = active.lastIndex
         while (i >= 0) {
@@ -114,8 +140,8 @@ object EffectsHelper {
             p.age += dt
             p.x += p.vx * dt
             p.y += p.vy * dt
-            p.vx *= (1f - 3.5f * dt).coerceAtLeast(0f)
-            p.vy *= (1f - 3.5f * dt).coerceAtLeast(0f)
+            p.vx *= damping
+            p.vy *= damping
             if (p.age >= p.lifetime) {
                 pool.releaseAtActiveIndex(i)
             }
@@ -124,13 +150,15 @@ object EffectsHelper {
     }
 
     fun updateDamageTexts(dt: Float, pool: ObjectPool<DamageText>) {
+        if (!dt.isFinite() || dt <= 0f) return
+        val damping = (1f - 2.2f * dt).coerceAtLeast(0f)
         val active = pool.active
         var i = active.lastIndex
         while (i >= 0) {
             val d = active[i]
             d.age += dt
             d.y += d.vy * dt
-            d.vy *= (1f - 2.2f * dt).coerceAtLeast(0f)
+            d.vy *= damping
             if (d.age >= d.lifetime) {
                 pool.releaseAtActiveIndex(i)
             }

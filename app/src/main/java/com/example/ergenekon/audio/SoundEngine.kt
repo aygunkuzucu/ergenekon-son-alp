@@ -3,109 +3,242 @@ package com.example.ergenekon.audio
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * Lightweight synthesized retro pixel-art SFX engine.
- * Generates short PCM waveforms in memory so zero external audio files are needed.
+ * Decoupled sound interface so GameEngine can run deterministically in headless unit tests.
  */
-class SoundEngine(initialEnabled: Boolean = true) {
+interface SoundPlayer {
+    var isEnabled: Boolean
+    fun playSlash()
+    fun playHit()
+    fun playKill()
+    fun playXp()
+    fun playHurt()
+    fun playLevelUp()
+    fun playButton()
+    fun pause()
+    fun resume()
+    fun release()
+}
+
+/**
+ * Centralized reusable synthesized SFX engine for ERGENEKON – SON ALP.
+ *
+ * Keeps all original synthesized retro waveforms while eliminating per-event
+ * AudioTrack allocation and Thread.sleep() blocking. Each SFX pre-allocates
+ * reusable MODE_STATIC AudioTrack voice(s) that are reset and replayed via
+ * stop() + reloadStaticData() + play() on a single lightweight audio executor.
+ */
+class SoundEngine(initialEnabled: Boolean = true) : SoundPlayer {
 
     @Volatile
-    var isEnabled: Boolean = initialEnabled
+    override var isEnabled: Boolean = initialEnabled
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val isReleased = AtomicBoolean(false)
+    private val isPaused = AtomicBoolean(false)
     private val sampleRate = 22050
 
-    private val slashSamples: ShortArray by lazy { generateSlash() }
-    private val hitSamples: ShortArray by lazy { generateHit() }
-    private val killSamples: ShortArray by lazy { generateKill() }
-    private val xpSamples: ShortArray by lazy { generateXpChime() }
-    private val hurtSamples: ShortArray by lazy { generateHurt() }
-    private val levelUpSamples: ShortArray by lazy { generateLevelUpHorn() }
-    private val buttonSamples: ShortArray by lazy { generateButtonClick() }
-
-    private var lastXpPlayMs = 0L
-    private var lastHitPlayMs = 0L
-
-    fun playSlash() {
-        if (!isEnabled) return
-        playAsync(slashSamples, volume = 0.28f)
+    private val audioExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "ergenekon-audio").apply {
+            isDaemon = true
+            priority = Thread.NORM_PRIORITY - 1
+        }
     }
 
-    fun playHit() {
-        if (!isEnabled) return
-        val now = System.currentTimeMillis()
-        if (now - lastHitPlayMs < 55L) return
-        lastHitPlayMs = now
-        playAsync(hitSamples, volume = 0.24f)
+    private val audioAttributes: AudioAttributes by lazy {
+        AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_GAME)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
     }
 
-    fun playKill() {
-        if (!isEnabled) return
-        playAsync(killSamples, volume = 0.26f)
+    private val audioFormat: AudioFormat by lazy {
+        AudioFormat.Builder()
+            .setSampleRate(sampleRate)
+            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+            .build()
     }
 
-    fun playXp() {
-        if (!isEnabled) return
-        val now = System.currentTimeMillis()
-        if (now - lastXpPlayMs < 48L) return
-        lastXpPlayMs = now
-        playAsync(xpSamples, volume = 0.22f)
+    // Reusable voice pools per sound effect (pre-loaded static PCM buffers)
+    private val slashVoices by lazy { createVoicePool(generateSlash(), volume = 0.28f, voiceCount = 2) }
+    private val hitVoices by lazy { createVoicePool(generateHit(), volume = 0.24f, voiceCount = 2) }
+    private val killVoices by lazy { createVoicePool(generateKill(), volume = 0.26f, voiceCount = 2) }
+    private val xpVoices by lazy { createVoicePool(generateXpChime(), volume = 0.22f, voiceCount = 2) }
+    private val hurtVoices by lazy { createVoicePool(generateHurt(), volume = 0.36f, voiceCount = 1) }
+    private val levelUpVoices by lazy { createVoicePool(generateLevelUpHorn(), volume = 0.36f, voiceCount = 1) }
+    private val buttonVoices by lazy { createVoicePool(generateButtonClick(), volume = 0.22f, voiceCount = 1) }
+
+    private val initializedPools = ArrayList<VoicePool>(7)
+
+    @Volatile private var lastXpPlayNs = 0L
+    @Volatile private var lastHitPlayNs = 0L
+
+    init {
+        // Warm up tracks on background audio thread so first gameplay action has zero stutter
+        submitSafe {
+            slashVoices
+            hitVoices
+            killVoices
+            xpVoices
+            hurtVoices
+            levelUpVoices
+            buttonVoices
+        }
     }
 
-    fun playHurt() {
-        if (!isEnabled) return
-        playAsync(hurtSamples, volume = 0.36f)
+    override fun playSlash() {
+        if (!canPlay()) return
+        submitSafe { slashVoices.playNext() }
     }
 
-    fun playLevelUp() {
-        if (!isEnabled) return
-        playAsync(levelUpSamples, volume = 0.36f)
+    override fun playHit() {
+        if (!canPlay()) return
+        val now = System.nanoTime()
+        if (now - lastHitPlayNs < HIT_COOLDOWN_NS) return
+        lastHitPlayNs = now
+        submitSafe { hitVoices.playNext() }
     }
 
-    fun playButton() {
-        if (!isEnabled) return
-        playAsync(buttonSamples, volume = 0.22f)
+    override fun playKill() {
+        if (!canPlay()) return
+        submitSafe { killVoices.playNext() }
     }
 
-    private fun playAsync(pcm: ShortArray, volume: Float) {
-        scope.launch {
-            runCatching {
-                val track = AudioTrack.Builder()
-                    .setAudioAttributes(
-                        AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_GAME)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                            .build()
-                    )
-                    .setAudioFormat(
-                        AudioFormat.Builder()
-                            .setSampleRate(sampleRate)
-                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                            .build()
-                    )
-                    .setTransferMode(AudioTrack.MODE_STATIC)
-                    .setBufferSizeInBytes(pcm.size * 2)
-                    .build()
-                track.write(pcm, 0, pcm.size)
-                track.setVolume(volume)
-                track.play()
-                val durationMs = (pcm.size * 1000L / sampleRate) + 40L
-                Thread.sleep(durationMs)
-                track.stop()
-                track.release()
+    override fun playXp() {
+        if (!canPlay()) return
+        val now = System.nanoTime()
+        if (now - lastXpPlayNs < XP_COOLDOWN_NS) return
+        lastXpPlayNs = now
+        submitSafe { xpVoices.playNext() }
+    }
+
+    override fun playHurt() {
+        if (!canPlay()) return
+        submitSafe { hurtVoices.playNext() }
+    }
+
+    override fun playLevelUp() {
+        if (!canPlay()) return
+        submitSafe { levelUpVoices.playNext() }
+    }
+
+    override fun playButton() {
+        if (!canPlay()) return
+        submitSafe { buttonVoices.playNext() }
+    }
+
+    override fun pause() {
+        isPaused.set(true)
+        submitSafe {
+            for (i in initializedPools.indices) {
+                initializedPools[i].stopAll()
             }
         }
     }
+
+    override fun resume() {
+        isPaused.set(false)
+    }
+
+    override fun release() {
+        if (!isReleased.compareAndSet(false, true)) return
+        isPaused.set(true)
+        runCatching {
+            audioExecutor.execute {
+                for (i in initializedPools.indices) {
+                    initializedPools[i].releaseAll()
+                }
+                initializedPools.clear()
+            }
+            audioExecutor.shutdown()
+        }
+    }
+
+    private fun canPlay(): Boolean = isEnabled && !isPaused.get() && !isReleased.get()
+
+    private fun submitSafe(block: () -> Unit) {
+        if (isReleased.get()) return
+        runCatching {
+            audioExecutor.execute {
+                if (isReleased.get()) return@execute
+                runCatching(block)
+            }
+        }
+    }
+
+    private fun createVoicePool(pcm: ShortArray, volume: Float, voiceCount: Int): VoicePool {
+        val tracks = ArrayList<AudioTrack?>(voiceCount)
+        for (i in 0 until voiceCount) {
+            val track = runCatching {
+                AudioTrack.Builder()
+                    .setAudioAttributes(audioAttributes)
+                    .setAudioFormat(audioFormat)
+                    .setTransferMode(AudioTrack.MODE_STATIC)
+                    .setBufferSizeInBytes(pcm.size * 2)
+                    .build()
+                    .also { t ->
+                        t.write(pcm, 0, pcm.size)
+                        t.setVolume(volume)
+                    }
+            }.getOrNull()
+            tracks.add(track)
+        }
+        return VoicePool(tracks).also { initializedPools.add(it) }
+    }
+
+    private class VoicePool(private val tracks: List<AudioTrack?>) {
+        private var nextIndex = 0
+
+        fun playNext() {
+            if (tracks.isEmpty()) return
+            val track = tracks[nextIndex]
+            nextIndex = (nextIndex + 1) % tracks.size
+            if (track == null || track.state != AudioTrack.STATE_INITIALIZED) return
+            runCatching {
+                if (track.playState == AudioTrack.PLAYSTATE_PLAYING) {
+                    track.stop()
+                }
+                track.reloadStaticData()
+                track.play()
+            }
+        }
+
+        fun stopAll() {
+            for (i in tracks.indices) {
+                val track = tracks[i] ?: continue
+                if (track.state == AudioTrack.STATE_INITIALIZED) {
+                    runCatching {
+                        if (track.playState == AudioTrack.PLAYSTATE_PLAYING) {
+                            track.stop()
+                        }
+                    }
+                }
+            }
+        }
+
+        fun releaseAll() {
+            for (i in tracks.indices) {
+                val track = tracks[i] ?: continue
+                runCatching {
+                    if (track.state == AudioTrack.STATE_INITIALIZED &&
+                        track.playState == AudioTrack.PLAYSTATE_PLAYING
+                    ) {
+                        track.stop()
+                    }
+                    track.release()
+                }
+            }
+        }
+    }
+
+    // --- Existing synthesized retro PCM waveforms preserved verbatim ---
 
     private fun generateSlash(): ShortArray {
         val count = (sampleRate * 0.14f).toInt()
@@ -200,5 +333,10 @@ class SoundEngine(initialEnabled: Boolean = true) {
             val wave = sin(2.0 * PI * 520f * t).toFloat()
             (wave * env * Short.MAX_VALUE * 0.45f).toInt().toShort()
         }
+    }
+
+    companion object {
+        private const val HIT_COOLDOWN_NS = 55_000_000L
+        private const val XP_COOLDOWN_NS = 48_000_000L
     }
 }

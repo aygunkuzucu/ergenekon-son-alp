@@ -1,0 +1,25 @@
+package com.example.ergenekon
+
+import com.example.ergenekon.audio.SoundPlayer
+
+class RecordingSoundPlayer : SoundPlayer {
+    override var isEnabled: Boolean = true
+    var slashes = 0
+    var hits = 0
+    var kills = 0
+    var xpPickups = 0
+    var hurts = 0
+    var levelUps = 0
+    var buttons = 0
+
+    override fun playSlash() { slashes++ }
+    override fun playHit() { hits++ }
+    override fun playKill() { kills++ }
+    override fun playXp() { xpPickups++ }
+    override fun playHurt() { hurts++ }
+    override fun playLevelUp() { levelUps++ }
+    override fun playButton() { buttons++ }
+    override fun pause() {}
+    override fun resume() {}
+    override fun release() {}
+}
