@@ -2,8 +2,10 @@ package com.example.ergenekon.engine
 
 import com.example.ergenekon.audio.SoundPlayer
 import com.example.ergenekon.config.GameConfig
+import com.example.ergenekon.engine.weapons.WeaponManager
 import com.example.ergenekon.model.ArenaBrazier
 import com.example.ergenekon.model.ArenaObelisk
+import com.example.ergenekon.model.ChestRewardSnapshot
 import com.example.ergenekon.model.FloorRune
 import com.example.ergenekon.model.GamePhase
 import com.example.ergenekon.model.RunStatsSnapshot
@@ -26,6 +28,7 @@ class GameEngine(
     val enemySystem = EnemySystem()
     val enemySpawner = EnemySpawner(random = random)
     val weaponSystem = WeaponSystem()
+    val weaponManager = WeaponManager(random = random)
     val combatSystem = CombatSystem(random = random)
     val experienceSystem = ExperienceSystem(random = random)
 
@@ -47,6 +50,8 @@ class GameEngine(
         private set
     var pendingChoices: List<UpgradeOption> = emptyList()
         private set
+    var pendingChestReward: ChestRewardSnapshot? = null
+        private set
 
     // Movement input vector (-1..1) fed by virtual joystick or hardware WASD/arrows
     var moveInputX: Float = 0f
@@ -59,6 +64,7 @@ class GameEngine(
 
     private var onGameOverCallback: ((timeSeconds: Int, kills: Int, level: Int) -> Unit)? = null
     private var onLevelUpCallback: ((choices: List<UpgradeOption>) -> Unit)? = null
+    private var onChestRewardCallback: ((reward: ChestRewardSnapshot) -> Unit)? = null
     private var gameOverDispatched: Boolean = false
 
     // Pre-allocated callbacks object to avoid allocating every frame inside step()
@@ -67,20 +73,28 @@ class GameEngine(
         onEnemyKilled = { soundEngine.playKill() },
         onPlayerHurt = { soundEngine.playHurt() },
         onScreenShake = { amount -> screenShake = maxOf(screenShake, amount) },
+        onEliteKilled = { ex, ey -> weaponManager.maybeSpawnChestFromElite(ex, ey, elapsedSeconds) },
     )
+
+    init {
+        weaponManager.onScreenShake = { amount -> screenShake = maxOf(screenShake, amount) }
+    }
 
     fun setCallbacks(
         onGameOver: (timeSeconds: Int, kills: Int, level: Int) -> Unit,
         onLevelUp: (choices: List<UpgradeOption>) -> Unit,
+        onChestReward: (reward: ChestRewardSnapshot) -> Unit = {},
     ) {
         onGameOverCallback = onGameOver
         onLevelUpCallback = onLevelUp
+        onChestRewardCallback = onChestReward
     }
 
     fun startNewRun() {
         player.reset()
         enemySpawner.reset()
         weaponSystem.reset()
+        weaponManager.reset()
         experienceSystem.reset()
         enemyPool.releaseAll()
         gemPool.releaseAll()
@@ -95,6 +109,7 @@ class GameEngine(
         moveInputX = 0f
         moveInputY = 0f
         pendingChoices = emptyList()
+        pendingChestReward = null
         gameOverDispatched = false
         phase = GamePhase.PLAYING
     }
@@ -105,7 +120,9 @@ class GameEngine(
         particlePool.releaseAll()
         damageTextPool.releaseAll()
         weaponSystem.reset()
+        weaponManager.releaseVisualsOnly()
         pendingChoices = emptyList()
+        pendingChestReward = null
         moveInputX = 0f
         moveInputY = 0f
         screenShake = 0f
@@ -127,15 +144,30 @@ class GameEngine(
         }
     }
 
+    fun dismissChestReward() {
+        if (phase != GamePhase.CHEST_REWARD) return
+        soundEngine.playButton()
+        pendingChestReward = null
+        if (experienceSystem.pendingLevelUps > 0) {
+            experienceSystem.pendingLevelUps--
+            pendingChoices = experienceSystem.rollUpgradeChoices(player, weaponSystem, weaponManager)
+            phase = GamePhase.LEVEL_UP
+            soundEngine.playLevelUp()
+            onLevelUpCallback?.invoke(pendingChoices)
+        } else {
+            phase = GamePhase.PLAYING
+        }
+    }
+
     fun selectUpgrade(option: UpgradeOption) {
         if (phase != GamePhase.LEVEL_UP) return
         if (pendingChoices.none { it.id == option.id }) return
 
-        experienceSystem.applyUpgrade(option, player, weaponSystem)
+        experienceSystem.applyUpgrade(option, player, weaponSystem, weaponManager)
         soundEngine.playButton()
         if (experienceSystem.pendingLevelUps > 0) {
             experienceSystem.pendingLevelUps--
-            pendingChoices = experienceSystem.rollUpgradeChoices(player, weaponSystem)
+            pendingChoices = experienceSystem.rollUpgradeChoices(player, weaponSystem, weaponManager)
             onLevelUpCallback?.invoke(pendingChoices)
         } else {
             pendingChoices = emptyList()
@@ -190,6 +222,20 @@ class GameEngine(
         )
         kills += killsDelta
 
+        // 5b. Update all 5 legendary weapons, projectiles, status DOTs & treasure chests
+        val (weaponKills, chestReward) = weaponManager.update(
+            dt = dt,
+            elapsedSeconds = elapsedSeconds,
+            player = player,
+            enemyPool = enemyPool,
+            gemPool = gemPool,
+            particlePool = particlePool,
+            damageTextPool = damageTextPool,
+            experienceSystem = experienceSystem,
+            soundEngine = soundEngine,
+        )
+        kills += weaponKills
+
         // 6. Update XP gems magnetic pull & collection
         experienceSystem.updateGems(dt, player, gemPool) {
             soundEngine.playXp()
@@ -221,10 +267,18 @@ class GameEngine(
             return
         }
 
+        // 9b. Check Treasure Chest / Weapon Evolution Reward
+        if (chestReward != null) {
+            pendingChestReward = chestReward
+            phase = GamePhase.CHEST_REWARD
+            onChestRewardCallback?.invoke(chestReward)
+            return
+        }
+
         // 10. Check Level Up (pause game and show 3 choices)
         if (experienceSystem.pendingLevelUps > 0) {
             experienceSystem.pendingLevelUps--
-            pendingChoices = experienceSystem.rollUpgradeChoices(player, weaponSystem)
+            pendingChoices = experienceSystem.rollUpgradeChoices(player, weaponSystem, weaponManager)
             phase = GamePhase.LEVEL_UP
             soundEngine.playLevelUp()
             onLevelUpCallback?.invoke(pendingChoices)

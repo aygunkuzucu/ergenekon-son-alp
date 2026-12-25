@@ -22,6 +22,13 @@ interface SoundPlayer {
     fun playHurt()
     fun playLevelUp()
     fun playButton()
+    fun playArrowLaunch() {}
+    fun playArrowImpact() {}
+    fun playLightning() {}
+    fun playSpectralChain() {}
+    fun playAxeImpact() {}
+    fun playChestOpen() {}
+    fun playEvolution() {}
     fun pause()
     fun resume()
     fun release()
@@ -74,11 +81,19 @@ class SoundEngine(initialEnabled: Boolean = true) : SoundPlayer {
     private val hurtVoices by lazy { createVoicePool(generateHurt(), volume = 0.36f, voiceCount = 1) }
     private val levelUpVoices by lazy { createVoicePool(generateLevelUpHorn(), volume = 0.36f, voiceCount = 1) }
     private val buttonVoices by lazy { createVoicePool(generateButtonClick(), volume = 0.22f, voiceCount = 1) }
+    private val arrowLaunchVoices by lazy { createVoicePool(generateArrowLaunch(), volume = 0.24f, voiceCount = 2) }
+    private val arrowImpactVoices by lazy { createVoicePool(generateArrowImpact(), volume = 0.20f, voiceCount = 2) }
+    private val lightningVoices by lazy { createVoicePool(generateLightning(), volume = 0.28f, voiceCount = 2) }
+    private val spectralVoices by lazy { createVoicePool(generateSpectralChain(), volume = 0.24f, voiceCount = 1) }
+    private val axeImpactVoices by lazy { createVoicePool(generateAxeImpact(), volume = 0.32f, voiceCount = 2) }
+    private val chestOpenVoices by lazy { createVoicePool(generateChestOpen(), volume = 0.36f, voiceCount = 1) }
+    private val evolutionVoices by lazy { createVoicePool(generateEvolutionFanfare(), volume = 0.42f, voiceCount = 1) }
 
-    private val initializedPools = ArrayList<VoicePool>(7)
+    private val initializedPools = ArrayList<VoicePool>(14)
 
     @Volatile private var lastXpPlayNs = 0L
     @Volatile private var lastHitPlayNs = 0L
+    @Volatile private var lastArrowImpactNs = 0L
 
     init {
         // Warm up tracks on background audio thread so first gameplay action has zero stutter
@@ -90,6 +105,13 @@ class SoundEngine(initialEnabled: Boolean = true) : SoundPlayer {
             hurtVoices
             levelUpVoices
             buttonVoices
+            arrowLaunchVoices
+            arrowImpactVoices
+            lightningVoices
+            spectralVoices
+            axeImpactVoices
+            chestOpenVoices
+            evolutionVoices
         }
     }
 
@@ -132,6 +154,44 @@ class SoundEngine(initialEnabled: Boolean = true) : SoundPlayer {
     override fun playButton() {
         if (!canPlay()) return
         submitSafe { buttonVoices.playNext() }
+    }
+
+    override fun playArrowLaunch() {
+        if (!canPlay()) return
+        submitSafe { arrowLaunchVoices.playNext() }
+    }
+
+    override fun playArrowImpact() {
+        if (!canPlay()) return
+        val now = System.nanoTime()
+        if (now - lastArrowImpactNs < HIT_COOLDOWN_NS) return
+        lastArrowImpactNs = now
+        submitSafe { arrowImpactVoices.playNext() }
+    }
+
+    override fun playLightning() {
+        if (!canPlay()) return
+        submitSafe { lightningVoices.playNext() }
+    }
+
+    override fun playSpectralChain() {
+        if (!canPlay()) return
+        submitSafe { spectralVoices.playNext() }
+    }
+
+    override fun playAxeImpact() {
+        if (!canPlay()) return
+        submitSafe { axeImpactVoices.playNext() }
+    }
+
+    override fun playChestOpen() {
+        if (!canPlay()) return
+        submitSafe { chestOpenVoices.playNext() }
+    }
+
+    override fun playEvolution() {
+        if (!canPlay()) return
+        submitSafe { evolutionVoices.playNext() }
     }
 
     override fun pause() {
@@ -332,6 +392,104 @@ class SoundEngine(initialEnabled: Boolean = true) : SoundPlayer {
             val env = 1f - p
             val wave = sin(2.0 * PI * 520f * t).toFloat()
             (wave * env * Short.MAX_VALUE * 0.45f).toInt().toShort()
+        }
+    }
+
+    private fun generateArrowLaunch(): ShortArray {
+        val count = (sampleRate * 0.09f).toInt()
+        return ShortArray(count) { i ->
+            val t = i.toFloat() / sampleRate
+            val p = i.toFloat() / count
+            val env = (1f - p) * (1f - p * 0.4f)
+            val noise = (Random.nextFloat() * 2f - 1f) * 0.6f
+            val whistle = sin(2.0 * PI * (980f - 520f * p) * t).toFloat() * 0.35f
+            ((noise + whistle) * env * Short.MAX_VALUE * 0.5f).toInt().toShort()
+        }
+    }
+
+    private fun generateArrowImpact(): ShortArray {
+        val count = (sampleRate * 0.05f).toInt()
+        return ShortArray(count) { i ->
+            val t = i.toFloat() / sampleRate
+            val p = i.toFloat() / count
+            val env = exp(-p * 7.5).toFloat()
+            val thump = sin(2.0 * PI * (310f - 180f * p) * t).toFloat() * 0.7f
+            (thump * env * Short.MAX_VALUE * 0.5f).toInt().toShort()
+        }
+    }
+
+    private fun generateLightning(): ShortArray {
+        val count = (sampleRate * 0.19f).toInt()
+        return ShortArray(count) { i ->
+            val t = i.toFloat() / sampleRate
+            val p = i.toFloat() / count
+            val env = exp(-p * 4.2).toFloat()
+            val crackle = (Random.nextFloat() * 2f - 1f) * 0.65f
+            val zap = if (sin(2.0 * PI * (1200f - 950f * p) * t) > 0) 0.45f else -0.45f
+            ((crackle + zap) * env * Short.MAX_VALUE * 0.62f).toInt().toShort()
+        }
+    }
+
+    private fun generateSpectralChain(): ShortArray {
+        val count = (sampleRate * 0.22f).toInt()
+        return ShortArray(count) { i ->
+            val t = i.toFloat() / sampleRate
+            val p = i.toFloat() / count
+            val env = sin(p * PI).toFloat()
+            val shimmer = sin(2.0 * PI * (330f + sin(t * 48f) * 55f) * t).toFloat() * 0.55f +
+                sin(2.0 * PI * 495f * t).toFloat() * 0.35f
+            (shimmer * env * Short.MAX_VALUE * 0.55f).toInt().toShort()
+        }
+    }
+
+    private fun generateAxeImpact(): ShortArray {
+        val count = (sampleRate * 0.20f).toInt()
+        return ShortArray(count) { i ->
+            val t = i.toFloat() / sampleRate
+            val p = i.toFloat() / count
+            val env = exp(-p * 3.8).toFloat()
+            val boom = sin(2.0 * PI * (125f - 75f * p) * t).toFloat() * 0.75f
+            val clang = (Random.nextFloat() * 2f - 1f) * 0.35f * exp(-p * 7.0).toFloat()
+            ((boom + clang) * env * Short.MAX_VALUE * 0.72f).toInt().toShort()
+        }
+    }
+
+    private fun generateChestOpen(): ShortArray {
+        val notes = floatArrayOf(392f, 493.88f, 587.33f, 783.99f)
+        val noteLen = (sampleRate * 0.09f).toInt()
+        val tail = (sampleRate * 0.16f).toInt()
+        val total = notes.size * noteLen + tail
+        return ShortArray(total) { i ->
+            val idx = (i / noteLen).coerceAtMost(notes.lastIndex)
+            val local = i - idx * noteLen
+            val env = (1f - local.toFloat() / (if (idx == notes.lastIndex) noteLen + tail else noteLen)).coerceAtLeast(0f)
+            val t = i.toFloat() / sampleRate
+            val f = notes[idx]
+            val wave = sin(2.0 * PI * f * t).toFloat() * 0.65f + sin(2.0 * PI * f * 2f * t).toFloat() * 0.25f
+            (wave * env * Short.MAX_VALUE * 0.58f).toInt().toShort()
+        }
+    }
+
+    private fun generateEvolutionFanfare(): ShortArray {
+        // Dramatic ancient Turkic ascending mythic fanfare (D4 -> F4 -> A4 -> D5 -> E5 -> A5)
+        val notes = floatArrayOf(293.66f, 349.23f, 440f, 587.33f, 659.25f, 880f)
+        val noteLen = (sampleRate * 0.11f).toInt()
+        val tail = (sampleRate * 0.32f).toInt()
+        val total = notes.size * noteLen + tail
+        return ShortArray(total) { i ->
+            val idx = (i / noteLen).coerceAtMost(notes.lastIndex)
+            val local = i - idx * noteLen
+            val env = if (idx == notes.lastIndex) {
+                (1f - local.toFloat() / (noteLen + tail)).coerceAtLeast(0f)
+            } else {
+                1f - (local.toFloat() / noteLen) * 0.18f
+            }
+            val t = i.toFloat() / sampleRate
+            val f = notes[idx]
+            val wave = sin(2.0 * PI * f * t).toFloat() * 0.52f +
+                sin(2.0 * PI * f * 1.5f * t).toFloat() * 0.26f +
+                sin(2.0 * PI * f * 2f * t).toFloat() * 0.22f
+            (wave * env * Short.MAX_VALUE * 0.66f).toInt().toShort()
         }
     }
 

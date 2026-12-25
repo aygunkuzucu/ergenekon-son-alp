@@ -44,6 +44,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ergenekon.model.GameUiState
+import com.example.ergenekon.model.PassiveBadgeSnapshot
+import com.example.ergenekon.model.WeaponBadgeSnapshot
 import com.example.ui.theme.AbyssNight
 import com.example.ui.theme.AntiqueGold
 import com.example.ui.theme.BronzeBorder
@@ -274,6 +276,94 @@ fun GameHud(
                     }
                 }
             }
+        }
+
+        // Compact weapon & passive relic loadout rows (separate rows avoid horizontal overflow on compact phones)
+        if (state.weapons.isNotEmpty() || state.passives.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(6.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("hud_loadout_row"),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                if (state.weapons.isNotEmpty()) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        state.weapons.forEach { badge ->
+                            WeaponBadgeChip(badge)
+                        }
+                    }
+                }
+                if (state.passives.isNotEmpty()) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        state.passives.forEach { badge ->
+                            PassiveBadgeChip(badge)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WeaponBadgeChip(badge: WeaponBadgeSnapshot) {
+    val accent = Color(badge.accentHex)
+    Surface(
+        shape = RoundedCornerShape(4.dp),
+        color = if (badge.isEvolved) accent.copy(alpha = 0.22f) else MidnightStone.copy(alpha = 0.88f),
+        border = BorderStroke(if (badge.isEvolved) 1.5.dp else 1.dp, accent),
+        modifier = Modifier.testTag("hud_weapon_${badge.id.lowercase()}"),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Text(
+                text = badge.shortCode,
+                style = MaterialTheme.typography.labelSmall,
+                color = accent,
+            )
+            Text(
+                text = if (badge.isEvolved) "EVO" else "${badge.level}",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (badge.isEvolved) AntiqueGold else ParchmentWhite,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PassiveBadgeChip(badge: PassiveBadgeSnapshot) {
+    val accent = Color(badge.accentHex)
+    Surface(
+        shape = RoundedCornerShape(4.dp),
+        color = AbyssNight.copy(alpha = 0.84f),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.78f)),
+        modifier = Modifier.testTag("hud_passive_${badge.id.lowercase()}"),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 5.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = badge.shortCode,
+                style = MaterialTheme.typography.labelSmall,
+                color = accent,
+            )
+            Text(
+                text = "${badge.level}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MutedSteel,
+            )
         }
     }
 }

@@ -1,5 +1,8 @@
 package com.example.ergenekon.ui.components
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -19,15 +22,19 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.CardGiftcard
+import androidx.compose.material.icons.outlined.Diamond
 import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.MyLocation
@@ -41,10 +48,13 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -55,6 +65,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.ergenekon.model.ChestRewardSnapshot
 import com.example.ergenekon.model.GameUiState
 import com.example.ergenekon.model.UpgradeOption
 import com.example.ergenekon.model.UpgradeType
@@ -352,12 +363,18 @@ private fun UpgradeCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val (icon, accent) = upgradeVisuals(option.type)
+    val (icon, defaultAccent) = upgradeVisuals(option.type)
+    val accent = option.accentHex?.let { Color(it) } ?: defaultAccent
+    val borderColor = when (option.type) {
+        UpgradeType.WEAPON_UNLOCK, UpgradeType.WEAPON_UPGRADE -> accent
+        UpgradeType.PASSIVE_UPGRADE -> accent.copy(alpha = 0.85f)
+        else -> if (option.isCoreStat) AntiqueGold else TurquoiseGlow
+    }
 
     Surface(
         shape = RoundedCornerShape(8.dp),
         color = SlateBlue.copy(alpha = 0.96f),
-        border = BorderStroke(1.5.dp, if (option.isCoreStat) AntiqueGold else TurquoiseGlow),
+        border = BorderStroke(1.5.dp, borderColor),
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
@@ -395,6 +412,20 @@ private fun UpgradeCard(
                         style = MaterialTheme.typography.titleMedium,
                         color = ParchmentWhite,
                     )
+                    if (option.isNew) {
+                        Surface(
+                            shape = RoundedCornerShape(3.dp),
+                            color = accent.copy(alpha = 0.22f),
+                            border = BorderStroke(1.dp, accent),
+                        ) {
+                            Text(
+                                text = "NEW",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = accent,
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                            )
+                        }
+                    }
                 }
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
@@ -406,7 +437,11 @@ private fun UpgradeCard(
                 Text(
                     text = option.rankLabel,
                     style = MaterialTheme.typography.labelSmall,
-                    color = HammeredBronze,
+                    color = if (option.type == UpgradeType.WEAPON_UNLOCK || option.type == UpgradeType.WEAPON_UPGRADE) {
+                        accent.copy(alpha = 0.9f)
+                    } else {
+                        HammeredBronze
+                    },
                 )
             }
 
@@ -433,6 +468,158 @@ private fun upgradeVisuals(type: UpgradeType): Pair<ImageVector, Color> = when (
     UpgradeType.MAX_HEALTH -> Icons.Filled.Favorite to CrimsonHealth
     UpgradeType.SLASH_RANGE -> Icons.Outlined.AutoAwesome to AntiqueGold
     UpgradeType.PICKUP_MAGNET -> Icons.Outlined.Radar to TurquoiseGlow
+    UpgradeType.WEAPON_UNLOCK -> Icons.Filled.AutoAwesome to TurquoiseGlow
+    UpgradeType.WEAPON_UPGRADE -> Icons.Filled.Star to AntiqueGold
+    UpgradeType.PASSIVE_UPGRADE -> Icons.Outlined.Diamond to Color(0xFFC084FC)
+}
+
+/**
+ * Treasure Chest & Legendary Weapon Evolution modal with celebratory entry spring.
+ */
+@Composable
+fun ChestRewardOverlay(
+    reward: ChestRewardSnapshot,
+    onClaim: () -> Unit,
+) {
+    val accent = Color(reward.accentHex)
+    val scaleAnim = remember(reward.title) { Animatable(0.78f) }
+    LaunchedEffect(reward.title) {
+        scaleAnim.animateTo(
+            targetValue = 1f,
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioMediumBouncy,
+                stiffness = Spring.StiffnessMediumLow,
+            ),
+        )
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(AbyssNight.copy(alpha = 0.86f))
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .padding(24.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MidnightStone.copy(alpha = 0.98f),
+            border = BorderStroke(if (reward.isEvolution) 2.5.dp else 1.5.dp, accent),
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 420.dp)
+                .graphicsLayer {
+                    scaleX = scaleAnim.value
+                    scaleY = scaleAnim.value
+                }
+                .testTag("chest_reward_card"),
+        ) {
+            Column(
+                modifier = Modifier.padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(4.dp),
+                    color = accent.copy(alpha = 0.18f),
+                    border = BorderStroke(1.dp, accent),
+                ) {
+                    Text(
+                        text = if (reward.isEvolution) {
+                            stringResource(R.string.label_evolution_awaken)
+                        } else {
+                            stringResource(R.string.label_chest_reward)
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = accent,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                    )
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = ElevatedStone,
+                    border = BorderStroke(2.dp, accent),
+                    modifier = Modifier.size(68.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = if (reward.isEvolution) Icons.Filled.AutoAwesome else Icons.Outlined.CardGiftcard,
+                            contentDescription = null,
+                            tint = accent,
+                            modifier = Modifier.size(36.dp),
+                        )
+                    }
+                }
+
+                Text(
+                    text = reward.title,
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = if (reward.isEvolution) AntiqueGold else ParchmentWhite,
+                    textAlign = TextAlign.Center,
+                )
+
+                if (reward.isEvolution && reward.baseWeaponName != null && reward.passiveName != null) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = SlateBlue.copy(alpha = 0.72f),
+                        border = BorderStroke(1.dp, BronzeBorder),
+                    ) {
+                        Text(
+                            text = "${reward.baseWeaponName}  +  ${reward.passiveName}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TurquoiseGlow,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        )
+                    }
+                }
+
+                Text(
+                    text = reward.subtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MutedSteel,
+                    textAlign = TextAlign.Center,
+                )
+
+                if (reward.bonusLabel.isNotBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(4.dp),
+                        color = AbyssNight.copy(alpha = 0.78f),
+                        border = BorderStroke(1.dp, accent.copy(alpha = 0.85f)),
+                    ) {
+                        Text(
+                            text = reward.bonusLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = accent,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Button(
+                    onClick = onClaim,
+                    shape = RoundedCornerShape(6.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (reward.isEvolution) AntiqueGold else TurquoiseGlow,
+                        contentColor = AbyssNight,
+                    ),
+                    border = BorderStroke(1.5.dp, if (reward.isEvolution) TurquoiseGlow else AntiqueGold),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .testTag("chest_claim_button"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.action_claim),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                }
+            }
+        }
+    }
 }
 
 /**

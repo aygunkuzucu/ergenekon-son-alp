@@ -15,4 +15,7 @@
     <string name="cd_menu_hero">Ancient Ergenekon valley gate with Alp warrior</string>
     <string name="cd_pause">Pause game</string>
     <string name="cd_sound_toggle">Toggle sound effects</string>
+    <string name="action_claim">CLAIM REWARD</string>
+    <string name="label_chest_reward">ANCIENT CHEST</string>
+    <string name="label_evolution_awaken">EVOLUTION AWAKENED</string>
 </resources>

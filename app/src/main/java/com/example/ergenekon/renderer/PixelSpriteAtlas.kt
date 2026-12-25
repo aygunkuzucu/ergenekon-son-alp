@@ -30,6 +30,14 @@ class PixelSpriteAtlas {
     val brazierB: ImageBitmap
     val obelisk: ImageBitmap
 
+    val gokBlade: ImageBitmap
+    val tengriBlade: ImageBitmap
+    val fireArrow: ImageBitmap
+    val flameArrow: ImageBitmap
+    val ironAxe: ImageBitmap
+    val mountainAxe: ImageBitmap
+    val treasureChest: ImageBitmap
+
     init {
         val alpPalette = mapOf(
             '.' to 0x00000000,
@@ -365,6 +373,176 @@ class PixelSpriteAtlas {
                 'T' to 0xFF22D3EE.toInt(),
                 'B' to 0xFF9C6B32.toInt(),
                 'D' to 0xFF4D3112.toInt(),
+            ),
+        )
+
+        // Gök Kılıcı orbiting sky blade (points right along +X)
+        gokBlade = buildBitmap(
+            arrayOf(
+                "............LL..",
+                "..........LLTTK.",
+                "....G...LLTTWWK.",
+                "...KGGLLTTWWTTK.",
+                "..KBBBBTTWWTTK..",
+                "..KGGDDTTTTK....",
+                "...KG..TTKK.....",
+                "........K.......",
+            ),
+            mapOf(
+                '.' to 0x00000000,
+                'K' to 0xFF061621.toInt(),
+                'T' to 0xFF22D3EE.toInt(),
+                'L' to 0xFF67E8F9.toInt(),
+                'W' to 0xFFECFEFF.toInt(),
+                'G' to 0xFFF2C94C.toInt(),
+                'B' to 0xFFB47B38.toInt(),
+                'D' to 0xFF6B421A.toInt(),
+            ),
+        )
+
+        // Tengri'nin Gazabı evolved blade
+        tengriBlade = buildBitmap(
+            arrayOf(
+                "...............W..",
+                "............LLGGK.",
+                ".....G....LLGGWWK.",
+                "....KGG.LLGGTTWWK.",
+                "...KGGGLGGTTWWWWK.",
+                "..KBBBGGTTWWTTGK..",
+                "..KGGDDTTTTGGK....",
+                "...KGG.TTTGGK.....",
+                "....K...GGKK......",
+                ".........K........",
+            ),
+            mapOf(
+                '.' to 0x00000000,
+                'K' to 0xFF0A1220.toInt(),
+                'T' to 0xFF22D3EE.toInt(),
+                'L' to 0xFFA5F3FC.toInt(),
+                'W' to 0xFFFFFFFF.toInt(),
+                'G' to 0xFFF2C94C.toInt(),
+                'B' to 0xFFD97706.toInt(),
+                'D' to 0xFF78350F.toInt(),
+            ),
+        )
+
+        // Ateş Oku (fire arrow pointing right)
+        fireArrow = buildBitmap(
+            arrayOf(
+                "RR.......OO..",
+                ".ROBBBBBBYYYK",
+                "ROOBBBBBBYYWK",
+                ".ROBBBBBBYYYK",
+                "RR.......OO..",
+            ),
+            mapOf(
+                '.' to 0x00000000,
+                'K' to 0xFF450A0A.toInt(),
+                'B' to 0xFF7C2D12.toInt(),
+                'R' to 0xFFEF4444.toInt(),
+                'O' to 0xFFF97316.toInt(),
+                'Y' to 0xFFFACC15.toInt(),
+                'W' to 0xFFFEF9C3.toInt(),
+            ),
+        )
+
+        // Bozkurt'un Alevi (blazing wolf-fire arrow pointing right)
+        flameArrow = buildBitmap(
+            arrayOf(
+                "RR..OR....ROO..",
+                "ORROOORROOYYWWK",
+                ".ROOYYYYYYYWWWK",
+                "ORROOORROOYYWWK",
+                "RR..OR....ROO..",
+            ),
+            mapOf(
+                '.' to 0x00000000,
+                'K' to 0xFF450A0A.toInt(),
+                'R' to 0xFFDC2626.toInt(),
+                'O' to 0xFFF97316.toInt(),
+                'Y' to 0xFFFDE047.toInt(),
+                'W' to 0xFFFFFFFF.toInt(),
+            ),
+        )
+
+        // Demir Balta (heavy spinning steel axe)
+        ironAxe = buildBitmap(
+            arrayOf(
+                "....KKK..KKK...",
+                "...KLLK..KLLK..",
+                "..KLLSSKKSSLLK.",
+                "..KLLSSBBSSLLK.",
+                "..KLLSSBBSSLLK.",
+                "...KLKKBBKKLK..",
+                "....K..BB..K...",
+                ".......DD......",
+                ".......BB......",
+                ".......DD......",
+                ".......GG......",
+                ".......KK......",
+            ),
+            mapOf(
+                '.' to 0x00000000,
+                'K' to 0xFF0A0F18.toInt(),
+                'S' to 0xFF64748B.toInt(),
+                'L' to 0xFFCBD5E1.toInt(),
+                'B' to 0xFF9C6B32.toInt(),
+                'D' to 0xFF5A3714.toInt(),
+                'G' to 0xFFD99B43.toInt(),
+            ),
+        )
+
+        // Dağ Parçalayan (molten golden-orange evolved battleaxe)
+        mountainAxe = buildBitmap(
+            arrayOf(
+                "...KKKK..KKKK...",
+                "..KYYOOKKOOYYK..",
+                ".KYYOOOGGOOOYYK.",
+                ".KYYOGGWWGGGOYK.",
+                ".KYYOOGBBGOOYYK.",
+                "..KOOOKBBKOOOK..",
+                "...KK..GG..KK...",
+                ".......BB.......",
+                ".......DD.......",
+                ".......GG.......",
+                ".......OO.......",
+                ".......KK.......",
+            ),
+            mapOf(
+                '.' to 0x00000000,
+                'K' to 0xFF1C0F06.toInt(),
+                'O' to 0xFFEA580C.toInt(),
+                'Y' to 0xFFFACC15.toInt(),
+                'W' to 0xFFFEF9C3.toInt(),
+                'G' to 0xFFF59E0B.toInt(),
+                'B' to 0xFFB45309.toInt(),
+                'D' to 0xFF78350F.toInt(),
+            ),
+        )
+
+        // Ancient Bronze-Gold Runic Treasure Chest
+        treasureChest = buildBitmap(
+            arrayOf(
+                "..KKKKKKKKKK..",
+                ".KGGGGGGGGGGK.",
+                "KGBBBBBBBBBBGK",
+                "KGDDTTGGTTDDGK",
+                "KKKKKKKKKKKKKK",
+                "KGBBGGWWGGBBGK",
+                "KGDDGGYYGGDDGK",
+                "KGBBBBBBBBBBGK",
+                "KDDDDDDDDDDDDK",
+                ".KKKKKKKKKKKK.",
+            ),
+            mapOf(
+                '.' to 0x00000000,
+                'K' to 0xFF0A0D14.toInt(),
+                'G' to 0xFFF2C94C.toInt(),
+                'Y' to 0xFFFACC15.toInt(),
+                'W' to 0xFFFEF9C3.toInt(),
+                'B' to 0xFFA46B2A.toInt(),
+                'D' to 0xFF5A3714.toInt(),
+                'T' to 0xFF22D3EE.toInt(),
             ),
         )
     }

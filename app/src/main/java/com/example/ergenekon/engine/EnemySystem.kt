@@ -31,12 +31,37 @@ class EnemyEntity : Poolable {
     var animTime: Float = 0f
     var hitFlashTimer: Float = 0f
 
+    // Phase 2: Elite status & weapon status effects
+    var isElite: Boolean = false
+    var slowTimer: Float = 0f
+    var slowMultiplier: Float = 1f
+    var burnTimer: Float = 0f
+    var burnDps: Float = 0f
+    var burnTickTimer: Float = 0f
+
+    fun applySlow(strength: Float, duration: Float) {
+        if (!strength.isFinite() || !duration.isFinite() || duration <= 0f) return
+        val mult = (1f - strength.coerceIn(0f, 0.72f))
+        if (slowTimer <= 0f || mult < slowMultiplier) {
+            slowMultiplier = mult
+        }
+        slowTimer = maxOf(slowTimer, duration)
+    }
+
+    fun applyBurn(dps: Float, duration: Float) {
+        if (!dps.isFinite() || !duration.isFinite() || dps <= 0f || duration <= 0f) return
+        burnDps = maxOf(burnDps, dps)
+        burnTimer = maxOf(burnTimer, duration)
+        if (burnTickTimer <= 0f) burnTickTimer = 0.35f
+    }
+
     fun init(
         nextId: Int,
         enemyType: EnemyType,
         spawnX: Float,
         spawnY: Float,
         difficultyScale: Float,
+        elite: Boolean = false,
     ) {
         val safeScale = if (difficultyScale.isFinite()) difficultyScale.coerceAtLeast(1f) else 1f
         id = nextId
@@ -47,6 +72,12 @@ class EnemyEntity : Poolable {
         knockVy = 0f
         animTime = (nextId % 11) * 0.37f
         hitFlashTimer = 0f
+        isElite = elite
+        slowTimer = 0f
+        slowMultiplier = 1f
+        burnTimer = 0f
+        burnDps = 0f
+        burnTickTimer = 0f
 
         when (enemyType) {
             EnemyType.KARABURA -> {
@@ -71,6 +102,12 @@ class EnemyEntity : Poolable {
                 xpValue = GameConfig.GULYABANI_XP
             }
         }
+        if (elite) {
+            radius *= 1.24f
+            maxHp *= GameConfig.ELITE_HP_MULTIPLIER
+            contactDamage *= 1.25f
+            xpValue *= GameConfig.ELITE_XP_MULTIPLIER
+        }
         hp = maxHp
     }
 
@@ -84,6 +121,12 @@ class EnemyEntity : Poolable {
         maxHp = 0f
         hitFlashTimer = 0f
         animTime = 0f
+        isElite = false
+        slowTimer = 0f
+        slowMultiplier = 1f
+        burnTimer = 0f
+        burnDps = 0f
+        burnTickTimer = 0f
     }
 }
 
@@ -138,11 +181,16 @@ class EnemySystem {
             if (!e.active || e.hp <= 0f) continue
 
             if (e.hitFlashTimer > 0f) e.hitFlashTimer = (e.hitFlashTimer - dt).coerceAtLeast(0f)
+            if (e.slowTimer > 0f) {
+                e.slowTimer = (e.slowTimer - dt).coerceAtLeast(0f)
+                if (e.slowTimer <= 0f) e.slowMultiplier = 1f
+            }
+            val effectiveSpeed = e.speed * e.slowMultiplier
             e.animTime += dt * when (e.type) {
                 EnemyType.KARABURA -> 9.5f
                 EnemyType.ALKARISI -> 4.2f
                 EnemyType.GULYABANI -> 3.6f
-            }
+            } * e.slowMultiplier
 
             // Direction toward player
             val dx = safePlayerX - e.x
@@ -151,8 +199,8 @@ class EnemySystem {
             var moveX = 0f
             var moveY = 0f
             if (dist > 0.001f) {
-                moveX = (dx / dist) * e.speed
-                moveY = (dy / dist) * e.speed
+                moveX = (dx / dist) * effectiveSpeed
+                moveY = (dy / dist) * effectiveSpeed
             }
 
             if (dx > 2f) e.facingRight = true

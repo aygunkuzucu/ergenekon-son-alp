@@ -34,6 +34,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.example.ergenekon.model.GamePhase
 import com.example.ergenekon.renderer.GameCanvas
+import com.example.ergenekon.ui.components.ChestRewardOverlay
 import com.example.ergenekon.ui.components.GameHud
 import com.example.ergenekon.ui.components.GameOverOverlay
 import com.example.ergenekon.ui.components.LevelUpOverlay
@@ -77,6 +78,7 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
             GamePhase.PAUSED -> viewModel.resumeGame()
             GamePhase.GAME_OVER -> viewModel.returnToMenu()
             GamePhase.LEVEL_UP -> Unit // Player picks one blessing to continue
+            GamePhase.CHEST_REWARD -> viewModel.dismissChestReward()
             GamePhase.MAIN_MENU -> Unit
         }
     }
@@ -202,6 +204,21 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
                     choices = state.upgradeChoices,
                     onSelectUpgrade = { viewModel.selectUpgrade(it) },
                 )
+            }
+
+            GamePhase.CHEST_REWARD -> {
+                GameHud(
+                    state = state,
+                    onPauseClick = {},
+                    onSoundToggle = { viewModel.toggleSound() },
+                    modifier = Modifier.align(Alignment.TopCenter),
+                )
+                state.chestReward?.let { reward ->
+                    ChestRewardOverlay(
+                        reward = reward,
+                        onClaim = { viewModel.dismissChestReward() },
+                    )
+                }
             }
 
             GamePhase.PAUSED -> {

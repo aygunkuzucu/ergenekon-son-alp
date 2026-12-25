@@ -72,4 +72,17 @@ object GameConfig {
     // Landmarks generated deterministically inside the valley
     const val BRAZIER_RING_COUNT = 12
     const val OBELISK_COUNT = 8
+
+    // Phase 2: Legendary Weapons, Elites & Treasure Chests
+    const val MAX_ACTIVE_PROJECTILES = 64
+    const val MAX_ACTIVE_LIGHTNING_BOLTS = 16
+    const val MAX_ACTIVE_SHOCKWAVES = 16
+    const val MAX_ACTIVE_SPECTRAL_CHAINS = 28
+    const val MAX_ACTIVE_CHESTS = 3
+    const val CHEST_INTERACT_RADIUS = 38f
+    const val CHEST_DROP_CHANCE_ELITE = 0.65f
+    const val CHEST_MIN_SPAWN_INTERVAL_SEC = 28f
+    const val ELITE_SPAWN_INTERVAL_SEC = 34f
+    const val ELITE_HP_MULTIPLIER = 3.2f
+    const val ELITE_XP_MULTIPLIER = 3
 }

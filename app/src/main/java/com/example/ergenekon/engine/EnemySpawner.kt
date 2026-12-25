@@ -18,6 +18,7 @@ class EnemySpawner(
 ) {
     private var spawnTimer: Float = 0.6f
     private var nextEnemyId: Int = 1
+    private var nextEliteSpawnSec: Float = GameConfig.ELITE_SPAWN_INTERVAL_SEC
 
     // Reusable coordinate output holder to avoid allocating Pair<Float, Float> per spawn
     private var outSpawnX: Float = 0f
@@ -26,6 +27,7 @@ class EnemySpawner(
     fun reset() {
         spawnTimer = 0.45f
         nextEnemyId = 1
+        nextEliteSpawnSec = GameConfig.ELITE_SPAWN_INTERVAL_SEC
     }
 
     fun currentWave(elapsedSeconds: Float): Int {
@@ -79,7 +81,13 @@ class EnemySpawner(
             if (!foundSafe) return
 
             val entity = enemyPool.obtain() ?: return
-            val type = pickEnemyType(safeElapsed)
+            val isElite = safeElapsed >= nextEliteSpawnSec && i == 0
+            val type = if (isElite) {
+                nextEliteSpawnSec = safeElapsed + GameConfig.ELITE_SPAWN_INTERVAL_SEC
+                if (safeElapsed >= 55f) EnemyType.GULYABANI else EnemyType.ALKARISI
+            } else {
+                pickEnemyType(safeElapsed)
+            }
 
             entity.init(
                 nextId = nextEnemyId++,
@@ -87,6 +95,7 @@ class EnemySpawner(
                 spawnX = outSpawnX,
                 spawnY = outSpawnY,
                 difficultyScale = difficultyScale,
+                elite = isElite,
             )
         }
     }

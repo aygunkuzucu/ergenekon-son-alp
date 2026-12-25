@@ -11,6 +11,13 @@ class RecordingSoundPlayer : SoundPlayer {
     var hurts = 0
     var levelUps = 0
     var buttons = 0
+    var arrowLaunches = 0
+    var arrowImpacts = 0
+    var lightnings = 0
+    var spectralChains = 0
+    var axeImpacts = 0
+    var chestOpens = 0
+    var evolutions = 0
 
     override fun playSlash() { slashes++ }
     override fun playHit() { hits++ }
@@ -19,6 +26,13 @@ class RecordingSoundPlayer : SoundPlayer {
     override fun playHurt() { hurts++ }
     override fun playLevelUp() { levelUps++ }
     override fun playButton() { buttons++ }
+    override fun playArrowLaunch() { arrowLaunches++ }
+    override fun playArrowImpact() { arrowImpacts++ }
+    override fun playLightning() { lightnings++ }
+    override fun playSpectralChain() { spectralChains++ }
+    override fun playAxeImpact() { axeImpacts++ }
+    override fun playChestOpen() { chestOpens++ }
+    override fun playEvolution() { evolutions++ }
     override fun pause() {}
     override fun resume() {}
     override fun release() {}

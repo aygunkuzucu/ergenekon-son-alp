@@ -1,6 +1,10 @@
 package com.example.ergenekon.engine
 
 import com.example.ergenekon.config.GameConfig
+import com.example.ergenekon.engine.weapons.PassiveItemId
+import com.example.ergenekon.engine.weapons.WeaponCatalog
+import com.example.ergenekon.engine.weapons.WeaponId
+import com.example.ergenekon.engine.weapons.WeaponManager
 import com.example.ergenekon.model.GemTier
 import com.example.ergenekon.model.UpgradeOption
 import com.example.ergenekon.model.UpgradeType
@@ -134,6 +138,10 @@ class ExperienceSystem(
         }
     }
 
+    fun grantBonusXp(amount: Int) {
+        addXp(amount)
+    }
+
     private fun addXp(amount: Int) {
         if (amount <= 0) return
         currentXp += amount
@@ -146,11 +154,18 @@ class ExperienceSystem(
     }
 
     /**
-     * Generates 3 random distinct upgrade choices. Guarantees the three core requested upgrades
-     * (Attack Damage, Movement Speed, Attack Speed) appear prominently on early levels!
+     * Generates 3 random distinct upgrade choices integrating:
+     * - Unowned base weapons (unlocks)
+     * - Owned non-maxed weapon upgrades (levels 1..8)
+     * - Non-maxed passive items (levels 1..5)
+     * - Core Alp stat upgrades (damage, move speed, attack speed, health, reach, magnet)
      */
-    fun rollUpgradeChoices(player: PlayerEntity, weapon: WeaponSystem): List<UpgradeOption> {
-        val all = listOf(
+    fun rollUpgradeChoices(
+        player: PlayerEntity,
+        weapon: WeaponSystem,
+        weaponManager: WeaponManager? = null,
+    ): List<UpgradeOption> {
+        val coreStats = listOf(
             UpgradeOption(
                 id = "dmg_${player.damageRank + 1}",
                 type = UpgradeType.ATTACK_DAMAGE,
@@ -159,6 +174,7 @@ class ExperienceSystem(
                 statDelta = "+8 DMG",
                 rankLabel = "LV ${player.damageRank} -> ${player.damageRank + 1}",
                 isCoreStat = true,
+                accentHex = 0xFFF2C94C,
             ),
             UpgradeOption(
                 id = "spd_${player.speedRank + 1}",
@@ -168,6 +184,7 @@ class ExperienceSystem(
                 statDelta = "+22 SPD",
                 rankLabel = "LV ${player.speedRank} -> ${player.speedRank + 1}",
                 isCoreStat = true,
+                accentHex = 0xFF22D3EE,
             ),
             UpgradeOption(
                 id = "aspd_${player.attackSpeedRank + 1}",
@@ -177,6 +194,7 @@ class ExperienceSystem(
                 statDelta = "+18% ASPD",
                 rankLabel = "LV ${player.attackSpeedRank} -> ${player.attackSpeedRank + 1}",
                 isCoreStat = true,
+                accentHex = 0xFF67E8F9,
             ),
             UpgradeOption(
                 id = "hp_${player.healthRank + 1}",
@@ -186,6 +204,7 @@ class ExperienceSystem(
                 statDelta = "+25 MAX HP",
                 rankLabel = "LV ${player.healthRank} -> ${player.healthRank + 1}",
                 isCoreStat = false,
+                accentHex = 0xFFE11D48,
             ),
             UpgradeOption(
                 id = "rng_${player.rangeRank + 1}",
@@ -195,6 +214,7 @@ class ExperienceSystem(
                 statDelta = "+18 RANGE",
                 rankLabel = "LV ${player.rangeRank} -> ${player.rangeRank + 1}",
                 isCoreStat = false,
+                accentHex = 0xFFF2C94C,
             ),
             UpgradeOption(
                 id = "mag_${player.magnetRank + 1}",
@@ -204,26 +224,119 @@ class ExperienceSystem(
                 statDelta = "+32 PULL",
                 rankLabel = "LV ${player.magnetRank} -> ${player.magnetRank + 1}",
                 isCoreStat = false,
+                accentHex = 0xFF22D3EE,
             ),
         )
 
-        // First level-up always presents the 3 requested core upgrades so players test them immediately
-        return if (level <= 2) {
-            all.take(3).shuffled(random)
-        } else {
-            val filterSpeed = if (weapon.cooldown <= GameConfig.WEAPON_MIN_COOLDOWN + 0.01f) {
-                all.filterNot { it.type == UpgradeType.ATTACK_SPEED }
+        // Preserve deterministic Phase 1 behavior when called without WeaponManager
+        if (weaponManager == null) {
+            return if (level <= 2) {
+                coreStats.take(3).shuffled(random)
             } else {
-                all
+                val filtered = if (weapon.cooldown <= GameConfig.WEAPON_MIN_COOLDOWN + 0.01f) {
+                    coreStats.filterNot { it.type == UpgradeType.ATTACK_SPEED }
+                } else {
+                    coreStats
+                }
+                filtered.shuffled(random).take(3)
             }
-            filterSpeed.shuffled(random).take(3)
         }
+
+        val weaponCandidates = ArrayList<UpgradeOption>()
+        for (def in WeaponCatalog.weapons) {
+            val slot = weaponManager.getWeaponSlot(def.id)
+            if (slot == null) {
+                weaponCandidates.add(
+                    UpgradeOption(
+                        id = "wpn_unlock_${def.id.name}",
+                        type = UpgradeType.WEAPON_UNLOCK,
+                        title = def.displayName,
+                        subtitle = def.description,
+                        statDelta = "NEW WEAPON",
+                        rankLabel = "LV 1 / ${def.maxLevel}",
+                        isCoreStat = false,
+                        targetId = def.id.name,
+                        accentHex = def.accentHex,
+                        isNew = true,
+                    )
+                )
+            } else if (slot.canUpgrade) {
+                val nextStats = def.progression[slot.level] // level is 1-based, index = next level
+                weaponCandidates.add(
+                    UpgradeOption(
+                        id = "wpn_up_${def.id.name}_${slot.level + 1}",
+                        type = UpgradeType.WEAPON_UPGRADE,
+                        title = def.displayName,
+                        subtitle = nextStats.upgradeNote.ifBlank { def.description },
+                        statDelta = "LV ${slot.level + 1}",
+                        rankLabel = "LV ${slot.level} -> ${slot.level + 1}",
+                        isCoreStat = false,
+                        targetId = def.id.name,
+                        accentHex = def.accentHex,
+                    )
+                )
+            }
+        }
+
+        val passiveCandidates = ArrayList<UpgradeOption>()
+        for (pDef in WeaponCatalog.passives) {
+            val currentLvl = weaponManager.passives.getLevel(pDef.id)
+            if (currentLvl < pDef.maxLevel) {
+                passiveCandidates.add(
+                    UpgradeOption(
+                        id = "pas_${pDef.id.name}_${currentLvl + 1}",
+                        type = UpgradeType.PASSIVE_UPGRADE,
+                        title = pDef.displayName,
+                        subtitle = pDef.description,
+                        statDelta = pDef.bonusLabelPerLevel,
+                        rankLabel = if (currentLvl == 0) "NEW • LV 1/${pDef.maxLevel}" else "LV $currentLvl -> ${currentLvl + 1}",
+                        isCoreStat = false,
+                        targetId = pDef.id.name,
+                        accentHex = pDef.accentHex,
+                        isNew = currentLvl == 0,
+                    )
+                )
+            }
+        }
+
+        val filteredStats = if (weapon.cooldown <= GameConfig.WEAPON_MIN_COOLDOWN + 0.01f) {
+            coreStats.filterNot { it.type == UpgradeType.ATTACK_SPEED }
+        } else {
+            coreStats
+        }
+
+        // First level-up: offer 1 legendary weapon unlock + 1 weapon/passive + 1 core stat for instant excitement
+        if (level == 2) {
+            val pick = ArrayList<UpgradeOption>(3)
+            weaponCandidates.filter { it.type == UpgradeType.WEAPON_UNLOCK }.shuffled(random).firstOrNull()?.let { pick.add(it) }
+            passiveCandidates.shuffled(random).firstOrNull()?.let { pick.add(it) }
+            filteredStats.take(3).shuffled(random).firstOrNull()?.let { pick.add(it) }
+            if (pick.size == 3) return pick
+        }
+
+        val pool = ArrayList<UpgradeOption>(weaponCandidates.size + passiveCandidates.size + filteredStats.size)
+        // Prioritize weapon diversity slightly so players build synergies naturally
+        pool.addAll(weaponCandidates.shuffled(random))
+        pool.addAll(passiveCandidates.shuffled(random))
+        pool.addAll(filteredStats.shuffled(random))
+
+        val result = ArrayList<UpgradeOption>(3)
+        val seenKeys = HashSet<String>(4)
+        for (option in pool.shuffled(random)) {
+            val dedupeKey = option.targetId?.let { "${option.type}_$it" } ?: option.type.name
+            if (seenKeys.add(dedupeKey)) {
+                result.add(option)
+                if (result.size == 3) break
+            }
+        }
+        return result
     }
 
     fun applyUpgrade(
         option: UpgradeOption,
         player: PlayerEntity,
         weapon: WeaponSystem,
+        weaponManager: WeaponManager? = null,
     ) {
         when (option.type) {
             UpgradeType.ATTACK_DAMAGE -> {
@@ -252,6 +365,24 @@ class ExperienceSystem(
             UpgradeType.PICKUP_MAGNET -> {
                 player.pickupRadius = (player.pickupRadius + 32f).coerceAtMost(240f)
                 player.magnetRank++
+            }
+            UpgradeType.WEAPON_UNLOCK -> {
+                val id = option.targetId?.let { runCatching { WeaponId.valueOf(it) }.getOrNull() }
+                if (id != null && weaponManager != null) {
+                    weaponManager.unlockWeapon(id)
+                }
+            }
+            UpgradeType.WEAPON_UPGRADE -> {
+                val id = option.targetId?.let { runCatching { WeaponId.valueOf(it) }.getOrNull() }
+                if (id != null && weaponManager != null) {
+                    weaponManager.upgradeWeapon(id)
+                }
+            }
+            UpgradeType.PASSIVE_UPGRADE -> {
+                val id = option.targetId?.let { runCatching { PassiveItemId.valueOf(it) }.getOrNull() }
+                if (id != null && weaponManager != null) {
+                    weaponManager.passives.upgrade(id)
+                }
             }
         }
     }

@@ -6,6 +6,7 @@ enum class GamePhase {
     MAIN_MENU,
     PLAYING,
     LEVEL_UP,
+    CHEST_REWARD,
     PAUSED,
     GAME_OVER,
 }
@@ -29,6 +30,9 @@ enum class UpgradeType {
     MAX_HEALTH,
     SLASH_RANGE,
     PICKUP_MAGNET,
+    WEAPON_UNLOCK,
+    WEAPON_UPGRADE,
+    PASSIVE_UPGRADE,
 }
 
 @Immutable
@@ -40,6 +44,41 @@ data class UpgradeOption(
     val statDelta: String,
     val rankLabel: String,
     val isCoreStat: Boolean = true,
+    val targetId: String? = null,
+    val accentHex: Long? = null,
+    val isNew: Boolean = false,
+)
+
+@Immutable
+data class WeaponBadgeSnapshot(
+    val id: String,
+    val displayName: String,
+    val shortCode: String,
+    val level: Int,
+    val maxLevel: Int,
+    val isEvolved: Boolean,
+    val accentHex: Long,
+)
+
+@Immutable
+data class PassiveBadgeSnapshot(
+    val id: String,
+    val displayName: String,
+    val shortCode: String,
+    val level: Int,
+    val maxLevel: Int,
+    val accentHex: Long,
+)
+
+@Immutable
+data class ChestRewardSnapshot(
+    val isEvolution: Boolean,
+    val title: String,
+    val subtitle: String,
+    val baseWeaponName: String? = null,
+    val passiveName: String? = null,
+    val accentHex: Long = 0xFFF2C94C,
+    val bonusLabel: String = "",
 )
 
 @Immutable
@@ -74,6 +113,9 @@ data class GameUiState(
     val wave: Int = 1,
     val activeEnemies: Int = 0,
     val upgradeChoices: List<UpgradeOption> = emptyList(),
+    val weapons: List<WeaponBadgeSnapshot> = emptyList(),
+    val passives: List<PassiveBadgeSnapshot> = emptyList(),
+    val chestReward: ChestRewardSnapshot? = null,
     val saveRecord: SaveRecord = SaveRecord(),
     val isNewBestTime: Boolean = false,
     val isNewBestKills: Boolean = false,

@@ -6,6 +6,7 @@ import com.example.ergenekon.audio.SoundEngine
 import com.example.ergenekon.config.GameConfig
 import com.example.ergenekon.data.SaveRepository
 import com.example.ergenekon.engine.GameEngine
+import com.example.ergenekon.model.ChestRewardSnapshot
 import com.example.ergenekon.model.GamePhase
 import com.example.ergenekon.model.GameUiState
 import com.example.ergenekon.model.UpgradeOption
@@ -59,6 +60,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 hudSyncAccumulator = 0f
                 syncHudNow(overrideChoices = choices)
             },
+            onChestReward = { reward ->
+                hudSyncAccumulator = 0f
+                syncHudNow(overrideChestReward = reward)
+            },
         )
     }
 
@@ -72,6 +77,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 isNewBestTime = false,
                 isNewBestKills = false,
                 upgradeChoices = emptyList(),
+                chestReward = null,
             )
         }
         syncHudNow()
@@ -105,6 +111,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     fun selectUpgrade(option: UpgradeOption) {
         hudSyncAccumulator = 0f
         engine.selectUpgrade(option)
+        syncHudNow()
+    }
+
+    fun dismissChestReward() {
+        hudSyncAccumulator = 0f
+        engine.dismissChestReward()
         syncHudNow()
     }
 
@@ -157,7 +169,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun syncHudNow(overrideChoices: List<UpgradeOption>? = null) {
+    fun syncHudNow(
+        overrideChoices: List<UpgradeOption>? = null,
+        overrideChestReward: ChestRewardSnapshot? = null,
+    ) {
         _uiState.update { state ->
             state.copy(
                 phase = engine.phase,
@@ -171,6 +186,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 wave = engine.enemySpawner.currentWave(engine.elapsedSeconds),
                 activeEnemies = engine.enemyPool.activeCount,
                 upgradeChoices = overrideChoices ?: engine.pendingChoices,
+                weapons = engine.weaponManager.buildWeaponBadges(),
+                passives = engine.weaponManager.passives.buildBadges(),
+                chestReward = overrideChestReward ?: engine.pendingChestReward,
                 runStats = engine.buildRunStats(),
             )
         }

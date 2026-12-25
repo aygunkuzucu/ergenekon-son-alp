@@ -23,6 +23,7 @@ class CombatSystem(
         val onEnemyKilled: () -> Unit,
         val onPlayerHurt: () -> Unit,
         val onScreenShake: (Float) -> Unit,
+        val onEliteKilled: (Float, Float) -> Unit = { _, _ -> },
     )
 
     fun resolve(
@@ -105,6 +106,7 @@ class CombatSystem(
                             val dropY = enemy.y
                             val dropXp = enemy.xpValue
                             val dropSeed = enemy.id * 0.7f
+                            val wasElite = enemy.isElite
                             // Release enemy BEFORE callbacks so state is always clean and duplicate XP is impossible
                             enemyPool.releaseAtActiveIndex(eIdx)
                             experienceSystem.spawnGem(
@@ -118,14 +120,17 @@ class CombatSystem(
                                 pool = particlePool,
                                 x = dropX,
                                 y = dropY,
-                                count = 10,
+                                count = if (wasElite) 16 else 10,
                                 speedMin = 50f,
-                                speedMax = 165f,
+                                speedMax = if (wasElite) 210f else 165f,
                                 colorA = COLOR_TURQUOISE,
-                                colorB = COLOR_BRONZE,
+                                colorB = if (wasElite) COLOR_GOLD else COLOR_BRONZE,
                                 size = 6f,
                                 random = random,
                             )
+                            if (wasElite) {
+                                callbacks.onEliteKilled(dropX, dropY)
+                            }
                             callbacks.onEnemyKilled()
                             callbacks.onScreenShake(3.2f)
                         } else {
