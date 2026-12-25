@@ -2,6 +2,19 @@ package com.example.ergenekon.model
 
 import androidx.compose.runtime.Immutable
 
+enum class AppLanguage(val code: String) {
+    TR("tr"),
+    EN("en");
+
+    companion object {
+        fun fromCode(raw: String?): AppLanguage = when (raw?.lowercase()) {
+            "tr" -> TR
+            "en" -> EN
+            else -> TR
+        }
+    }
+}
+
 enum class GamePhase {
     MAIN_MENU,
     PLAYING,
@@ -88,6 +101,7 @@ data class SaveRecord(
     val highestLevel: Int = 1,
     val totalRuns: Int = 0,
     val soundEnabled: Boolean = true,
+    val language: AppLanguage = AppLanguage.TR,
 )
 
 @Immutable
@@ -121,6 +135,7 @@ data class GameUiState(
     val isNewBestKills: Boolean = false,
     val runStats: RunStatsSnapshot = RunStatsSnapshot(),
     val soundEnabled: Boolean = true,
+    val language: AppLanguage = AppLanguage.TR,
 )
 
 data class ArenaBrazier(

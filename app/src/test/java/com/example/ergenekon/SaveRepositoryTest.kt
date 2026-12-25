@@ -3,6 +3,7 @@ package com.example.ergenekon
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.example.ergenekon.data.SaveRepository
+import com.example.ergenekon.model.AppLanguage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -84,5 +85,24 @@ class SaveRepositoryTest {
         assertEquals(1, record.highestLevel)
         assertEquals(0, record.totalRuns)
         assertFalse(record.soundEnabled)
+    }
+
+    @Test
+    fun persistsSelectedLanguageAcrossReloads() {
+        val repo = SaveRepository(context)
+        assertEquals(AppLanguage.TR, repo.loadRecord().language)
+
+        repo.setLanguage(AppLanguage.EN)
+        assertEquals(AppLanguage.EN, SaveRepository(context).loadRecord().language)
+
+        repo.setLanguage(AppLanguage.TR)
+        assertEquals(AppLanguage.TR, SaveRepository(context).loadRecord().language)
+
+        // Corrupted language value falls back safely to TR
+        context.getSharedPreferences(SaveRepository.PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(SaveRepository.KEY_LANGUAGE, "xx")
+            .commit()
+        assertEquals(AppLanguage.TR, SaveRepository(context).loadRecord().language)
     }
 }

@@ -43,6 +43,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.ergenekon.i18n.LocalGameStrings
 import com.example.ergenekon.model.GameUiState
 import com.example.ergenekon.model.PassiveBadgeSnapshot
 import com.example.ergenekon.model.WeaponBadgeSnapshot
@@ -68,6 +69,7 @@ fun GameHud(
     onSoundToggle: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val strings = LocalGameStrings.current
     val hpTarget = if (state.maxHp > 0f) (state.hp / state.maxHp).coerceIn(0f, 1f) else 0f
     val xpTarget = if (state.xpToNextLevel > 0) (state.xp.toFloat() / state.xpToNextLevel).coerceIn(0f, 1f) else 0f
     val animatedHp by animateFloatAsState(hpTarget, tween(140), label = "hp")
@@ -104,7 +106,7 @@ fun GameHud(
                         modifier = Modifier.size(14.dp),
                     )
                     Text(
-                        text = "LV ${state.level}",
+                        text = "${strings.levelPrefix} ${state.level}",
                         style = MaterialTheme.typography.labelMedium,
                         color = AntiqueGold,
                     )
@@ -132,7 +134,7 @@ fun GameHud(
                         ),
                 )
                 Text(
-                    text = "${state.xp}/${state.xpToNextLevel} XP",
+                    text = "${state.xp}/${state.xpToNextLevel} ${strings.xpSuffix}",
                     style = MaterialTheme.typography.labelSmall,
                     color = ParchmentWhite,
                     modifier = Modifier.align(Alignment.Center),
@@ -213,7 +215,7 @@ fun GameHud(
                         )
                     }
                     Text(
-                        text = "WAVE ${state.wave}",
+                        text = "${strings.wavePrefix} ${state.wave}",
                         style = MaterialTheme.typography.labelSmall,
                         color = MutedSteel,
                     )
@@ -248,7 +250,7 @@ fun GameHud(
                     ) {
                         Icon(
                             imageVector = if (state.soundEnabled) Icons.Filled.VolumeUp else Icons.Filled.VolumeOff,
-                            contentDescription = stringResource(R.string.cd_sound_toggle),
+                            contentDescription = strings.cdSoundToggle,
                             tint = if (state.soundEnabled) TurquoiseGlow else MutedSteel,
                             modifier = Modifier
                                 .padding(6.dp)
@@ -267,7 +269,7 @@ fun GameHud(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Pause,
-                            contentDescription = stringResource(R.string.cd_pause),
+                            contentDescription = strings.cdPause,
                             tint = AntiqueGold,
                             modifier = Modifier
                                 .padding(6.dp)
@@ -314,6 +316,7 @@ fun GameHud(
 
 @Composable
 private fun WeaponBadgeChip(badge: WeaponBadgeSnapshot) {
+    val strings = LocalGameStrings.current
     val accent = Color(badge.accentHex)
     Surface(
         shape = RoundedCornerShape(4.dp),
@@ -332,7 +335,7 @@ private fun WeaponBadgeChip(badge: WeaponBadgeSnapshot) {
                 color = accent,
             )
             Text(
-                text = if (badge.isEvolved) "EVO" else "${badge.level}",
+                text = if (badge.isEvolved) strings.evolvedTag else "${badge.level}",
                 style = MaterialTheme.typography.labelSmall,
                 color = if (badge.isEvolved) AntiqueGold else ParchmentWhite,
             )

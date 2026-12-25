@@ -1,0 +1,329 @@
+package com.example.ergenekon.i18n
+
+import androidx.compose.runtime.staticCompositionLocalOf
+import com.example.ergenekon.model.AppLanguage
+import com.example.ergenekon.model.ChestRewardSnapshot
+import com.example.ergenekon.model.UpgradeOption
+import com.example.ergenekon.model.UpgradeType
+
+/**
+ * Type-safe localization strings for ERGENEKON – SON ALP (Türkçe & English).
+ * Kept in UI layer so simulation engine contracts and existing unit tests stay unchanged.
+ */
+data class GameStrings(
+    val language: AppLanguage,
+    // Main Menu
+    val menuTagline: String,
+    val playButton: String,
+    val warriorHeader: String,
+    val controlsHint: String,
+    val bestPrefix: String,
+    val killsSuffix: String,
+    val languageLabel: String,
+    val cdMenuHero: String,
+    val cdSoundToggle: String,
+    val cdPause: String,
+    // HUD
+    val levelPrefix: String,
+    val xpSuffix: String,
+    val wavePrefix: String,
+    val evolvedTag: String,
+    // Level Up
+    val levelReachedFormat: String, // e.g. "SEVİYE %d" / "LEVEL %d REACHED"
+    val levelUpTitle: String,
+    val levelUpHint: String,
+    val newBadge: String,
+    val newWeaponDelta: String,
+    // Chest Reward / Evolution
+    val chestRewardBadge: String,
+    val evolutionAwakenedBadge: String,
+    val legendaryEvolutionLabel: String,
+    val chestRelicTitle: String,
+    val claimRewardButton: String,
+    val chestUpgradedSubtitle: String,
+    val chestXpSubtitleFormat: String,
+    // Pause
+    val pausedTitle: String,
+    val resumeButton: String,
+    val restartButton: String,
+    val mainMenuButton: String,
+    val statDamage: String,
+    val statSpeed: String,
+    val statAttackSpeed: String,
+    val statTime: String,
+    // Game Over
+    val gameOverTitle: String,
+    val newRecordSaved: String,
+    val statSurvived: String,
+    val statBest: String,
+    val statSlain: String,
+    val statBestKills: String,
+    val statLevel: String,
+    val statHighestLevel: String,
+) {
+    fun formatLevelReached(level: Int): String = levelReachedFormat.format(level)
+
+    fun localizeUpgrade(option: UpgradeOption): UpgradeOption {
+        if (language == AppLanguage.EN) return option
+        return when (option.type) {
+            UpgradeType.ATTACK_DAMAGE -> option.copy(
+                title = "TENGRİ'NİN KILICI",
+                subtitle = "Bilenmiş çelik gölge yaratıklarını daha derinden keser.",
+                statDelta = option.statDelta.replace("DMG", "HASAR"),
+                rankLabel = option.rankLabel.replace("LV", "SV"),
+            )
+            UpgradeType.MOVE_SPEED -> option.copy(
+                title = "BOZKIR RÜZGARI",
+                subtitle = "Çevik bozkır adımlarıyla yaklaşan sürüden kaç.",
+                statDelta = option.statDelta.replace("SPD", "HIZ"),
+                rankLabel = option.rankLabel.replace("LV", "SV"),
+            )
+            UpgradeType.ATTACK_SPEED -> option.copy(
+                title = "DEMİR OCAĞI RİTMİ",
+                subtitle = "Parlayan eğri kılıçla daha hızlı saldır.",
+                statDelta = option.statDelta.replace("ASPD", "SAL. HIZI"),
+                rankLabel = option.rankLabel.replace("LV", "SV"),
+            )
+            UpgradeType.MAX_HEALTH -> option.copy(
+                title = "KURT CANLILIĞI",
+                subtitle = "Maksimum canı artırır ve anında 30 CAN yeniler.",
+                statDelta = option.statDelta.replace("MAX HP", "MAKS CAN"),
+                rankLabel = option.rankLabel.replace("LV", "SV"),
+            )
+            UpgradeType.SLASH_RANGE -> option.copy(
+                title = "KILIÇ MENZİLİ",
+                subtitle = "Turkuaz kılıç yayını ve süpürme alanını genişletir.",
+                statDelta = option.statDelta.replace("RANGE", "MENZİL"),
+                rankLabel = option.rankLabel.replace("LV", "SV"),
+            )
+            UpgradeType.PICKUP_MAGNET -> option.copy(
+                title = "RUNIK MIKNATIS",
+                subtitle = "Düşen XP kristallerini çok daha uzaktan çeker.",
+                statDelta = option.statDelta.replace("PULL", "ÇEKİM"),
+                rankLabel = option.rankLabel.replace("LV", "SV"),
+            )
+            UpgradeType.WEAPON_UNLOCK -> option.copy(
+                subtitle = weaponDescriptionTr(option.targetId) ?: option.subtitle,
+                statDelta = newWeaponDelta,
+                rankLabel = option.rankLabel.replace("LV", "SV"),
+            )
+            UpgradeType.WEAPON_UPGRADE -> option.copy(
+                subtitle = translateWeaponNoteTr(option.subtitle),
+                statDelta = option.statDelta.replace("LV", "SV"),
+                rankLabel = option.rankLabel.replace("LV", "SV"),
+            )
+            UpgradeType.PASSIVE_UPGRADE -> option.copy(
+                subtitle = passiveDescriptionTr(option.targetId) ?: option.subtitle,
+                statDelta = translatePassiveDeltaTr(option.statDelta),
+                rankLabel = option.rankLabel
+                    .replace("NEW", "YENİ")
+                    .replace("LV", "SV"),
+            )
+        }
+    }
+
+    fun localizeChest(reward: ChestRewardSnapshot): ChestRewardSnapshot {
+        if (language == AppLanguage.EN) return reward
+        return if (reward.isEvolution) {
+            reward.copy(
+                subtitle = evolvedDescriptionTr(reward.title) ?: reward.subtitle,
+                bonusLabel = legendaryEvolutionLabel,
+            )
+        } else {
+            val isXpChest = reward.title == "TREASURE OF ERGENEKON"
+            reward.copy(
+                title = if (isXpChest) chestRelicTitle else reward.title,
+                subtitle = if (isXpChest) {
+                    val nums = NUMBER_REGEX.findAll(reward.subtitle).map { it.value }.toList()
+                    val heal = nums.getOrNull(0) ?: "35"
+                    val xp = nums.getOrNull(1) ?: "40"
+                    chestXpSubtitleFormat.format(heal, xp)
+                } else {
+                    val heal = NUMBER_REGEX.find(reward.subtitle)?.value ?: "35"
+                    chestUpgradedSubtitle.format(heal)
+                },
+                bonusLabel = reward.bonusLabel
+                    .replace("LV", "SV")
+                    .replace("HP", "CAN"),
+            )
+        }
+    }
+
+    companion object {
+        private val NUMBER_REGEX = Regex("\\d+")
+
+        val ENGLISH = GameStrings(
+            language = AppLanguage.EN,
+            menuTagline = "◈  ANCIENT TURKIC SURVIVOR  ◈",
+            playButton = "ENTER THE VALLEY",
+            warriorHeader = "WARRIOR: ALP  •  CURVED KILIJ",
+            controlsHint = "Touch joystick or WASD / Arrows to move • Attacks are automatic",
+            bestPrefix = "BEST",
+            killsSuffix = "K",
+            languageLabel = "LANGUAGE",
+            cdMenuHero = "Ancient Ergenekon valley gate with Alp warrior",
+            cdSoundToggle = "Toggle sound effects",
+            cdPause = "Pause game",
+            levelPrefix = "LV",
+            xpSuffix = "XP",
+            wavePrefix = "WAVE",
+            evolvedTag = "EVO",
+            levelReachedFormat = "LEVEL %d REACHED",
+            levelUpTitle = "ASCENSION",
+            levelUpHint = "Choose a blessing of the Steppe",
+            newBadge = "NEW",
+            newWeaponDelta = "NEW WEAPON",
+            chestRewardBadge = "ANCIENT CHEST",
+            evolutionAwakenedBadge = "EVOLUTION AWAKENED",
+            legendaryEvolutionLabel = "LEGENDARY EVOLUTION",
+            chestRelicTitle = "TREASURE OF ERGENEKON",
+            claimRewardButton = "CLAIM REWARD",
+            chestUpgradedSubtitle = "Ancient relic forged your weapon stronger & restored %s HP.",
+            chestXpSubtitleFormat = "Restored %s HP and awakened +%s ancestral XP.",
+            pausedTitle = "PAUSED",
+            resumeButton = "RESUME",
+            restartButton = "RISE AGAIN",
+            mainMenuButton = "MAIN MENU",
+            statDamage = "DMG",
+            statSpeed = "SPD",
+            statAttackSpeed = "ASPD",
+            statTime = "TIME",
+            gameOverTitle = "FALLEN",
+            newRecordSaved = "NEW RECORD SAVED",
+            statSurvived = "SURVIVED",
+            statBest = "BEST",
+            statSlain = "SLAIN",
+            statBestKills = "BEST KILLS",
+            statLevel = "LEVEL",
+            statHighestLevel = "HIGHEST LV",
+        )
+
+        val TURKISH = GameStrings(
+            language = AppLanguage.TR,
+            menuTagline = "◈  KADİM TÜRK HAYATTA KALMA  ◈",
+            playButton = "VADİYE GİR",
+            warriorHeader = "SAVAŞÇI: ALP  •  EĞRİ KILIÇ",
+            controlsHint = "Dokunmatik kol veya WASD / Ok tuşları • Saldırılar otomatik",
+            bestPrefix = "EN İYİ",
+            killsSuffix = "L",
+            languageLabel = "DİL",
+            cdMenuHero = "Alp savaşçısıyla kadim Ergenekon vadi kapısı",
+            cdSoundToggle = "Ses efektlerini aç/kapat",
+            cdPause = "Oyunu duraklat",
+            levelPrefix = "SV",
+            xpSuffix = "TP",
+            wavePrefix = "DALGA",
+            evolvedTag = "EVR",
+            levelReachedFormat = "SEVİYE %d",
+            levelUpTitle = "YÜKSELİŞ",
+            levelUpHint = "Bozkırın bir kutsamasını seç",
+            newBadge = "YENİ",
+            newWeaponDelta = "YENİ SİLAH",
+            chestRewardBadge = "KADİM SANDIK",
+            evolutionAwakenedBadge = "EVRİM UYANDI",
+            legendaryEvolutionLabel = "EFSANEVİ EVRİM",
+            chestRelicTitle = "ERGENEKON HAZİNESİ",
+            claimRewardButton = "ÖDÜLÜ AL",
+            chestUpgradedSubtitle = "Kadim yadigâr silahını güçlendirdi ve %s CAN yeniledi.",
+            chestXpSubtitleFormat = "%s CAN yenilendi ve +%s ata tecrübesi kazanıldı.",
+            pausedTitle = "DURAKLATILDI",
+            resumeButton = "DEVAM ET",
+            restartButton = "YENİDEN DOĞ",
+            mainMenuButton = "ANA MENÜ",
+            statDamage = "HASAR",
+            statSpeed = "HIZ",
+            statAttackSpeed = "SAL. HIZI",
+            statTime = "SÜRE",
+            gameOverTitle = "DÜŞTÜN",
+            newRecordSaved = "YENİ REKOR KAYDEDİLDİ",
+            statSurvived = "DAYANILAN",
+            statBest = "EN İYİ",
+            statSlain = "YENİLEN",
+            statBestKills = "EN İYİ LEŞ",
+            statLevel = "SEVİYE",
+            statHighestLevel = "EN YÜKSEK SV",
+        )
+
+        fun forLanguage(language: AppLanguage): GameStrings = when (language) {
+            AppLanguage.TR -> TURKISH
+            AppLanguage.EN -> ENGLISH
+        }
+
+        private fun weaponDescriptionTr(id: String?): String? = when (id) {
+            "GOK_KILICI" -> "Alp'in etrafında dönen turkuaz gök kılıçları tüm düşmanları biçer."
+            "ATES_OKU" -> "En yakın düşmana otomatik yanan bozkır okları fırlatır."
+            "SIMSEK_MIZRAGI" -> "Yakındaki düşmanlar arasında tek seferde sıçrayan gök yıldırımı."
+            "RUH_ZINCIRI" -> "Yeraltı ruh zincirleri yakındaki düşmanlara hasar verir ve yavaşlatır."
+            "DEMIR_BALTA" -> "Grupları alan hasarıyla ezen ağır dönen demir baltalar savurur."
+            else -> null
+        }
+
+        private fun evolvedDescriptionTr(name: String): String? = when (name) {
+            "TENGRİ'NİN GAZABI" -> "Altı altın-turkuaz gök kılıcı dönerek enerji şok dalgaları yayar."
+            "BOZKURT'UN ALEVİ" -> "Düşmanları delip geçen ve kurt ateşiyle tutuşturan alev okları."
+            "YILDIRIM FIRTINASI" -> "Tüm sürü boyunca zincirlenen ilahi mavi-beyaz yıldırım fırtınası."
+            "ERLİK'İN PRANGASI" -> "Sürüleri mor runik prangalarla yavaşlatır ve ruhlarını yakar."
+            "DAĞ PARÇALAYAN" -> "Altın şok dalgası ve güçlü geri tepme yaratan dağ ezen darbeler."
+            else -> null
+        }
+
+        private fun passiveDescriptionTr(id: String?): String? = when (id) {
+            "GOK_TASI" -> "Gök Kılıcı hasarını artırır."
+            "KARTAL_TUYU" -> "Mermi hızını ve saldırı sıklığını artırır."
+            "YILDIRIM_MUHRU" -> "Yıldırım zincir menzilini ve hasarını artırır."
+            "RUH_MUSKASI" -> "Ruh zinciri hasarını ve yavaşlatma süresini güçlendirir."
+            "DEMIR_BILEZIK" -> "Ağır silah hasarını ve etki alanını büyütür."
+            else -> null
+        }
+
+        private fun translatePassiveDeltaTr(delta: String): String = delta
+            .replace("SKY DMG", "GÖK HASAR")
+            .replace("SPD/ASPD", "HIZ/SAL.HIZI")
+            .replace("ARC DMG/RNG", "YAY HAS/MNZ")
+            .replace("SOUL EFF", "RUH ETKİ")
+            .replace("HEAVY/AREA", "AĞIR/ALAN")
+
+        private fun translateWeaponNoteTr(note: String): String = when (note) {
+            "2 orbiting blades" -> "2 dönen kılıç"
+            "+6 DMG" -> "+6 Hasar"
+            "Faster orbit" -> "Daha hızlı dönüş"
+            "+1 sky blade" -> "+1 gök kılıcı"
+            "+18 orbit reach" -> "+18 yörünge menzili"
+            "+1 blade & trail" -> "+1 kılıç ve iz"
+            "+8 DMG & speed" -> "+8 Hasar ve hız"
+            "Max: 5 blades" -> "Maks: 5 kılıç"
+            "1 fire arrow" -> "1 ateş oku"
+            "Faster volley" -> "Daha hızlı atış"
+            "+1 fire arrow" -> "+1 ateş oku"
+            "+55 arrow range" -> "+55 ok menzili"
+            "Scorching tip" -> "Yakıcı ok ucu"
+            "3 arrows & haste" -> "3 ok ve hız"
+            "Max: 4 arrows" -> "Maks: 4 ok"
+            "Chains to 2" -> "2 hedefe sıçrar"
+            "+10 DMG" -> "+10 Hasar"
+            "Shorter cooldown" -> "Daha kısa bekleme"
+            "+1 chain target" -> "+1 zincir hedefi"
+            "Wider arc leap" -> "Daha geniş sıçrama"
+            "+1 chain & surge" -> "+1 zincir ve akım"
+            "+12 DMG & haste" -> "+12 Hasar ve hız"
+            "Max: 5 chains" -> "Maks: 5 zincir"
+            "25% slow (2)" -> "%25 yavaşlatma (2)"
+            "+7 DMG" -> "+7 Hasar"
+            "Stronger chill" -> "Daha güçlü soğuk"
+            "+1 chain" -> "+1 zincir"
+            "+33 chain radius" -> "+33 zincir menzili"
+            "44% soul snare" -> "%44 ruh tuzağı"
+            "Heavy AoE axe" -> "Ağır alan baltası"
+            "+16 DMG" -> "+16 Hasar"
+            "Faster throw" -> "Daha hızlı fırlatma"
+            "+1 spinning axe" -> "+1 dönen balta"
+            "+22 smash radius" -> "+22 darbe alanı"
+            "Shattering blow" -> "Parçalayıcı darbe"
+            "+18 DMG & haste" -> "+18 Hasar ve hız"
+            "Max: 3 axes" -> "Maks: 3 balta"
+            else -> note
+        }
+    }
+}
+
+val LocalGameStrings = staticCompositionLocalOf { GameStrings.ENGLISH }

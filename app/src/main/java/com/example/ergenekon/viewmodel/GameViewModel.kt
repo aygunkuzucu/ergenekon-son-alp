@@ -6,6 +6,7 @@ import com.example.ergenekon.audio.SoundEngine
 import com.example.ergenekon.config.GameConfig
 import com.example.ergenekon.data.SaveRepository
 import com.example.ergenekon.engine.GameEngine
+import com.example.ergenekon.model.AppLanguage
 import com.example.ergenekon.model.ChestRewardSnapshot
 import com.example.ergenekon.model.GamePhase
 import com.example.ergenekon.model.GameUiState
@@ -32,6 +33,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             phase = GamePhase.MAIN_MENU,
             saveRecord = initialRecord,
             soundEnabled = initialRecord.soundEnabled,
+            language = initialRecord.language,
         )
     )
     val uiState: StateFlow<GameUiState> = _uiState.asStateFlow()
@@ -129,6 +131,18 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 soundEnabled = next,
                 saveRecord = it.saveRecord.copy(soundEnabled = next),
+            )
+        }
+    }
+
+    fun setLanguage(language: AppLanguage) {
+        if (_uiState.value.language == language) return
+        soundEngine.playButton()
+        saveRepository.setLanguage(language)
+        _uiState.update {
+            it.copy(
+                language = language,
+                saveRecord = it.saveRecord.copy(language = language),
             )
         }
     }

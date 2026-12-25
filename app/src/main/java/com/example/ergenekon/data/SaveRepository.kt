@@ -3,6 +3,7 @@ package com.example.ergenekon.data
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import com.example.ergenekon.model.AppLanguage
 import com.example.ergenekon.model.SaveRecord
 
 /**
@@ -56,6 +57,7 @@ class SaveRepository(context: Context) {
                 putInt(KEY_HIGHEST_LEVEL, updated.highestLevel)
                 putInt(KEY_TOTAL_RUNS, updated.totalRuns)
                 putBoolean(KEY_SOUND_ENABLED, updated.soundEnabled)
+                putString(KEY_LANGUAGE, updated.language.code)
             }
         }
 
@@ -74,13 +76,23 @@ class SaveRepository(context: Context) {
         }
     }
 
+    fun setLanguage(language: AppLanguage) = synchronized(lock) {
+        val prev = cachedRecord ?: readFromPrefsSafely()
+        cachedRecord = prev.copy(language = language)
+        runCatching {
+            prefs.edit { putString(KEY_LANGUAGE, language.code) }
+        }
+    }
+
     private fun readFromPrefsSafely(): SaveRecord {
+        val langRaw = runCatching { prefs.getString(KEY_LANGUAGE, null) }.getOrNull()
         return SaveRecord(
             bestTimeSeconds = readIntSafely(KEY_BEST_TIME, defaultValue = 0, minValue = 0),
             bestKills = readIntSafely(KEY_BEST_KILLS, defaultValue = 0, minValue = 0),
             highestLevel = readIntSafely(KEY_HIGHEST_LEVEL, defaultValue = 1, minValue = 1),
             totalRuns = readIntSafely(KEY_TOTAL_RUNS, defaultValue = 0, minValue = 0),
             soundEnabled = readBooleanSafely(KEY_SOUND_ENABLED, defaultValue = true),
+            language = AppLanguage.fromCode(langRaw),
         )
     }
 
@@ -130,5 +142,6 @@ class SaveRepository(context: Context) {
         internal const val KEY_HIGHEST_LEVEL = "highest_level"
         internal const val KEY_TOTAL_RUNS = "total_runs"
         internal const val KEY_SOUND_ENABLED = "sound_enabled"
+        internal const val KEY_LANGUAGE = "language_code"
     }
 }

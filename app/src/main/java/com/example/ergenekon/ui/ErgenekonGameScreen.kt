@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -32,6 +33,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import com.example.ergenekon.i18n.GameStrings
+import com.example.ergenekon.i18n.LocalGameStrings
 import com.example.ergenekon.model.GamePhase
 import com.example.ergenekon.renderer.GameCanvas
 import com.example.ergenekon.ui.components.ChestRewardOverlay
@@ -127,6 +130,9 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
         }
     }
 
+    val gameStrings = remember(state.language) { GameStrings.forLanguage(state.language) }
+
+    CompositionLocalProvider(LocalGameStrings provides gameStrings) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -168,6 +174,7 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
                     state = state,
                     onPlayClick = { viewModel.startGame() },
                     onSoundToggle = { viewModel.toggleSound() },
+                    onLanguageSelect = { viewModel.setLanguage(it) },
                 )
             }
 
@@ -244,5 +251,6 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
                 )
             }
         }
+    }
     }
 }

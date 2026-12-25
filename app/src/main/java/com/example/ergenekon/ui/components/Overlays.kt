@@ -65,6 +65,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.ergenekon.i18n.LocalGameStrings
+import com.example.ergenekon.model.AppLanguage
 import com.example.ergenekon.model.ChestRewardSnapshot
 import com.example.ergenekon.model.GameUiState
 import com.example.ergenekon.model.UpgradeOption
@@ -90,7 +92,9 @@ fun MainMenuOverlay(
     state: GameUiState,
     onPlayClick: () -> Unit,
     onSoundToggle: () -> Unit,
+    onLanguageSelect: (AppLanguage) -> Unit,
 ) {
+    val strings = LocalGameStrings.current
     val previewPainter = if (LocalInspectionMode.current) {
         painterResource(R.drawable.img_menu_hero_1798213355760)
     } else {
@@ -101,7 +105,7 @@ fun MainMenuOverlay(
         // Full-screen hero pixel artwork loaded asynchronously via Coil
         AsyncImage(
             model = R.drawable.img_menu_hero_1798213355760,
-            contentDescription = stringResource(R.string.cd_menu_hero),
+            contentDescription = strings.cdMenuHero,
             placeholder = previewPainter,
             error = previewPainter,
             contentScale = ContentScale.Crop,
@@ -153,7 +157,7 @@ fun MainMenuOverlay(
                                 modifier = Modifier.size(14.dp),
                             )
                             Text(
-                                text = "BEST ${formatTime(state.saveRecord.bestTimeSeconds)} • ${state.saveRecord.bestKills} K",
+                                text = "${strings.bestPrefix} ${formatTime(state.saveRecord.bestTimeSeconds)} • ${state.saveRecord.bestKills} ${strings.killsSuffix}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = AntiqueGold,
                             )
@@ -174,7 +178,7 @@ fun MainMenuOverlay(
                     ) {
                         Icon(
                             imageVector = if (state.soundEnabled) Icons.Filled.VolumeUp else Icons.Filled.VolumeOff,
-                            contentDescription = stringResource(R.string.cd_sound_toggle),
+                            contentDescription = strings.cdSoundToggle,
                             tint = if (state.soundEnabled) TurquoiseGlow else MutedSteel,
                             modifier = Modifier
                                 .padding(8.dp)
@@ -188,7 +192,7 @@ fun MainMenuOverlay(
 
             // Ornamental bronze-turquoise title crest
             Text(
-                text = "◈  ANCIENT TURKIC SURVIVOR  ◈",
+                text = strings.menuTagline,
                 style = MaterialTheme.typography.labelSmall,
                 color = TurquoiseGlow,
                 textAlign = TextAlign.Center,
@@ -231,6 +235,12 @@ fun MainMenuOverlay(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                // Language selector (Türkçe / English) right on the entry screen
+                LanguageSelectorPanel(
+                    selected = state.language,
+                    onSelect = onLanguageSelect,
+                )
+
                 Button(
                     onClick = onPlayClick,
                     shape = RoundedCornerShape(6.dp),
@@ -251,7 +261,7 @@ fun MainMenuOverlay(
                     )
                     Spacer(modifier = Modifier.size(8.dp))
                     Text(
-                        text = stringResource(R.string.action_play),
+                        text = strings.playButton,
                         style = MaterialTheme.typography.titleLarge,
                     )
                 }
@@ -276,12 +286,12 @@ fun MainMenuOverlay(
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "WARRIOR: ALP  •  CURVED KILIJ",
+                                text = strings.warriorHeader,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = AntiqueGold,
                             )
                             Text(
-                                text = stringResource(R.string.label_controls_hint),
+                                text = strings.controlsHint,
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MutedSteel,
                             )
@@ -295,6 +305,74 @@ fun MainMenuOverlay(
     }
 }
 
+@Composable
+private fun LanguageSelectorPanel(
+    selected: AppLanguage,
+    onSelect: (AppLanguage) -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = MidnightStone.copy(alpha = 0.86f),
+        border = BorderStroke(1.dp, BronzeBorder),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("language_selector_panel"),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            LanguageOptionButton(
+                label = "TÜRKÇE",
+                selected = selected == AppLanguage.TR,
+                onClick = { onSelect(AppLanguage.TR) },
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("lang_tr_button"),
+            )
+            LanguageOptionButton(
+                label = "ENGLISH",
+                selected = selected == AppLanguage.EN,
+                onClick = { onSelect(AppLanguage.EN) },
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("lang_en_button"),
+            )
+        }
+    }
+}
+
+@Composable
+private fun LanguageOptionButton(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = RoundedCornerShape(6.dp),
+        color = if (selected) TurquoiseContainer else SlateBlue.copy(alpha = 0.45f),
+        border = BorderStroke(
+            width = if (selected) 1.5.dp else 1.dp,
+            color = if (selected) AntiqueGold else BronzeBorder.copy(alpha = 0.45f),
+        ),
+        modifier = modifier
+            .height(48.dp)
+            .clickable(onClick = onClick),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (selected) AntiqueGold else MutedSteel,
+            )
+        }
+    }
+}
+
 /**
  * Level-Up modal pausing the battle and presenting 3 random upgrade blessings.
  */
@@ -304,6 +382,7 @@ fun LevelUpOverlay(
     choices: List<UpgradeOption>,
     onSelectUpgrade: (UpgradeOption) -> Unit,
 ) {
+    val strings = LocalGameStrings.current
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -325,7 +404,7 @@ fun LevelUpOverlay(
                 border = BorderStroke(1.dp, TurquoiseGlow),
             ) {
                 Text(
-                    text = "LEVEL $level REACHED",
+                    text = strings.formatLevelReached(level),
                     style = MaterialTheme.typography.labelMedium,
                     color = TurquoiseGlow,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
@@ -333,12 +412,12 @@ fun LevelUpOverlay(
             }
 
             Text(
-                text = stringResource(R.string.label_level_up),
+                text = strings.levelUpTitle,
                 style = MaterialTheme.typography.displayMedium,
                 color = AntiqueGold,
             )
             Text(
-                text = stringResource(R.string.label_level_up_hint),
+                text = strings.levelUpHint,
                 style = MaterialTheme.typography.bodyLarge,
                 color = MutedSteel,
                 textAlign = TextAlign.Center,
@@ -363,8 +442,10 @@ private fun UpgradeCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val (icon, defaultAccent) = upgradeVisuals(option.type)
-    val accent = option.accentHex?.let { Color(it) } ?: defaultAccent
+    val strings = LocalGameStrings.current
+    val display = strings.localizeUpgrade(option)
+    val (icon, defaultAccent) = upgradeVisuals(display.type)
+    val accent = display.accentHex?.let { Color(it) } ?: defaultAccent
     val borderColor = when (option.type) {
         UpgradeType.WEAPON_UNLOCK, UpgradeType.WEAPON_UPGRADE -> accent
         UpgradeType.PASSIVE_UPGRADE -> accent.copy(alpha = 0.85f)
@@ -408,18 +489,18 @@ private fun UpgradeCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
-                        text = option.title,
+                        text = display.title,
                         style = MaterialTheme.typography.titleMedium,
                         color = ParchmentWhite,
                     )
-                    if (option.isNew) {
+                    if (display.isNew) {
                         Surface(
                             shape = RoundedCornerShape(3.dp),
                             color = accent.copy(alpha = 0.22f),
                             border = BorderStroke(1.dp, accent),
                         ) {
                             Text(
-                                text = "NEW",
+                                text = strings.newBadge,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = accent,
                                 modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
@@ -429,15 +510,15 @@ private fun UpgradeCard(
                 }
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = option.subtitle,
+                    text = display.subtitle,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MutedSteel,
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = option.rankLabel,
+                    text = display.rankLabel,
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (option.type == UpgradeType.WEAPON_UNLOCK || option.type == UpgradeType.WEAPON_UPGRADE) {
+                    color = if (display.type == UpgradeType.WEAPON_UNLOCK || display.type == UpgradeType.WEAPON_UPGRADE) {
                         accent.copy(alpha = 0.9f)
                     } else {
                         HammeredBronze
@@ -451,7 +532,7 @@ private fun UpgradeCard(
                 border = BorderStroke(1.dp, accent),
             ) {
                 Text(
-                    text = option.statDelta,
+                    text = display.statDelta,
                     style = MaterialTheme.typography.labelSmall,
                     color = accent,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
@@ -481,9 +562,11 @@ fun ChestRewardOverlay(
     reward: ChestRewardSnapshot,
     onClaim: () -> Unit,
 ) {
-    val accent = Color(reward.accentHex)
-    val scaleAnim = remember(reward.title) { Animatable(0.78f) }
-    LaunchedEffect(reward.title) {
+    val strings = LocalGameStrings.current
+    val display = strings.localizeChest(reward)
+    val accent = Color(display.accentHex)
+    val scaleAnim = remember(display.title) { Animatable(0.78f) }
+    LaunchedEffect(display.title) {
         scaleAnim.animateTo(
             targetValue = 1f,
             animationSpec = spring(
@@ -504,7 +587,7 @@ fun ChestRewardOverlay(
         Surface(
             shape = RoundedCornerShape(12.dp),
             color = MidnightStone.copy(alpha = 0.98f),
-            border = BorderStroke(if (reward.isEvolution) 2.5.dp else 1.5.dp, accent),
+            border = BorderStroke(if (display.isEvolution) 2.5.dp else 1.5.dp, accent),
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 420.dp)
@@ -525,10 +608,10 @@ fun ChestRewardOverlay(
                     border = BorderStroke(1.dp, accent),
                 ) {
                     Text(
-                        text = if (reward.isEvolution) {
-                            stringResource(R.string.label_evolution_awaken)
+                        text = if (display.isEvolution) {
+                            strings.evolutionAwakenedBadge
                         } else {
-                            stringResource(R.string.label_chest_reward)
+                            strings.chestRewardBadge
                         },
                         style = MaterialTheme.typography.labelMedium,
                         color = accent,
@@ -544,7 +627,7 @@ fun ChestRewardOverlay(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = if (reward.isEvolution) Icons.Filled.AutoAwesome else Icons.Outlined.CardGiftcard,
+                            imageVector = if (display.isEvolution) Icons.Filled.AutoAwesome else Icons.Outlined.CardGiftcard,
                             contentDescription = null,
                             tint = accent,
                             modifier = Modifier.size(36.dp),
@@ -553,20 +636,20 @@ fun ChestRewardOverlay(
                 }
 
                 Text(
-                    text = reward.title,
+                    text = display.title,
                     style = MaterialTheme.typography.headlineMedium,
-                    color = if (reward.isEvolution) AntiqueGold else ParchmentWhite,
+                    color = if (display.isEvolution) AntiqueGold else ParchmentWhite,
                     textAlign = TextAlign.Center,
                 )
 
-                if (reward.isEvolution && reward.baseWeaponName != null && reward.passiveName != null) {
+                if (display.isEvolution && display.baseWeaponName != null && display.passiveName != null) {
                     Surface(
                         shape = RoundedCornerShape(6.dp),
                         color = SlateBlue.copy(alpha = 0.72f),
                         border = BorderStroke(1.dp, BronzeBorder),
                     ) {
                         Text(
-                            text = "${reward.baseWeaponName}  +  ${reward.passiveName}",
+                            text = "${display.baseWeaponName}  +  ${display.passiveName}",
                             style = MaterialTheme.typography.labelSmall,
                             color = TurquoiseGlow,
                             textAlign = TextAlign.Center,
@@ -576,20 +659,20 @@ fun ChestRewardOverlay(
                 }
 
                 Text(
-                    text = reward.subtitle,
+                    text = display.subtitle,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MutedSteel,
                     textAlign = TextAlign.Center,
                 )
 
-                if (reward.bonusLabel.isNotBlank()) {
+                if (display.bonusLabel.isNotBlank()) {
                     Surface(
                         shape = RoundedCornerShape(4.dp),
                         color = AbyssNight.copy(alpha = 0.78f),
                         border = BorderStroke(1.dp, accent.copy(alpha = 0.85f)),
                     ) {
                         Text(
-                            text = reward.bonusLabel,
+                            text = display.bonusLabel,
                             style = MaterialTheme.typography.labelMedium,
                             color = accent,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
@@ -603,17 +686,17 @@ fun ChestRewardOverlay(
                     onClick = onClaim,
                     shape = RoundedCornerShape(6.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (reward.isEvolution) AntiqueGold else TurquoiseGlow,
+                        containerColor = if (display.isEvolution) AntiqueGold else TurquoiseGlow,
                         contentColor = AbyssNight,
                     ),
-                    border = BorderStroke(1.5.dp, if (reward.isEvolution) TurquoiseGlow else AntiqueGold),
+                    border = BorderStroke(1.5.dp, if (display.isEvolution) TurquoiseGlow else AntiqueGold),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp)
                         .testTag("chest_claim_button"),
                 ) {
                     Text(
-                        text = stringResource(R.string.action_claim),
+                        text = strings.claimRewardButton,
                         style = MaterialTheme.typography.titleMedium,
                     )
                 }
@@ -632,6 +715,7 @@ fun PauseOverlay(
     onRestart: () -> Unit,
     onMainMenu: () -> Unit,
 ) {
+    val strings = LocalGameStrings.current
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -654,16 +738,16 @@ fun PauseOverlay(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(
-                    text = stringResource(R.string.label_paused),
+                    text = strings.pausedTitle,
                     style = MaterialTheme.typography.displayMedium,
                     color = AntiqueGold,
                 )
 
-                StatRow("DMG", "${state.runStats.currentDamage}", "SPD", "${state.runStats.currentMoveSpeed}")
+                StatRow(strings.statDamage, "${state.runStats.currentDamage}", strings.statSpeed, "${state.runStats.currentMoveSpeed}")
                 StatRow(
-                    "ASPD",
+                    strings.statAttackSpeed,
                     "%.2f/s".format(state.runStats.currentAttacksPerSec),
-                    "TIME",
+                    strings.statTime,
                     formatTime(state.elapsedSeconds.toInt()),
                 )
 
@@ -683,7 +767,7 @@ fun PauseOverlay(
                 ) {
                     Icon(Icons.Filled.PlayArrow, contentDescription = null)
                     Spacer(Modifier.size(8.dp))
-                    Text(stringResource(R.string.action_continue), style = MaterialTheme.typography.titleMedium)
+                    Text(strings.resumeButton, style = MaterialTheme.typography.titleMedium)
                 }
 
                 OutlinedButton(
@@ -698,7 +782,7 @@ fun PauseOverlay(
                     Icon(Icons.Filled.Refresh, contentDescription = null, tint = AntiqueGold)
                     Spacer(Modifier.size(8.dp))
                     Text(
-                        stringResource(R.string.action_restart),
+                        strings.restartButton,
                         style = MaterialTheme.typography.titleMedium,
                         color = AntiqueGold,
                     )
@@ -716,7 +800,7 @@ fun PauseOverlay(
                     Icon(Icons.Outlined.Home, contentDescription = null, tint = MutedSteel)
                     Spacer(Modifier.size(8.dp))
                     Text(
-                        stringResource(R.string.action_menu),
+                        strings.mainMenuButton,
                         style = MaterialTheme.typography.titleMedium,
                         color = MutedSteel,
                     )
@@ -735,6 +819,7 @@ fun GameOverOverlay(
     onRestart: () -> Unit,
     onMainMenu: () -> Unit,
 ) {
+    val strings = LocalGameStrings.current
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -757,7 +842,7 @@ fun GameOverOverlay(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(
-                    text = stringResource(R.string.label_game_over),
+                    text = strings.gameOverTitle,
                     style = MaterialTheme.typography.displayLarge,
                     color = CrimsonHealth,
                 )
@@ -779,7 +864,7 @@ fun GameOverOverlay(
                                 modifier = Modifier.size(14.dp),
                             )
                             Text(
-                                text = "NEW RECORD SAVED",
+                                text = strings.newRecordSaved,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = AntiqueGold,
                             )
@@ -788,21 +873,21 @@ fun GameOverOverlay(
                 }
 
                 StatRow(
-                    "SURVIVED",
+                    strings.statSurvived,
                     formatTime(state.elapsedSeconds.toInt()),
-                    "BEST",
+                    strings.statBest,
                     formatTime(state.saveRecord.bestTimeSeconds),
                 )
                 StatRow(
-                    "SLAIN",
+                    strings.statSlain,
                     "${state.kills}",
-                    "BEST KILLS",
+                    strings.statBestKills,
                     "${state.saveRecord.bestKills}",
                 )
                 StatRow(
-                    "LEVEL",
+                    strings.statLevel,
                     "${state.level}",
-                    "HIGHEST LV",
+                    strings.statHighestLevel,
                     "${state.saveRecord.highestLevel}",
                 )
 
@@ -824,7 +909,7 @@ fun GameOverOverlay(
                     Icon(Icons.Filled.Refresh, contentDescription = null)
                     Spacer(Modifier.size(8.dp))
                     Text(
-                        stringResource(R.string.action_restart),
+                        strings.restartButton,
                         style = MaterialTheme.typography.titleLarge,
                     )
                 }
@@ -841,7 +926,7 @@ fun GameOverOverlay(
                     Icon(Icons.Outlined.Home, contentDescription = null, tint = MutedSteel)
                     Spacer(Modifier.size(8.dp))
                     Text(
-                        stringResource(R.string.action_menu),
+                        strings.mainMenuButton,
                         style = MaterialTheme.typography.titleMedium,
                         color = MutedSteel,
                     )
