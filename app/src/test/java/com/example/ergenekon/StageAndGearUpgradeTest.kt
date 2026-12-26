@@ -247,4 +247,89 @@ class StageAndGearUpgradeTest {
         assertTrue(s5.killTarget > s4.killTarget)
         assertEquals(5, s5.stageNumber)
     }
+
+    @Test
+    fun levelUpChoicesAlwaysMarkExactlyOneRecommendedAndFlagExistingUpgrades() {
+        val sound = RecordingSoundPlayer()
+        val engine = GameEngine(sound, Random(314))
+        engine.startNewRun()
+
+        // Core-only mode (no WeaponManager)
+        repeat(8) {
+            val coreChoices = engine.experienceSystem.rollUpgradeChoices(engine.player, engine.weaponSystem, null)
+            assertEquals(3, coreChoices.size)
+            assertEquals(
+                "Exactly one core upgrade must be marked recommended",
+                1,
+                coreChoices.count { it.isRecommended },
+            )
+            assertTrue(coreChoices.all { it.isExistingUpgrade && it.rankLabel.contains("→") })
+        }
+
+        // Full weapon/passive mode across several levels
+        engine.weaponManager.unlockWeapon(com.example.ergenekon.engine.weapons.WeaponId.ATES_OKU)
+        repeat(10) { step ->
+            engine.experienceSystem.level = 2 + step
+            val choices = engine.experienceSystem.rollUpgradeChoices(
+                engine.player,
+                engine.weaponSystem,
+                engine.weaponManager,
+            )
+            assertEquals(3, choices.size)
+            assertEquals(
+                "Exactly one choice must be marked recommended on every level-up",
+                1,
+                choices.count { it.isRecommended },
+            )
+            for (opt in choices) {
+                when (opt.type) {
+                    com.example.ergenekon.model.UpgradeType.WEAPON_UNLOCK -> {
+                        assertTrue(opt.isNew)
+                        assertFalse(opt.isExistingUpgrade)
+                    }
+                    com.example.ergenekon.model.UpgradeType.WEAPON_UPGRADE -> {
+                        assertFalse(opt.isNew)
+                        assertTrue(opt.isExistingUpgrade)
+                        assertTrue(opt.rankLabel.contains("→"))
+                    }
+                    com.example.ergenekon.model.UpgradeType.PASSIVE_UPGRADE -> {
+                        assertEquals(!opt.isNew, opt.isExistingUpgrade)
+                    }
+                    else -> {
+                        assertTrue(opt.isExistingUpgrade)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun levelUpRecommendsHealthWhenPlayerHpIsLow() {
+        val sound = RecordingSoundPlayer()
+        val engine = GameEngine(sound, Random(123))
+        engine.startNewRun()
+        engine.experienceSystem.level = 4
+        engine.player.hp = engine.player.maxHp * 0.25f
+
+        var sawHpRecommended = false
+        repeat(40) {
+            val choices = engine.experienceSystem.rollUpgradeChoices(engine.player, engine.weaponSystem, null)
+            val hpOpt = choices.firstOrNull { it.type == com.example.ergenekon.model.UpgradeType.MAX_HEALTH }
+            if (hpOpt != null) {
+                assertTrue("MAX_HEALTH must be recommended when HP is below 45%", hpOpt.isRecommended)
+                sawHpRecommended = true
+                return@repeat
+            }
+        }
+        assertTrue("Expected MAX_HEALTH to appear during test rolls", sawHpRecommended)
+    }
+
+    @Test
+    fun soundEngineKeepsBackgroundMusicDisabled() {
+        val engine = com.example.ergenekon.audio.SoundEngine(initialEnabled = true, initialMusicEnabled = true)
+        assertFalse("Background music must stay disabled", engine.isMusicEnabled)
+        engine.isMusicEnabled = true
+        assertFalse("Background music must remain disabled even when toggled", engine.isMusicEnabled)
+        engine.release()
+    }
 }

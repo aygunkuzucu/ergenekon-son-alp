@@ -31,8 +31,6 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.MusicOff
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shield
@@ -102,7 +100,6 @@ fun MainMenuOverlay(
     atlas: PixelSpriteAtlas,
     onPlayClick: () -> Unit,
     onSoundToggle: () -> Unit,
-    onMusicToggle: () -> Unit,
     onLanguageSelect: (AppLanguage) -> Unit,
     onOpenGear: () -> Unit,
     onOpenBestiary: () -> Unit,
@@ -191,29 +188,15 @@ fun MainMenuOverlay(
                     Spacer(modifier = Modifier.size(1.dp))
                 }
 
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    AudioToggleChip(
-                        label = strings.sfxLabel,
-                        enabled = state.soundEnabled,
-                        icon = if (state.soundEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
-                        contentDescription = strings.cdSoundToggle,
-                        activeColor = TurquoiseGlow,
-                        onClick = onSoundToggle,
-                        modifier = Modifier.testTag("menu_sound_button"),
-                    )
-                    AudioToggleChip(
-                        label = strings.musicLabel,
-                        enabled = state.musicEnabled,
-                        icon = if (state.musicEnabled) Icons.Filled.MusicNote else Icons.Filled.MusicOff,
-                        contentDescription = strings.cdMusicToggle,
-                        activeColor = AntiqueGold,
-                        onClick = onMusicToggle,
-                        modifier = Modifier.testTag("menu_music_button"),
-                    )
-                }
+                AudioToggleChip(
+                    label = strings.sfxLabel,
+                    enabled = state.soundEnabled,
+                    icon = if (state.soundEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
+                    contentDescription = strings.cdSoundToggle,
+                    activeColor = TurquoiseGlow,
+                    onClick = onSoundToggle,
+                    modifier = Modifier.testTag("menu_sound_button"),
+                )
             }
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -495,97 +478,169 @@ private fun UpgradeCard(
     val display = strings.localizeUpgrade(option)
     val (icon, defaultAccent) = upgradeVisuals(display.type)
     val accent = display.accentHex?.let { Color(it) } ?: defaultAccent
-    val borderColor = when (option.type) {
-        UpgradeType.WEAPON_UNLOCK, UpgradeType.WEAPON_UPGRADE -> accent
-        UpgradeType.PASSIVE_UPGRADE -> accent.copy(alpha = 0.85f)
+    val levelUpGreen = Color(0xFF34D399)
+    val borderColor = when {
+        display.isRecommended -> AntiqueGold
+        option.type == UpgradeType.WEAPON_UNLOCK || option.type == UpgradeType.WEAPON_UPGRADE -> accent
+        option.type == UpgradeType.PASSIVE_UPGRADE -> accent.copy(alpha = 0.85f)
         else -> if (option.isCoreStat) AntiqueGold else TurquoiseGlow
+    }
+    val cardBg = if (display.isRecommended) {
+        ElevatedStone.copy(alpha = 0.98f)
+    } else {
+        SlateBlue.copy(alpha = 0.96f)
     }
 
     Surface(
         shape = RoundedCornerShape(8.dp),
-        color = SlateBlue.copy(alpha = 0.96f),
-        border = BorderStroke(1.5.dp, borderColor),
+        color = cardBg,
+        border = BorderStroke(if (display.isRecommended) 2.dp else 1.5.dp, borderColor),
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Surface(
-                shape = RoundedCornerShape(6.dp),
-                color = ElevatedStone,
-                border = BorderStroke(1.5.dp, accent),
-                modifier = Modifier.size(50.dp),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = accent,
-                        modifier = Modifier.size(26.dp),
-                    )
-                }
-            }
-
-            Column(modifier = Modifier.weight(1f)) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // Top highlight bar for the recommended choice and/or existing-skill level-up status
+            if (display.isRecommended || display.isExistingUpgrade) {
                 Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            if (display.isRecommended) {
+                                AntiqueGold.copy(alpha = 0.16f)
+                            } else {
+                                levelUpGreen.copy(alpha = 0.10f)
+                            }
+                        )
+                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(
-                        text = display.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = ParchmentWhite,
-                    )
-                    if (display.isNew) {
+                    if (display.isRecommended) {
                         Surface(
                             shape = RoundedCornerShape(3.dp),
-                            color = accent.copy(alpha = 0.22f),
-                            border = BorderStroke(1.dp, accent),
+                            color = AntiqueGold,
                         ) {
                             Text(
-                                text = strings.newBadge,
+                                text = strings.recommendedBadge,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = accent,
-                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                                color = AbyssNight,
+                                modifier = Modifier
+                                    .padding(horizontal = 7.dp, vertical = 2.dp)
+                                    .testTag("upgrade_recommended_badge"),
+                            )
+                        }
+                    } else {
+                        Spacer(modifier = Modifier.size(1.dp))
+                    }
+
+                    if (display.isExistingUpgrade) {
+                        Surface(
+                            shape = RoundedCornerShape(3.dp),
+                            color = levelUpGreen.copy(alpha = 0.22f),
+                            border = BorderStroke(1.dp, levelUpGreen),
+                        ) {
+                            Text(
+                                text = strings.sameSkillLevelUpBadge,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = levelUpGreen,
+                                modifier = Modifier
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    .testTag("upgrade_existing_lvlup_badge_${option.id}"),
                             )
                         }
                     }
                 }
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = display.subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MutedSteel,
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = display.rankLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (display.type == UpgradeType.WEAPON_UNLOCK || display.type == UpgradeType.WEAPON_UPGRADE) {
-                        accent.copy(alpha = 0.9f)
-                    } else {
-                        HammeredBronze
-                    },
-                )
             }
 
-            Surface(
-                shape = RoundedCornerShape(4.dp),
-                color = MidnightStone,
-                border = BorderStroke(1.dp, accent),
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(
-                    text = display.statDelta,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = accent,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-                )
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = MidnightStone,
+                    border = BorderStroke(1.5.dp, if (display.isRecommended) AntiqueGold else accent),
+                    modifier = Modifier.size(50.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = accent,
+                            modifier = Modifier.size(26.dp),
+                        )
+                    }
+                }
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = display.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = if (display.isRecommended) AntiqueGold else ParchmentWhite,
+                        )
+                        if (display.isNew) {
+                            Surface(
+                                shape = RoundedCornerShape(3.dp),
+                                color = accent.copy(alpha = 0.22f),
+                                border = BorderStroke(1.dp, accent),
+                            ) {
+                                Text(
+                                    text = strings.newBadge,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = accent,
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                                )
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = display.subtitle,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MutedSteel,
+                    )
+                    Spacer(modifier = Modifier.height(5.dp))
+                    Surface(
+                        shape = RoundedCornerShape(3.dp),
+                        color = if (display.isExistingUpgrade) {
+                            levelUpGreen.copy(alpha = 0.14f)
+                        } else {
+                            MidnightStone.copy(alpha = 0.72f)
+                        },
+                        border = BorderStroke(
+                            1.dp,
+                            if (display.isExistingUpgrade) levelUpGreen.copy(alpha = 0.65f) else BronzeBorder.copy(alpha = 0.6f),
+                        ),
+                    ) {
+                        Text(
+                            text = display.rankLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (display.isExistingUpgrade) levelUpGreen else accent.copy(alpha = 0.92f),
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(4.dp),
+                    color = MidnightStone,
+                    border = BorderStroke(1.dp, if (display.isRecommended) AntiqueGold else accent),
+                ) {
+                    Text(
+                        text = display.statDelta,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (display.isRecommended) AntiqueGold else accent,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                    )
+                }
             }
         }
     }
@@ -764,7 +819,6 @@ fun PauseOverlay(
     onRestart: () -> Unit,
     onMainMenu: () -> Unit,
     onSoundToggle: () -> Unit,
-    onMusicToggle: () -> Unit,
 ) {
     val strings = LocalGameStrings.current
     Box(
@@ -802,33 +856,17 @@ fun PauseOverlay(
                     formatTime(state.elapsedSeconds.toInt()),
                 )
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    AudioToggleChip(
-                        label = strings.sfxLabel,
-                        enabled = state.soundEnabled,
-                        icon = if (state.soundEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
-                        contentDescription = strings.cdSoundToggle,
-                        activeColor = TurquoiseGlow,
-                        onClick = onSoundToggle,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("pause_sound_button"),
-                    )
-                    AudioToggleChip(
-                        label = strings.musicLabel,
-                        enabled = state.musicEnabled,
-                        icon = if (state.musicEnabled) Icons.Filled.MusicNote else Icons.Filled.MusicOff,
-                        contentDescription = strings.cdMusicToggle,
-                        activeColor = AntiqueGold,
-                        onClick = onMusicToggle,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("pause_music_button"),
-                    )
-                }
+                AudioToggleChip(
+                    label = strings.sfxLabel,
+                    enabled = state.soundEnabled,
+                    icon = if (state.soundEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
+                    contentDescription = strings.cdSoundToggle,
+                    activeColor = TurquoiseGlow,
+                    onClick = onSoundToggle,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("pause_sound_button"),
+                )
 
                 Spacer(modifier = Modifier.height(2.dp))
 

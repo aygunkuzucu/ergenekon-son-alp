@@ -80,6 +80,8 @@ data class GameStrings(
     val levelUpHint: String,
     val newBadge: String,
     val newWeaponDelta: String,
+    val recommendedBadge: String,
+    val sameSkillLevelUpBadge: String,
     // Chest Reward / Evolution
     val chestRewardBadge: String,
     val evolutionAwakenedBadge: String,
@@ -203,15 +205,16 @@ data class GameStrings(
             )
             UpgradeType.WEAPON_UPGRADE -> option.copy(
                 subtitle = translateWeaponNoteTr(option.subtitle),
-                statDelta = option.statDelta.replace("LV", "SV"),
-                rankLabel = option.rankLabel.replace("LV", "SV"),
+                statDelta = option.statDelta.replace("LV", "SV").replace("->", "→"),
+                rankLabel = option.rankLabel.replace("LV", "SV").replace("->", "→"),
             )
             UpgradeType.PASSIVE_UPGRADE -> option.copy(
                 subtitle = passiveDescriptionTr(option.targetId) ?: option.subtitle,
                 statDelta = translatePassiveDeltaTr(option.statDelta),
                 rankLabel = option.rankLabel
                     .replace("NEW", "YENİ")
-                    .replace("LV", "SV"),
+                    .replace("LV", "SV")
+                    .replace("->", "→"),
             )
         }
     }
@@ -309,6 +312,8 @@ data class GameStrings(
             levelUpHint = "Choose a blessing of the Steppe",
             newBadge = "NEW",
             newWeaponDelta = "NEW WEAPON",
+            recommendedBadge = "★ RECOMMENDED",
+            sameSkillLevelUpBadge = "LVL UP • OWNED",
             chestRewardBadge = "ANCIENT CHEST",
             evolutionAwakenedBadge = "EVOLUTION AWAKENED",
             legendaryEvolutionLabel = "LEGENDARY EVOLUTION",
@@ -409,6 +414,8 @@ data class GameStrings(
             levelUpHint = "Bozkırın bir kutsamasını seç",
             newBadge = "YENİ",
             newWeaponDelta = "YENİ SİLAH",
+            recommendedBadge = "★ ÖNERİLEN",
+            sameSkillLevelUpBadge = "SV ARTIŞI • MEVCUT",
             chestRewardBadge = "KADİM SANDIK",
             evolutionAwakenedBadge = "EVRİM UYANDI",
             legendaryEvolutionLabel = "EFSANEVİ EVRİM",

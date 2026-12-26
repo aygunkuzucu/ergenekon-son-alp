@@ -172,9 +172,10 @@ class ExperienceSystem(
                 title = "BLADE OF TENGRI",
                 subtitle = "Forged edge cuts deeper through shadow flesh.",
                 statDelta = "+8 DMG",
-                rankLabel = "LV ${player.damageRank} -> ${player.damageRank + 1}",
+                rankLabel = "LV ${player.damageRank} → ${player.damageRank + 1}",
                 isCoreStat = true,
                 accentHex = 0xFFF2C94C,
+                isExistingUpgrade = true,
             ),
             UpgradeOption(
                 id = "spd_${player.speedRank + 1}",
@@ -182,9 +183,10 @@ class ExperienceSystem(
                 title = "WIND OF BOZKIR",
                 subtitle = "Swift steppe stride outruns the encroaching horde.",
                 statDelta = "+22 SPD",
-                rankLabel = "LV ${player.speedRank} -> ${player.speedRank + 1}",
+                rankLabel = "LV ${player.speedRank} → ${player.speedRank + 1}",
                 isCoreStat = true,
                 accentHex = 0xFF22D3EE,
+                isExistingUpgrade = true,
             ),
             UpgradeOption(
                 id = "aspd_${player.attackSpeedRank + 1}",
@@ -192,9 +194,10 @@ class ExperienceSystem(
                 title = "IRON FORGE RHYTHM",
                 subtitle = "Strike faster with the glowing curved kilij.",
                 statDelta = "+18% ASPD",
-                rankLabel = "LV ${player.attackSpeedRank} -> ${player.attackSpeedRank + 1}",
+                rankLabel = "LV ${player.attackSpeedRank} → ${player.attackSpeedRank + 1}",
                 isCoreStat = true,
                 accentHex = 0xFF67E8F9,
+                isExistingUpgrade = true,
             ),
             UpgradeOption(
                 id = "hp_${player.healthRank + 1}",
@@ -202,9 +205,10 @@ class ExperienceSystem(
                 title = "WOLF'S VITALITY",
                 subtitle = "Raises max health and restores 30 HP immediately.",
                 statDelta = "+25 MAX HP",
-                rankLabel = "LV ${player.healthRank} -> ${player.healthRank + 1}",
+                rankLabel = "LV ${player.healthRank} → ${player.healthRank + 1}",
                 isCoreStat = false,
                 accentHex = 0xFFE11D48,
+                isExistingUpgrade = true,
             ),
             UpgradeOption(
                 id = "rng_${player.rangeRank + 1}",
@@ -212,9 +216,10 @@ class ExperienceSystem(
                 title = "KILIJ REACH",
                 subtitle = "Extends the turquoise arc and sweeping radius.",
                 statDelta = "+18 RANGE",
-                rankLabel = "LV ${player.rangeRank} -> ${player.rangeRank + 1}",
+                rankLabel = "LV ${player.rangeRank} → ${player.rangeRank + 1}",
                 isCoreStat = false,
                 accentHex = 0xFFF2C94C,
+                isExistingUpgrade = true,
             ),
             UpgradeOption(
                 id = "mag_${player.magnetRank + 1}",
@@ -222,15 +227,16 @@ class ExperienceSystem(
                 title = "RUNE LODESTONE",
                 subtitle = "Draws fallen XP crystals from much farther away.",
                 statDelta = "+32 PULL",
-                rankLabel = "LV ${player.magnetRank} -> ${player.magnetRank + 1}",
+                rankLabel = "LV ${player.magnetRank} → ${player.magnetRank + 1}",
                 isCoreStat = false,
                 accentHex = 0xFF22D3EE,
+                isExistingUpgrade = true,
             ),
         )
 
         // Preserve deterministic Phase 1 behavior when called without WeaponManager
         if (weaponManager == null) {
-            return if (level <= 2) {
+            val picked = if (level <= 2) {
                 coreStats.take(3).shuffled(random)
             } else {
                 val filtered = if (weapon.cooldown <= GameConfig.WEAPON_MIN_COOLDOWN + 0.01f) {
@@ -240,6 +246,7 @@ class ExperienceSystem(
                 }
                 filtered.shuffled(random).take(3)
             }
+            return markRecommendedChoice(picked, player, null)
         }
 
         val weaponCandidates = ArrayList<UpgradeOption>()
@@ -268,11 +275,12 @@ class ExperienceSystem(
                         type = UpgradeType.WEAPON_UPGRADE,
                         title = def.displayName,
                         subtitle = nextStats.upgradeNote.ifBlank { def.description },
-                        statDelta = "LV ${slot.level + 1}",
-                        rankLabel = "LV ${slot.level} -> ${slot.level + 1}",
+                        statDelta = "+1 LV",
+                        rankLabel = "LV ${slot.level} → ${slot.level + 1}",
                         isCoreStat = false,
                         targetId = def.id.name,
                         accentHex = def.accentHex,
+                        isExistingUpgrade = true,
                     )
                 )
             }
@@ -289,11 +297,12 @@ class ExperienceSystem(
                         title = pDef.displayName,
                         subtitle = pDef.description,
                         statDelta = pDef.bonusLabelPerLevel,
-                        rankLabel = if (currentLvl == 0) "NEW • LV 1/${pDef.maxLevel}" else "LV $currentLvl -> ${currentLvl + 1}",
+                        rankLabel = if (currentLvl == 0) "LV 1/${pDef.maxLevel}" else "LV $currentLvl → ${currentLvl + 1}",
                         isCoreStat = false,
                         targetId = pDef.id.name,
                         accentHex = pDef.accentHex,
                         isNew = currentLvl == 0,
+                        isExistingUpgrade = currentLvl > 0,
                     )
                 )
             }
@@ -311,7 +320,7 @@ class ExperienceSystem(
             weaponCandidates.filter { it.type == UpgradeType.WEAPON_UNLOCK }.shuffled(random).firstOrNull()?.let { pick.add(it) }
             passiveCandidates.shuffled(random).firstOrNull()?.let { pick.add(it) }
             filteredStats.take(3).shuffled(random).firstOrNull()?.let { pick.add(it) }
-            if (pick.size == 3) return pick
+            if (pick.size == 3) return markRecommendedChoice(pick, player, weaponManager)
         }
 
         val pool = ArrayList<UpgradeOption>(weaponCandidates.size + passiveCandidates.size + filteredStats.size)
@@ -329,7 +338,83 @@ class ExperienceSystem(
                 if (result.size == 3) break
             }
         }
-        return result
+        return markRecommendedChoice(result, player, weaponManager)
+    }
+
+    /**
+     * Scores each offered choice and marks the single strongest option with
+     * `isRecommended = true` (factoring low-HP survival, evolution synergies,
+     * weapon count, and existing skill upgrades).
+     */
+    private fun markRecommendedChoice(
+        options: List<UpgradeOption>,
+        player: PlayerEntity,
+        weaponManager: WeaponManager?,
+    ): List<UpgradeOption> {
+        if (options.isEmpty()) return options
+        var bestIndex = 0
+        var bestScore = Int.MIN_VALUE
+        for (i in options.indices) {
+            val score = scoreUpgradeOption(options[i], player, weaponManager)
+            if (score > bestScore ||
+                (score == bestScore && options[i].isExistingUpgrade && !options[bestIndex].isExistingUpgrade)
+            ) {
+                bestScore = score
+                bestIndex = i
+            }
+        }
+        return options.mapIndexed { idx, opt ->
+            opt.copy(isRecommended = idx == bestIndex)
+        }
+    }
+
+    private fun scoreUpgradeOption(
+        option: UpgradeOption,
+        player: PlayerEntity,
+        weaponManager: WeaponManager?,
+    ): Int {
+        val hpRatio = if (player.maxHp > 0f) player.hp / player.maxHp else 1f
+        return when (option.type) {
+            UpgradeType.MAX_HEALTH -> if (hpRatio < 0.45f) 115 else 54
+            UpgradeType.WEAPON_UPGRADE -> {
+                val id = option.targetId?.let { runCatching { WeaponId.valueOf(it) }.getOrNull() }
+                val slot = if (id != null) weaponManager?.getWeaponSlot(id) else null
+                var score = 92
+                if (slot != null) {
+                    if (slot.level >= 5) score += 14
+                    if (slot.level == slot.definition.maxLevel - 1) score += 22
+                    val pairedPassiveLvl = weaponManager?.passives?.getLevel(slot.definition.evolution.requiredPassiveId) ?: 0
+                    if (pairedPassiveLvl > 0) score += 14
+                }
+                score
+            }
+            UpgradeType.PASSIVE_UPGRADE -> {
+                val id = option.targetId?.let { runCatching { PassiveItemId.valueOf(it) }.getOrNull() }
+                val pDef = id?.let { WeaponCatalog.getPassive(it) }
+                val currentLvl = if (id != null) weaponManager?.passives?.getLevel(id) ?: 0 else 0
+                val pairedSlot = pDef?.let { weaponManager?.getWeaponSlot(it.pairedWeaponId) }
+                var score = if (currentLvl > 0) 64 else 52
+                if (pairedSlot != null) {
+                    score += 22
+                    if (pairedSlot.level >= 5) score += 14
+                    if (pDef.maxLevel - currentLvl == 1) score += 18
+                }
+                score
+            }
+            UpgradeType.WEAPON_UNLOCK -> {
+                val ownedCount = weaponManager?.ownedWeapons?.size ?: 0
+                when {
+                    ownedCount < 3 -> 88
+                    ownedCount < 5 -> 74
+                    else -> 64
+                }
+            }
+            UpgradeType.ATTACK_DAMAGE -> 72
+            UpgradeType.ATTACK_SPEED -> 70
+            UpgradeType.SLASH_RANGE -> 58
+            UpgradeType.MOVE_SPEED -> 56
+            UpgradeType.PICKUP_MAGNET -> 48
+        }
     }
 
     fun applyUpgrade(

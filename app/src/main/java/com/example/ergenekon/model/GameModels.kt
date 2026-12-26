@@ -61,6 +61,8 @@ data class UpgradeOption(
     val targetId: String? = null,
     val accentHex: Long? = null,
     val isNew: Boolean = false,
+    val isRecommended: Boolean = false,
+    val isExistingUpgrade: Boolean = false,
 )
 
 @Immutable

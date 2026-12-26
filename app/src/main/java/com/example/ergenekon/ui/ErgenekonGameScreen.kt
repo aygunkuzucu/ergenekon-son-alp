@@ -190,7 +190,6 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
                         viewModel.startGame()
                     },
                     onSoundToggle = { viewModel.toggleSound() },
-                    onMusicToggle = { viewModel.toggleMusic() },
                     onLanguageSelect = { viewModel.setLanguage(it) },
                     onOpenGear = {
                         showBestiaryOverlay = false
@@ -291,7 +290,6 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
                     onRestart = { viewModel.startGame() },
                     onMainMenu = { viewModel.returnToMenu() },
                     onSoundToggle = { viewModel.toggleSound() },
-                    onMusicToggle = { viewModel.toggleMusic() },
                 )
             }
 

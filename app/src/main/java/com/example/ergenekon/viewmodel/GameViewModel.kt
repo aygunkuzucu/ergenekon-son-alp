@@ -32,7 +32,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private val initialRecord = saveRepository.loadRecord()
     private val soundEngine = SoundEngine(
         initialEnabled = initialRecord.soundEnabled,
-        initialMusicEnabled = initialRecord.musicEnabled,
+        initialMusicEnabled = false,
     )
 
     val engine: GameEngine = GameEngine(soundEngine)
