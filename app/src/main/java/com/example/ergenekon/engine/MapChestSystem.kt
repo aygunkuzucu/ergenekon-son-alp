@@ -4,10 +4,13 @@ import androidx.compose.ui.graphics.Color
 import com.example.ergenekon.audio.SoundPlayer
 import com.example.ergenekon.config.GameConfig
 import com.example.ergenekon.engine.weapons.TreasureChestEntity
+import com.example.ergenekon.model.ChestRewardWeights
 import com.example.ergenekon.model.GearCatalog
 import com.example.ergenekon.model.GearItemDef
 import com.example.ergenekon.model.MapChestArchetype
 import com.example.ergenekon.model.MapChestLootSnapshot
+import com.example.ergenekon.model.RegionCatalog
+import com.example.ergenekon.model.RegionId
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.random.Random
@@ -103,6 +106,7 @@ class MapChestSystem(
         damageTextPool: ObjectPool<DamageText>,
         impactRingPool: ObjectPool<ImpactRing>,
         soundEngine: SoundPlayer,
+        chestWeights: ChestRewardWeights = RegionCatalog.get(RegionId.KARA_ORMAN).chestWeights,
         onLootOpened: (MapChestLootSnapshot) -> Unit,
     ) {
         if (!dt.isFinite() || dt <= 0f) return
@@ -137,6 +141,7 @@ class MapChestSystem(
                     player = player,
                     experienceSystem = experienceSystem,
                     ownedItemIds = ownedItemIds,
+                    chestWeights = chestWeights,
                 )
                 if (loot != null) {
                     soundEngine.playChestOpen()
@@ -182,6 +187,16 @@ class MapChestSystem(
                             random = random,
                         )
                     }
+                    if (loot.goldAmount > 0) {
+                        damageTextPool.obtain()?.init(
+                            spawnX = player.x,
+                            spawnY = player.y - 54f,
+                            valueText = "+${loot.goldAmount} G",
+                            tint = COLOR_GOLD,
+                            crit = false,
+                            random = random,
+                        )
+                    }
                     onLootOpened(loot)
                 }
             }
@@ -198,6 +213,7 @@ class MapChestSystem(
         player: PlayerEntity,
         experienceSystem: ExperienceSystem,
         ownedItemIds: Set<String>,
+        chestWeights: ChestRewardWeights = RegionCatalog.get(RegionId.KARA_ORMAN).chestWeights,
     ): MapChestLootSnapshot? {
         if (!chest.active || chest.granted) return null
         chest.granted = true
@@ -209,6 +225,7 @@ class MapChestSystem(
             player = player,
             experienceSystem = experienceSystem,
             ownedItemIds = ownedItemIds,
+            chestWeights = chestWeights,
         )
 
         if (loot.healAmount > 0) {
@@ -226,23 +243,25 @@ class MapChestSystem(
         player: PlayerEntity,
         experienceSystem: ExperienceSystem,
         ownedItemIds: Set<String>,
+        chestWeights: ChestRewardWeights,
     ): MapChestLootSnapshot {
-        val allArchetypes = MapChestArchetype.entries
         val combinedOwned = HashSet<String>(ownedItemIds.size + droppedItemIdsThisRun.size).apply {
             addAll(ownedItemIds)
             addAll(droppedItemIdsThisRun)
         }
+        val safeGoldMin = chestWeights.goldMin.coerceAtLeast(0)
+        val safeGoldMax = chestWeights.goldMax.coerceAtLeast(safeGoldMin)
 
         var attempt = 0
         var chosenArchetype = MapChestArchetype.HP_XP
         var healAmount = 0
         var xpAmount = 0
+        var goldAmount = 0
         var item: GearItemDef? = null
         var signature = ""
 
         while (attempt < 24) {
-            val candidates = allArchetypes.filter { it != lastArchetype }
-            chosenArchetype = candidates[random.nextInt(candidates.size)]
+            chosenArchetype = pickWeightedArchetype(chestWeights)
 
             val baseHeal = (player.maxHp * (0.16f + random.nextFloat() * 0.24f)).roundToInt().coerceAtLeast(15)
             val baseXp = (experienceSystem.xpToNextLevel * (0.28f + random.nextFloat() * 0.42f)).roundToInt().coerceAtLeast(22)
@@ -257,16 +276,30 @@ class MapChestSystem(
                 MapChestArchetype.HP_XP, MapChestArchetype.XP_ITEM, MapChestArchetype.JACKPOT_ALL -> baseXp + random.nextInt(14)
                 else -> 0
             }
+            goldAmount = if (safeGoldMax > safeGoldMin) {
+                safeGoldMin + random.nextInt(safeGoldMax - safeGoldMin + 1)
+            } else {
+                safeGoldMin
+            }
             item = when (chosenArchetype) {
                 MapChestArchetype.ITEM_ONLY,
                 MapChestArchetype.HP_ITEM,
                 MapChestArchetype.XP_ITEM,
                 MapChestArchetype.JACKPOT_ALL,
-                -> GearCatalog.rollDrop(waveReached, combinedOwned, random)
+                -> {
+                    val hasUnowned = GearCatalog.items.any { !combinedOwned.contains(it.id) }
+                    if (hasUnowned) {
+                        GearCatalog.rollDrop(waveReached, combinedOwned, random)
+                    } else {
+                        // All gear owned: avoid duplicate item grants and compensate with gold
+                        goldAmount += (safeGoldMax - safeGoldMin).coerceAtLeast(5)
+                        null
+                    }
+                }
                 else -> null
             }
 
-            signature = buildSignature(chosenArchetype, healAmount, xpAmount, item)
+            signature = buildSignature(chosenArchetype, healAmount, xpAmount, goldAmount, item)
             if (!seenSignatures.contains(signature)) break
             attempt++
         }
@@ -274,11 +307,12 @@ class MapChestSystem(
         // Mathematical uniqueness guarantee if all random rolls ever collide
         if (seenSignatures.contains(signature)) {
             if (xpAmount > 0) xpAmount += (chestId % 17) + 1
-            else healAmount += (chestId % 13) + 1
-            signature = buildSignature(chosenArchetype, healAmount, xpAmount, item)
+            else if (healAmount > 0) healAmount += (chestId % 13) + 1
+            else goldAmount += (chestId % 11) + 1
+            signature = buildSignature(chosenArchetype, healAmount, xpAmount, goldAmount, item)
             var salt = 1
             while (seenSignatures.contains(signature)) {
-                signature = "${buildSignature(chosenArchetype, healAmount, xpAmount, item)}#$salt"
+                signature = "${buildSignature(chosenArchetype, healAmount, xpAmount, goldAmount, item)}#$salt"
                 salt++
             }
         }
@@ -293,21 +327,64 @@ class MapChestSystem(
             archetype = chosenArchetype,
             healAmount = healAmount,
             xpAmount = xpAmount,
+            goldAmount = goldAmount,
             item = item,
             isNewItem = isNewItem,
             signature = signature,
         )
     }
 
+    /**
+     * Weighted archetype selection driven directly by RegionDefinition.chestWeights.
+     * Safely handles zero/negative weights by falling back to balanced weights.
+     */
+    private fun pickWeightedArchetype(weights: ChestRewardWeights): MapChestArchetype {
+        val rawHp = weights.hpWeight.coerceAtLeast(0)
+        val rawXp = weights.xpWeight.coerceAtLeast(0)
+        val rawItem = weights.itemWeight.coerceAtLeast(0)
+        val total = rawHp + rawXp + rawItem
+
+        val wHp: Int
+        val wXp: Int
+        val wItem: Int
+        if (total <= 0) {
+            wHp = 1
+            wXp = 1
+            wItem = 1
+        } else {
+            wHp = rawHp
+            wXp = rawXp
+            wItem = rawItem
+        }
+
+        val roll = random.nextInt(wHp + wXp + wItem)
+        val pool = when {
+            roll < wHp -> HP_ARCHETYPES
+            roll < wHp + wXp -> XP_ARCHETYPES
+            else -> ITEM_ARCHETYPES
+        }
+        val filtered = if (pool.size > 1) pool.filter { it != lastArchetype } else pool
+        return filtered[random.nextInt(filtered.size)]
+    }
+
     private fun buildSignature(
         archetype: MapChestArchetype,
         heal: Int,
         xp: Int,
+        gold: Int,
         item: GearItemDef?,
-    ): String = "${archetype.name}|hp=$heal|xp=$xp|item=${item?.id.orEmpty()}"
+    ): String = "${archetype.name}|hp=$heal|xp=$xp|g=$gold|item=${item?.id.orEmpty()}"
 
     companion object {
         private const val MIN_CHEST_SPACING = 240f
+        private val HP_ARCHETYPES = listOf(MapChestArchetype.HP_ONLY, MapChestArchetype.HP_XP, MapChestArchetype.HP_ITEM)
+        private val XP_ARCHETYPES = listOf(MapChestArchetype.XP_ONLY, MapChestArchetype.HP_XP, MapChestArchetype.XP_ITEM)
+        private val ITEM_ARCHETYPES = listOf(
+            MapChestArchetype.ITEM_ONLY,
+            MapChestArchetype.HP_ITEM,
+            MapChestArchetype.XP_ITEM,
+            MapChestArchetype.JACKPOT_ALL,
+        )
         private val COLOR_EMERALD = Color(0xFF34D399)
         private val COLOR_HEAL = Color(0xFF4ADE80)
         private val COLOR_TURQUOISE = Color(0xFF22D3EE)

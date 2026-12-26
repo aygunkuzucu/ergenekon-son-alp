@@ -374,8 +374,8 @@ object RegionCatalog {
     fun get(id: RegionId): RegionDefinition = byId.getValue(id)
 
     fun forStage(stageNumber: Int): RegionDefinition {
-        val safeStage = stageNumber.coerceAtLeast(1)
-        return regions[(safeStage - 1) % regions.size]
+        val safeStage = stageNumber.coerceIn(1, regions.size)
+        return regions[safeStage - 1]
     }
 
     fun isRegionUnlocked(id: RegionId, unlockedIds: Set<String>): Boolean =

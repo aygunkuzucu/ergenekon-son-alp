@@ -64,6 +64,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     // Permanently saved to SaveRepository ONLY when the player defeats the stage boss!
     private val pendingStageDrops = ArrayList<GearItemDef>()
     private val runCommittedDrops = ArrayList<GearItemDef>()
+    private var pendingStageGold: Int = 0
     private var pendingEquippedGear: EquippedGear = initialRecord.equippedGear
     private var committedOwnedIds: Set<String> = initialRecord.ownedItemIds
     private var committedEquippedGear: EquippedGear = initialRecord.equippedGear
@@ -81,8 +82,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     newItemIds = emptyList(),
                     bestiaryDelta = bestiaryDelta,
                 )
-                // Roll back uncommitted stage drops & gear back to last cleared-stage snapshot
+                // Roll back uncommitted stage drops, pending chest gold & gear back to last cleared-stage snapshot
                 pendingStageDrops.clear()
+                pendingStageGold = 0
                 committedOwnedIds = updatedRecord.ownedItemIds
                 committedEquippedGear = updatedRecord.equippedGear
                 pendingEquippedGear = updatedRecord.equippedGear
@@ -123,6 +125,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             },
             onMapChestLoot = { loot ->
                 mapChestToastTimer = MAP_CHEST_TOAST_SEC
+                if (loot.goldAmount > 0) {
+                    pendingStageGold += loot.goldAmount
+                }
                 val item = loot.item
                 val enrichedLoot = if (item != null) {
                     val currentInSlot = GearCatalog.findById(pendingEquippedGear.idFor(item.slot))
@@ -173,8 +178,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 val replayBonusGold = (regionDef.chestWeights.goldMin + regionDef.chestWeights.goldMax) / 2
                 val clearOutcome = saveRepository.recordRegionCleared(
                     regionId = clearedRegionId,
-                    bonusGold = replayBonusGold,
+                    bonusGold = replayBonusGold + pendingStageGold,
                 )
+                pendingStageGold = 0
                 val firstClearItem = clearOutcome.firstClearItemId?.let { GearCatalog.findById(it) }
                 if (firstClearItem != null && pendingStageDrops.none { it.id == firstClearItem.id }) {
                     pendingStageDrops.add(firstClearItem)
@@ -249,6 +255,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         mapChestToastTimer = 0f
         pendingStageDrops.clear()
         runCommittedDrops.clear()
+        pendingStageGold = 0
         committedOwnedIds = _uiState.value.saveRecord.ownedItemIds
         committedEquippedGear = _uiState.value.saveRecord.equippedGear
         pendingEquippedGear = committedEquippedGear
@@ -284,7 +291,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         hudSyncAccumulator = 0f
         mapChestToastTimer = 0f
         pendingStageDrops.clear()
-        engine.advanceToNextStage()
+        pendingStageGold = 0
+        val advanced = engine.advanceToNextStage()
+        if (!advanced) {
+            returnToMenu()
+            return
+        }
         val nextRegionId = RegionId.fromStage(engine.currentStage)
         _uiState.update {
             it.copy(
@@ -357,9 +369,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         soundEngine.playButton()
         hudSyncAccumulator = 0f
         mapChestToastTimer = 0f
-        // Leaving before clearing a stage rolls back uncommitted stage drops & gear
+        // Leaving before clearing a stage rolls back uncommitted stage drops, pending gold & gear
         pendingStageDrops.clear()
         runCommittedDrops.clear()
+        pendingStageGold = 0
         pendingEquippedGear = committedEquippedGear
         engine.setEquippedGear(committedEquippedGear)
         engine.setOwnedItemIds(committedOwnedIds)

@@ -117,6 +117,7 @@ data class MapChestLootSnapshot(
     val archetype: MapChestArchetype,
     val healAmount: Int = 0,
     val xpAmount: Int = 0,
+    val goldAmount: Int = 0,
     val item: GearItemDef? = null,
     val isNewItem: Boolean = false,
     val autoEquipped: Boolean = false,

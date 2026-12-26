@@ -684,6 +684,13 @@ private fun MapChestToastCard(
                             color = TurquoiseGlow,
                         )
                     }
+                    if (loot.goldAmount > 0) {
+                        Text(
+                            text = "+${loot.goldAmount} G",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = AntiqueGold,
+                        )
+                    }
                     if (item != null) {
                         Text(
                             text = item.displayName(strings.language),

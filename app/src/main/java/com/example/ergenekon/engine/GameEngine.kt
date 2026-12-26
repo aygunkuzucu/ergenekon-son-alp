@@ -715,8 +715,12 @@ class GameEngine(
     /**
      * Advances to the next themed map after defeating the current stage boss,
      * preserving Alp's level, XP, weapons, passives, and equipped gear.
+     * Returns false without wrapping if already on the final campaign region (Region 4).
      */
-    fun advanceToNextStage() {
+    fun advanceToNextStage(): Boolean {
+        if (currentStage >= RegionCatalog.regions.size) {
+            return false
+        }
         currentStage++
         stageKills = 0
         bossSpawned = false
@@ -751,6 +755,7 @@ class GameEngine(
         mapChestSystem.reset(0f, 0f)
         phase = GamePhase.PLAYING
         soundEngine.setMusicContext(inBattle = true)
+        return true
     }
 
     fun spawnStageBoss() {
@@ -1006,6 +1011,7 @@ class GameEngine(
             damageTextPool = damageTextPool,
             impactRingPool = impactRingPool,
             soundEngine = soundEngine,
+            chestWeights = currentRegion.chestWeights,
             onLootOpened = { loot ->
                 onMapChestLootCallback?.invoke(loot)
             },
