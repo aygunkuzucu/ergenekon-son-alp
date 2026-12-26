@@ -27,6 +27,7 @@ class PlayerEntity {
 
     var invulnTimer: Float = 0f
     var hurtFlashTimer: Float = 0f
+    var terrainSlowMultiplier: Float = 1f
 
     // Upgrade levels
     var damageRank: Int = 1
@@ -52,6 +53,7 @@ class PlayerEntity {
         walkAnimTime = 0f
         invulnTimer = 0f
         hurtFlashTimer = 0f
+        terrainSlowMultiplier = 1f
         damageRank = 1
         speedRank = 1
         attackSpeedRank = 1
@@ -74,8 +76,9 @@ class PlayerEntity {
             val clamped = mag.coerceAtMost(1f)
             val nx = safeInX / mag
             val ny = safeInY / mag
-            vx = nx * moveSpeed * clamped
-            vy = ny * moveSpeed * clamped
+            val slowMult = if (terrainSlowMultiplier.isFinite()) terrainSlowMultiplier.coerceIn(0.35f, 1.0f) else 1f
+            vx = nx * moveSpeed * slowMult * clamped
+            vy = ny * moveSpeed * slowMult * clamped
             facingX = nx
             facingY = ny
             if (nx > 0.08f) facingRight = true

@@ -46,6 +46,7 @@ import com.example.ergenekon.ui.components.HeroGearOverlay
 import com.example.ergenekon.ui.components.LevelUpOverlay
 import com.example.ergenekon.ui.components.MainMenuOverlay
 import com.example.ergenekon.ui.components.PauseOverlay
+import com.example.ergenekon.ui.components.RegionSelectOverlay
 import com.example.ergenekon.ui.components.StageClearOverlay
 import com.example.ergenekon.ui.components.VirtualJoystick
 import com.example.ergenekon.viewmodel.GameViewModel
@@ -60,6 +61,7 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
     val atlas = remember { PixelSpriteAtlas() }
     var showGearOverlay by remember { mutableStateOf(false) }
     var showBestiaryOverlay by remember { mutableStateOf(false) }
+    var showRegionsOverlay by remember { mutableStateOf(false) }
     var frameTick by remember { mutableLongStateOf(0L) }
     val focusRequester = remember { FocusRequester() }
 
@@ -82,10 +84,11 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
     }
 
     // Back button behavior for sub-screens and overlays
-    BackHandler(enabled = state.phase != GamePhase.MAIN_MENU || showGearOverlay || showBestiaryOverlay) {
+    BackHandler(enabled = state.phase != GamePhase.MAIN_MENU || showGearOverlay || showBestiaryOverlay || showRegionsOverlay) {
         when {
             showGearOverlay -> showGearOverlay = false
             showBestiaryOverlay -> showBestiaryOverlay = false
+            showRegionsOverlay -> showRegionsOverlay = false
             state.phase == GamePhase.PLAYING -> viewModel.pauseGame()
             state.phase == GamePhase.PAUSED -> viewModel.resumeGame()
             state.phase == GamePhase.GAME_OVER -> viewModel.returnToMenu()
@@ -187,17 +190,25 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
                     onPlayClick = {
                         showGearOverlay = false
                         showBestiaryOverlay = false
-                        viewModel.startGame()
+                        showRegionsOverlay = false
+                        viewModel.startGame(state.selectedRegionId)
                     },
                     onSoundToggle = { viewModel.toggleSound() },
                     onLanguageSelect = { viewModel.setLanguage(it) },
                     onOpenGear = {
                         showBestiaryOverlay = false
+                        showRegionsOverlay = false
                         showGearOverlay = true
                     },
                     onOpenBestiary = {
                         showGearOverlay = false
+                        showRegionsOverlay = false
                         showBestiaryOverlay = true
+                    },
+                    onOpenRegions = {
+                        showGearOverlay = false
+                        showBestiaryOverlay = false
+                        showRegionsOverlay = true
                     },
                 )
                 if (showGearOverlay) {
@@ -215,6 +226,21 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
                         atlas = atlas,
                         stats = state.bestiaryStats,
                         onClose = { showBestiaryOverlay = false },
+                    )
+                }
+                if (showRegionsOverlay) {
+                    RegionSelectOverlay(
+                        selectedRegionId = state.selectedRegionId,
+                        unlockedRegionIds = state.unlockedRegionIds,
+                        completedRegionIds = state.completedRegionIds,
+                        claimedFirstClearIds = state.saveRecord.claimedFirstClearIds,
+                        gold = state.gold,
+                        onSelectAndEnter = { regionId ->
+                            viewModel.selectRegion(regionId)
+                            showRegionsOverlay = false
+                            viewModel.startGame(regionId)
+                        },
+                        onClose = { showRegionsOverlay = false },
                     )
                 }
             }

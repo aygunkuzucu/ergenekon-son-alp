@@ -26,11 +26,15 @@ import com.example.ergenekon.engine.SlashEffect
 import com.example.ergenekon.engine.boss.BossAttackState
 import com.example.ergenekon.engine.boss.BossAttackType
 import com.example.ergenekon.engine.boss.BossPhase
+import com.example.ergenekon.engine.boss.BossProfile
+import com.example.ergenekon.engine.boss.BossZoneKind
 import com.example.ergenekon.engine.boss.DemirKurtConfig
+import com.example.ergenekon.engine.hazards.HazardState
 import com.example.ergenekon.engine.weapons.ProjectileKind
 import com.example.ergenekon.engine.weapons.WeaponId
 import com.example.ergenekon.model.EnemyType
 import com.example.ergenekon.model.GemTier
+import com.example.ergenekon.model.HazardKind
 import com.example.ergenekon.model.StageDef
 import kotlin.math.PI
 import kotlin.math.atan2
@@ -105,9 +109,11 @@ fun GameCanvas(
             // 5. Ancient braziers & stone obelisks
             drawLandmarks(engine, atlas, viewLeft, viewRight, viewTop, viewBottom)
 
-            // 5b. Expanding shockwaves & spectral chains behind actors
+            // 5b. Expanding shockwaves, spectral chains & regional environmental hazards
             drawShockwaves(engine)
             drawSpectralChains(engine, renderCache)
+            drawRegionalHazards(engine, renderCache)
+            drawBossZones(engine, renderCache)
 
             // 5c. Boss attack telegraphs & recovery vulnerability indicator (under actors for crisp readability)
             drawBossTelegraphs(engine, renderCache)
@@ -124,6 +130,7 @@ fun GameCanvas(
             // 8b. Phase 2 legendary weapons: orbiting blades, projectiles, and chaining lightning
             drawOrbitingBlades(engine, atlas)
             drawProjectiles(engine, atlas)
+            drawBossProjectiles(engine, renderCache)
             drawLightningBolts(engine)
 
             // 9. Pooled pixel particles & crisp impact rings/cross-flashes
@@ -270,7 +277,14 @@ private val SIZE_GEM_LARGE = IntSize(28, 28)
 private val SIZE_KARABURA = IntSize(40, 40)
 private val SIZE_ALKARISI = IntSize(44, 44)
 private val SIZE_GULYABANI = IntSize(58, 58)
+private val SIZE_ROOT_STALKER = IntSize(42, 42)
+private val SIZE_FROST_HOUND = IntSize(42, 42)
+private val SIZE_STEPPE_RAIDER = IntSize(46, 46)
+private val SIZE_SHADOW_WRAITH = IntSize(46, 46)
 private val SIZE_DEMIR_KURT = IntSize(112, 94)
+private val SIZE_BUZUL_CADISI = IntSize(102, 102)
+private val SIZE_KIZIL_GULYABANI = IntSize(116, 100)
+private val SIZE_ERLIK_GOLGESI = IntSize(118, 108)
 private val SIZE_PLAYER = IntSize(54, 54)
 private val SIZE_CHEST = IntSize(42, 32)
 private val SIZE_GOK_BLADE = IntSize(42, 22)
@@ -565,61 +579,142 @@ private fun DrawScope.drawEnemies(
         if (e.x < viewLeft - 50f || e.x > viewRight + 50f || e.y < viewTop - 50f || e.y > viewBottom + 50f) {
             continue
         }
-        val isDemirKurt = e.isBoss && engine.bossController.isDemirKurtEncounter
+        val activeBossProfile = if (e.isBoss && engine.bossController.activeBossId == e.id) {
+            engine.bossController.profile
+        } else null
+        val isDemirKurt = activeBossProfile == BossProfile.DEMIR_KURT
+        val isCustomBoss = activeBossProfile != null && activeBossProfile != BossProfile.STANDARD_STAGE_BOSS
+        val isBurrowedBoss = activeBossProfile == BossProfile.KIZIL_GULYABANI && engine.bossController.isBurrowed
         val frameToggle = (e.animTime.toInt() and 1) == 0
+
+        if (isBurrowedBoss) {
+            // Render underground rumble mound instead of standing boss body
+            val pulse = 0.72f + 0.28f * sin(engine.worldTime * 22f)
+            drawCircle(color = Color(0x55991B1B), radius = 38f * pulse, center = Offset(e.x, e.y))
+            drawCircle(
+                color = Color(0xFFDC2626).copy(alpha = 0.85f * pulse),
+                radius = 28f * pulse,
+                center = Offset(e.x, e.y),
+                style = cache.stroke4,
+            )
+            continue
+        }
+
         val img: ImageBitmap
         val dstSize: IntSize
         val sizePxW: Float
         val sizePxH: Float
         val shadowW: Float
-        if (isDemirKurt) {
-            img = when {
-                e.hitFlashTimer > 0.08f -> atlas.demirKurtFlash
-                frameToggle -> atlas.demirKurtA
-                else -> atlas.demirKurtB
+        when {
+            activeBossProfile == BossProfile.DEMIR_KURT -> {
+                img = when {
+                    e.hitFlashTimer > 0.08f -> atlas.demirKurtFlash
+                    frameToggle -> atlas.demirKurtA
+                    else -> atlas.demirKurtB
+                }
+                dstSize = SIZE_DEMIR_KURT
+                sizePxW = SIZE_DEMIR_KURT.width.toFloat()
+                sizePxH = SIZE_DEMIR_KURT.height.toFloat()
+                shadowW = 86f
             }
-            dstSize = SIZE_DEMIR_KURT
-            sizePxW = SIZE_DEMIR_KURT.width.toFloat()
-            sizePxH = SIZE_DEMIR_KURT.height.toFloat()
-            shadowW = 86f
-        } else {
-            val baseDstSize: IntSize
-            val baseSizePx: Float
-            val baseShadowW: Float
-            when (e.type) {
-                EnemyType.KARABURA -> {
-                    img = if (frameToggle) atlas.karaburaA else atlas.karaburaB
-                    baseDstSize = SIZE_KARABURA
-                    baseSizePx = 40f
-                    baseShadowW = 28f
+            activeBossProfile == BossProfile.BUZUL_CADISI -> {
+                img = when {
+                    e.hitFlashTimer > 0.08f -> atlas.bossWhiteFlash
+                    frameToggle -> atlas.buzulCadisiA
+                    else -> atlas.buzulCadisiB
                 }
-                EnemyType.ALKARISI -> {
-                    img = if (frameToggle) atlas.alkarisiA else atlas.alkarisiB
-                    baseDstSize = SIZE_ALKARISI
-                    baseSizePx = 44f
-                    baseShadowW = 24f
-                }
-                EnemyType.GULYABANI -> {
-                    img = if (frameToggle) atlas.gulyabaniA else atlas.gulyabaniB
-                    baseDstSize = SIZE_GULYABANI
-                    baseSizePx = 58f
-                    baseShadowW = 40f
-                }
+                dstSize = SIZE_BUZUL_CADISI
+                sizePxW = SIZE_BUZUL_CADISI.width.toFloat()
+                sizePxH = SIZE_BUZUL_CADISI.height.toFloat()
+                shadowW = 72f
             }
-            val bossScale = if (e.isBoss) 1.85f else 1f
-            dstSize = if (e.isBoss) {
-                IntSize((baseDstSize.width * bossScale).roundToInt(), (baseDstSize.height * bossScale).roundToInt())
-            } else baseDstSize
-            sizePxW = baseSizePx * bossScale
-            sizePxH = baseSizePx * bossScale
-            shadowW = baseShadowW * bossScale
+            activeBossProfile == BossProfile.KIZIL_GULYABANI -> {
+                img = when {
+                    e.hitFlashTimer > 0.08f -> atlas.bossWhiteFlash
+                    frameToggle -> atlas.kizilGulyabaniA
+                    else -> atlas.kizilGulyabaniB
+                }
+                dstSize = SIZE_KIZIL_GULYABANI
+                sizePxW = SIZE_KIZIL_GULYABANI.width.toFloat()
+                sizePxH = SIZE_KIZIL_GULYABANI.height.toFloat()
+                shadowW = 90f
+            }
+            activeBossProfile == BossProfile.ERLIK_GOLGESI -> {
+                img = when {
+                    e.hitFlashTimer > 0.08f -> atlas.bossWhiteFlash
+                    frameToggle -> atlas.erlikGolgesiA
+                    else -> atlas.erlikGolgesiB
+                }
+                dstSize = SIZE_ERLIK_GOLGESI
+                sizePxW = SIZE_ERLIK_GOLGESI.width.toFloat()
+                sizePxH = SIZE_ERLIK_GOLGESI.height.toFloat()
+                shadowW = 84f
+            }
+            else -> {
+                val baseDstSize: IntSize
+                val baseSizePx: Float
+                val baseShadowW: Float
+                when (e.type) {
+                    EnemyType.KARABURA -> {
+                        img = if (frameToggle) atlas.karaburaA else atlas.karaburaB
+                        baseDstSize = SIZE_KARABURA
+                        baseSizePx = 40f
+                        baseShadowW = 28f
+                    }
+                    EnemyType.ALKARISI -> {
+                        img = if (frameToggle) atlas.alkarisiA else atlas.alkarisiB
+                        baseDstSize = SIZE_ALKARISI
+                        baseSizePx = 44f
+                        baseShadowW = 24f
+                    }
+                    EnemyType.GULYABANI -> {
+                        img = if (frameToggle) atlas.gulyabaniA else atlas.gulyabaniB
+                        baseDstSize = SIZE_GULYABANI
+                        baseSizePx = 58f
+                        baseShadowW = 40f
+                    }
+                    EnemyType.ROOT_STALKER -> {
+                        img = if (frameToggle) atlas.rootStalkerA else atlas.rootStalkerB
+                        baseDstSize = SIZE_ROOT_STALKER
+                        baseSizePx = 42f
+                        baseShadowW = 30f
+                    }
+                    EnemyType.FROST_HOUND -> {
+                        img = if (frameToggle) atlas.frostHoundA else atlas.frostHoundB
+                        baseDstSize = SIZE_FROST_HOUND
+                        baseSizePx = 42f
+                        baseShadowW = 28f
+                    }
+                    EnemyType.STEPPE_RAIDER -> {
+                        img = if (frameToggle) atlas.steppeRaiderA else atlas.steppeRaiderB
+                        baseDstSize = SIZE_STEPPE_RAIDER
+                        baseSizePx = 46f
+                        baseShadowW = 30f
+                    }
+                    EnemyType.SHADOW_WRAITH -> {
+                        img = if (frameToggle) atlas.shadowWraithA else atlas.shadowWraithB
+                        baseDstSize = SIZE_SHADOW_WRAITH
+                        baseSizePx = 46f
+                        baseShadowW = 26f
+                    }
+                }
+                val bossScale = if (e.isBoss) 1.85f else 1f
+                dstSize = if (e.isBoss) {
+                    IntSize((baseDstSize.width * bossScale).roundToInt(), (baseDstSize.height * bossScale).roundToInt())
+                } else baseDstSize
+                sizePxW = baseSizePx * bossScale
+                sizePxH = baseSizePx * bossScale
+                shadowW = baseShadowW * bossScale
+            }
         }
         val sizePx = sizePxH
 
         val bossJumpHeight = if (e.isBoss && engine.bossController.activeBossId == e.id) {
             engine.bossController.attack.jumpHeight
         } else 0f
-        val floatOffset = if (!isDemirKurt && e.type == EnemyType.ALKARISI) sin(e.animTime * 1.4f) * 4f else 0f
+        val floatOffset = if (!isCustomBoss && (e.type == EnemyType.ALKARISI || e.type == EnemyType.SHADOW_WRAITH)) {
+            sin(e.animTime * 1.4f) * 4f
+        } else 0f
         val renderOffsetY = floatOffset - bossJumpHeight
         val shadowScale = (1f - (bossJumpHeight / 210f)).coerceIn(0.45f, 1f)
 
@@ -631,14 +726,16 @@ private fun DrawScope.drawEnemies(
 
         if (e.isBoss) {
             val bPulse = 0.78f + 0.22f * sin(engine.worldTime * 4.5f)
-            val phaseAura = if (isDemirKurt) {
-                when (engine.bossController.phase) {
+            val phaseAura = when (activeBossProfile) {
+                BossProfile.DEMIR_KURT -> when (engine.bossController.phase) {
                     BossPhase.PHASE_1_IRON_HUNTER -> COLOR_TURQUOISE
                     BossPhase.PHASE_2_BLOOD_MOON -> Color(0xFFE11D48)
                     BossPhase.PHASE_3_ANCIENT_FURY -> COLOR_ELITE_GOLD
                 }
-            } else {
-                Color(0xFFE11D48)
+                BossProfile.BUZUL_CADISI -> Color(0xFF38BDF8)
+                BossProfile.KIZIL_GULYABANI -> Color(0xFFDC2626)
+                BossProfile.ERLIK_GOLGESI -> Color(0xFFA855F7)
+                else -> Color(0xFFE11D48)
             }
             drawCircle(
                 color = phaseAura.copy(alpha = 0.18f * bPulse),
@@ -646,11 +743,61 @@ private fun DrawScope.drawEnemies(
                 center = Offset(e.x, e.y + renderOffsetY),
             )
             drawCircle(
-                color = (if (isDemirKurt) phaseAura else COLOR_ELITE_GOLD).copy(alpha = 0.76f * bPulse),
+                color = (if (isCustomBoss) phaseAura else COLOR_ELITE_GOLD).copy(alpha = 0.76f * bPulse),
                 radius = e.radius * 1.28f * bPulse,
                 center = Offset(e.x, e.y + renderOffsetY),
                 style = cache.stroke4,
             )
+            // Frost Witch active ice shield dome
+            if (activeBossProfile == BossProfile.BUZUL_CADISI && engine.bossController.isShieldActive) {
+                val sPulse = 0.88f + 0.12f * sin(engine.worldTime * 10f)
+                drawCircle(
+                    color = Color(0x337DD3FC),
+                    radius = e.radius * 1.72f * sPulse,
+                    center = Offset(e.x, e.y + renderOffsetY),
+                )
+                drawCircle(
+                    color = Color(0xFFE0F2FE).copy(alpha = 0.88f),
+                    radius = e.radius * 1.72f * sPulse,
+                    center = Offset(e.x, e.y + renderOffsetY),
+                    style = cache.stroke4,
+                )
+            }
+            // Shadow of Erlik echo-linked invulnerable barrier
+            if (activeBossProfile == BossProfile.ERLIK_GOLGESI && engine.bossController.isInvulnerable) {
+                val iPulse = 0.86f + 0.14f * sin(engine.worldTime * 12f)
+                drawCircle(
+                    color = Color(0x33A855F7),
+                    radius = e.radius * 1.85f * iPulse,
+                    center = Offset(e.x, e.y + renderOffsetY),
+                )
+                drawCircle(
+                    color = Color(0xFFE9D5FF).copy(alpha = 0.90f),
+                    radius = e.radius * 1.85f * iPulse,
+                    center = Offset(e.x, e.y + renderOffsetY),
+                    style = cache.stroke4,
+                )
+            }
+        }
+        // Spectral echo tether line back to Erlik Gölgesi
+        if (e.isBossEcho) {
+            val echoPulse = 0.65f + 0.35f * sin(engine.worldTime * 9f + e.id)
+            drawCircle(
+                color = Color(0xFFD8B4FE).copy(alpha = 0.72f * echoPulse),
+                radius = e.radius * 1.4f,
+                center = Offset(e.x, e.y + floatOffset),
+                style = cache.stroke3,
+            )
+            val bossRef = engine.bossController.activeBoss
+            if (bossRef != null && bossRef.active && bossRef.hp > 0f) {
+                drawLine(
+                    color = Color(0x99C084FC),
+                    start = Offset(e.x, e.y),
+                    end = Offset(bossRef.x, bossRef.y),
+                    strokeWidth = 3f,
+                    cap = StrokeCap.Round,
+                )
+            }
         }
 
         val dstX = (e.x - sizePxW * 0.5f).roundToInt()
@@ -679,8 +826,8 @@ private fun DrawScope.drawEnemies(
             }
         }
 
-        if (e.isBoss && !isDemirKurt) {
-            // Monumental horned golden crown above non-Demir Kurt stage bosses
+        if (e.isBoss && !isCustomBoss) {
+            // Monumental horned golden crown above generic fallback bosses
             val cy = e.y - sizePx * 0.52f - 16f + renderOffsetY
             drawRect(COLOR_ELITE_GOLD, Offset(e.x - 16f, cy + 4f), Size(32f, 8f))
             drawRect(COLOR_ELITE_GOLD, Offset(e.x - 16f, cy - 5f), Size(6f, 10f))
@@ -860,6 +1007,66 @@ private fun DrawScope.drawBossTelegraphs(engine: GameEngine, cache: RenderCache)
                     drawLine(crossColor, Offset(target.x - cr, target.y), Offset(target.x + cr, target.y), 3f, StrokeCap.Round)
                     drawLine(crossColor, Offset(target.x, target.y - cr), Offset(target.x, target.y + cr), 3f, StrokeCap.Round)
                 }
+                BossAttackType.ICE_VOLLEY -> {
+                    val deg = Math.toDegrees(atan2(atk.dirY.toDouble(), atk.dirX.toDouble())).toFloat()
+                    withTransform({
+                        translate(boss.x, boss.y)
+                        rotate(deg, pivot = Offset.Zero)
+                    }) {
+                        drawLine(
+                            color = Color(0xFF7DD3FC).copy(alpha = 0.65f + 0.35f * p),
+                            start = Offset(18f, 0f),
+                            end = Offset(160f * p + 40f, 0f),
+                            strokeWidth = 5f,
+                            cap = StrokeCap.Round,
+                        )
+                    }
+                }
+                BossAttackType.FROST_BURST -> {
+                    val target = Offset(atk.targetX, atk.targetY)
+                    drawCircle(color = Color(0xFF38BDF8).copy(alpha = 0.16f + 0.22f * p), radius = atk.currentRadius, center = target)
+                    drawCircle(color = Color(0xFFE0F2FE).copy(alpha = 0.90f), radius = atk.maxRadius, center = target, style = cache.stroke4)
+                }
+                BossAttackType.ICE_SHIELD -> {
+                    drawCircle(color = Color(0xFF7DD3FC).copy(alpha = 0.25f + 0.2f * p), radius = atk.currentRadius, center = Offset(boss.x, boss.y))
+                    drawCircle(color = Color(0xFFE0F2FE), radius = atk.maxRadius, center = Offset(boss.x, boss.y), style = cache.stroke3)
+                }
+                BossAttackType.HEAVY_CLEAVE -> {
+                    val startDeg = Math.toDegrees((atan2(atk.dirY, atk.dirX) - atk.arcHalfAngle).toDouble()).toFloat()
+                    val sweepDeg = Math.toDegrees((atk.arcHalfAngle * 2f).toDouble()).toFloat()
+                    drawArc(
+                        color = Color(0xFFDC2626).copy(alpha = 0.24f + 0.30f * p),
+                        startAngle = startDeg,
+                        sweepAngle = sweepDeg,
+                        useCenter = true,
+                        topLeft = Offset(boss.x - atk.maxRadius, boss.y - atk.maxRadius),
+                        size = Size(atk.maxRadius * 2f, atk.maxRadius * 2f),
+                    )
+                    drawArc(
+                        color = COLOR_ELITE_GOLD.copy(alpha = 0.90f),
+                        startAngle = startDeg,
+                        sweepAngle = sweepDeg,
+                        useCenter = false,
+                        topLeft = Offset(boss.x - atk.maxRadius, boss.y - atk.maxRadius),
+                        size = Size(atk.maxRadius * 2f, atk.maxRadius * 2f),
+                        style = cache.stroke4,
+                    )
+                }
+                BossAttackType.BURROW_SLAM, BossAttackType.SUMMON_MINIONS -> {
+                    val center = Offset(boss.x, boss.y)
+                    drawCircle(color = Color(0xFFDC2626).copy(alpha = 0.18f + 0.20f * p), radius = atk.maxRadius * 0.65f, center = center)
+                    drawCircle(color = Color(0xFFFB923C).copy(alpha = 0.88f), radius = atk.currentRadius, center = center, style = cache.stroke4)
+                }
+                BossAttackType.SHADOW_JUDGMENT -> {
+                    val target = Offset(atk.targetX, atk.targetY)
+                    drawCircle(color = Color(0xFFA855F7).copy(alpha = 0.18f + 0.24f * p), radius = atk.currentRadius, center = target)
+                    drawCircle(color = Color(0xFFE9D5FF).copy(alpha = 0.92f), radius = atk.maxRadius, center = target, style = cache.stroke4)
+                }
+                BossAttackType.SUMMON_ECHOES, BossAttackType.ECHO_SHIELD -> {
+                    val center = Offset(boss.x, boss.y)
+                    drawCircle(color = Color(0xFFA855F7).copy(alpha = 0.18f + 0.18f * p), radius = atk.currentRadius, center = center)
+                    drawCircle(color = COLOR_ELITE_GOLD.copy(alpha = 0.88f), radius = atk.maxRadius, center = center, style = cache.stroke3)
+                }
                 BossAttackType.NONE -> Unit
             }
         }
@@ -906,7 +1113,13 @@ private fun DrawScope.drawBossTelegraphs(engine: GameEngine, cache: RenderCache)
                         cap = StrokeCap.Round,
                     )
                 }
-                BossAttackType.NONE -> Unit
+                BossAttackType.BURROW_SLAM -> {
+                    val target = Offset(atk.targetX, atk.targetY)
+                    drawCircle(color = Color(0xFFDC2626).copy(alpha = 0.22f + 0.22f * p), radius = atk.maxRadius, center = target)
+                    drawCircle(color = COLOR_ELITE_GOLD, radius = atk.maxRadius, center = target, style = cache.stroke4)
+                    drawCircle(color = Color(0xFFFB923C).copy(alpha = 0.45f), radius = atk.currentRadius, center = target)
+                }
+                else -> Unit
             }
         }
         BossAttackState.RECOVERY -> {
@@ -939,6 +1152,94 @@ private fun DrawScope.drawBossTelegraphs(engine: GameEngine, cache: RenderCache)
             )
         }
         BossAttackState.IDLE -> Unit
+    }
+}
+
+private fun DrawScope.drawRegionalHazards(engine: GameEngine, cache: RenderCache) {
+    val slots = engine.hazardSystem.slots
+    for (i in slots.indices) {
+        val h = slots[i]
+        if (h.state == HazardState.INACTIVE || h.state == HazardState.COOLDOWN) continue
+        val center = Offset(h.x, h.y)
+        val p = h.progress
+        val baseColor = when (h.kind) {
+            HazardKind.CURSED_ROOTS -> Color(0xFF10B981)
+            HazardKind.FROZEN_PATCH_AND_ERUPTION -> Color(0xFF38BDF8)
+            HazardKind.DUST_FISSURE -> Color(0xFFF97316)
+            HazardKind.SHADOW_PULSE_ZONE -> Color(0xFFA855F7)
+        }
+        val edgeColor = when (h.kind) {
+            HazardKind.CURSED_ROOTS -> Color(0xFF6EE7B7)
+            HazardKind.FROZEN_PATCH_AND_ERUPTION -> Color(0xFFE0F2FE)
+            HazardKind.DUST_FISSURE -> Color(0xFFFDE047)
+            HazardKind.SHADOW_PULSE_ZONE -> Color(0xFFE9D5FF)
+        }
+        when (h.state) {
+            HazardState.TELEGRAPH -> {
+                val pulse = 0.65f + 0.35f * sin(engine.worldTime * 16f + h.seed)
+                drawCircle(color = baseColor.copy(alpha = 0.14f + 0.16f * p), radius = h.radius * p, center = center)
+                drawCircle(color = edgeColor.copy(alpha = 0.78f * pulse), radius = h.radius, center = center, style = cache.stroke3)
+            }
+            HazardState.ACTIVE -> {
+                val fade = (1f - p * 0.35f).coerceIn(0.45f, 1f)
+                drawCircle(color = baseColor.copy(alpha = 0.34f * fade), radius = h.radius, center = center)
+                drawCircle(color = edgeColor.copy(alpha = 0.88f * fade), radius = h.radius, center = center, style = cache.stroke4)
+                // Inner pattern marker for instant readability
+                if (h.kind == HazardKind.DUST_FISSURE) {
+                    val cr = h.radius * 0.65f
+                    drawLine(edgeColor.copy(alpha = 0.8f), Offset(h.x - cr, h.y - cr * 0.4f), Offset(h.x + cr, h.y + cr * 0.4f), 4f, StrokeCap.Round)
+                } else if (h.kind == HazardKind.CURSED_ROOTS) {
+                    val cr = h.radius * 0.58f
+                    drawLine(edgeColor.copy(alpha = 0.75f), Offset(h.x - cr, h.y), Offset(h.x + cr, h.y), 3.5f, StrokeCap.Round)
+                    drawLine(edgeColor.copy(alpha = 0.75f), Offset(h.x, h.y - cr), Offset(h.x, h.y + cr), 3.5f, StrokeCap.Round)
+                }
+            }
+            else -> Unit
+        }
+    }
+}
+
+private fun DrawScope.drawBossZones(engine: GameEngine, cache: RenderCache) {
+    val zones = engine.bossController.zones
+    for (i in zones.indices) {
+        val z = zones[i]
+        if (!z.active) continue
+        val center = Offset(z.x, z.y)
+        val p = z.progress
+        when (z.kind) {
+            BossZoneKind.FROZEN_PATCH -> {
+                val fade = (1f - p * 0.55f).coerceIn(0.3f, 1f)
+                drawCircle(color = Color(0xFF38BDF8).copy(alpha = 0.28f * fade), radius = z.radius, center = center)
+                drawCircle(color = Color(0xFFE0F2FE).copy(alpha = 0.78f * fade), radius = z.radius, center = center, style = cache.stroke3)
+            }
+            BossZoneKind.SHADOW_JUDGMENT -> {
+                if (z.isTelegraphing) {
+                    drawCircle(color = Color(0xFFA855F7).copy(alpha = 0.16f + 0.24f * p), radius = z.radius * p, center = center)
+                    drawCircle(color = Color(0xFFE9D5FF).copy(alpha = 0.90f), radius = z.radius, center = center, style = cache.stroke4)
+                } else {
+                    val fade = (1f - p).coerceIn(0f, 1f)
+                    drawCircle(color = Color(0xFFA855F7).copy(alpha = 0.55f * fade), radius = z.radius, center = center)
+                    drawCircle(color = COLOR_ELITE_GOLD.copy(alpha = 0.90f * fade), radius = z.radius, center = center, style = cache.stroke4)
+                }
+            }
+            BossZoneKind.BURROW_RUMBLE -> {
+                drawCircle(color = Color(0xFFDC2626).copy(alpha = 0.30f), radius = z.radius, center = center, style = cache.stroke3)
+            }
+        }
+    }
+}
+
+private fun DrawScope.drawBossProjectiles(engine: GameEngine, cache: RenderCache) {
+    val projectiles = engine.bossController.projectiles
+    for (i in projectiles.indices) {
+        val proj = projectiles[i]
+        if (!proj.active) continue
+        val center = Offset(proj.x, proj.y)
+        val tint = Color(proj.tintHex)
+        drawCircle(color = tint.copy(alpha = 0.32f), radius = proj.radius * 1.75f, center = center)
+        drawCircle(color = tint, radius = proj.radius, center = center)
+        drawCircle(color = Color.White, radius = proj.radius * 0.45f, center = center)
+        drawCircle(color = Color(0xFF0C4A6E), radius = proj.radius, center = center, style = cache.stroke2)
     }
 }
 

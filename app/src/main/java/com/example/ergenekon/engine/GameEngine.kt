@@ -7,6 +7,8 @@ import com.example.ergenekon.engine.boss.BossCallbacks
 import com.example.ergenekon.engine.boss.BossController
 import com.example.ergenekon.engine.boss.BossPhase
 import com.example.ergenekon.engine.boss.DemirKurtConfig
+import com.example.ergenekon.engine.hazards.HazardCallbacks
+import com.example.ergenekon.engine.hazards.HazardSystem
 import com.example.ergenekon.engine.weapons.WeaponManager
 import com.example.ergenekon.model.ArenaBrazier
 import com.example.ergenekon.model.ArenaObelisk
@@ -18,7 +20,11 @@ import com.example.ergenekon.model.FloorRune
 import com.example.ergenekon.model.GamePhase
 import com.example.ergenekon.model.GearBonuses
 import com.example.ergenekon.model.GearCatalog
+import com.example.ergenekon.model.HazardKind
 import com.example.ergenekon.model.MapChestLootSnapshot
+import com.example.ergenekon.model.RegionCatalog
+import com.example.ergenekon.model.RegionDefinition
+import com.example.ergenekon.model.RegionId
 import com.example.ergenekon.model.RunStatsSnapshot
 import com.example.ergenekon.model.StageCatalog
 import com.example.ergenekon.model.StageDef
@@ -35,7 +41,7 @@ import kotlin.random.Random
  */
 class GameEngine(
     private val soundEngine: SoundPlayer,
-    random: Random = Random.Default,
+    private val random: Random = Random.Default,
 ) {
     val player = PlayerEntity()
     val enemySystem = EnemySystem()
@@ -44,6 +50,7 @@ class GameEngine(
     val weaponManager = WeaponManager(random = random)
     val mapChestSystem = MapChestSystem(random = random)
     val bossController = BossController(random = random)
+    val hazardSystem = HazardSystem(random = random)
     val combatSystem = CombatSystem(random = random)
     val experienceSystem = ExperienceSystem(random = random)
 
@@ -88,6 +95,10 @@ class GameEngine(
     private var runKaraburaKills: Int = 0
     private var runAlkarisiKills: Int = 0
     private var runGulyabaniKills: Int = 0
+    private var runRootStalkerKills: Int = 0
+    private var runFrostHoundKills: Int = 0
+    private var runSteppeRaiderKills: Int = 0
+    private var runShadowWraithKills: Int = 0
     private var runEliteKills: Int = 0
     private var equippedBonuses: GearBonuses = GearBonuses()
     private var ownedItemIdsSnapshot: Set<String> = GearCatalog.defaultOwnedIds
@@ -97,6 +108,8 @@ class GameEngine(
         private set
     val currentStageDef: StageDef
         get() = StageCatalog.forStage(currentStage)
+    val currentRegion: RegionDefinition
+        get() = RegionCatalog.forStage(currentStage)
     var stageKills: Int = 0
         private set
     val stageKillTarget: Int
@@ -120,6 +133,18 @@ class GameEngine(
         get() = bossController.isRecovering
     val isDemirKurtBoss: Boolean
         get() = bossController.isDemirKurtEncounter
+    val isBossShieldActive: Boolean
+        get() = bossController.isShieldActive
+    val bossShieldHp: Float
+        get() = bossController.shieldHp
+    val bossShieldMaxHp: Float
+        get() = bossController.shieldMaxHp
+    val isBossBurrowed: Boolean
+        get() = bossController.isBurrowed
+    val isBossInvulnerable: Boolean
+        get() = bossController.isInvulnerable
+    val bossEchoCount: Int
+        get() = bossController.activeEchoCount
 
     var phase: GamePhase = GamePhase.MAIN_MENU
         private set
@@ -173,6 +198,8 @@ class GameEngine(
         },
         onHitstop = { duration -> requestHitstop(duration) },
         comboDamageMultiplier = { comboDamageMultiplier },
+        bossIgnoreDamage = { enemy -> bossController.shouldIgnoreDamage(enemy) },
+        bossShieldAbsorb = { enemy, dmg -> bossController.absorbShieldDamage(enemy, dmg) },
     )
 
     init {
@@ -183,6 +210,33 @@ class GameEngine(
         }
         weaponManager.onBossKilled = { _, _ ->
             markBossDefeated()
+        }
+        weaponManager.bossIgnoreDamage = { enemy -> bossController.shouldIgnoreDamage(enemy) }
+        weaponManager.bossShieldAbsorb = { enemy, dmg -> bossController.absorbShieldDamage(enemy, dmg) }
+        hazardSystem.callbacks = object : HazardCallbacks {
+            override fun onHazardActivated(kind: HazardKind, x: Float, y: Float, radius: Float) {
+                val color = when (kind) {
+                    HazardKind.CURSED_ROOTS -> Color(0xFF10B981)
+                    HazardKind.FROZEN_PATCH_AND_ERUPTION -> Color(0xFF7DD3FC)
+                    HazardKind.DUST_FISSURE -> Color(0xFFF97316)
+                    HazardKind.SHADOW_PULSE_ZONE -> Color(0xFFA855F7)
+                }
+                impactRingPool.obtain()?.init(x, y, 14f, radius, 6f, 0.34f, color, false)
+            }
+
+            override fun onHazardHitPlayer(kind: HazardKind, damage: Float, x: Float, y: Float) {
+                damageTextPool.obtain()?.init(
+                    spawnX = player.x,
+                    spawnY = player.y - 24f,
+                    valueText = "-${damage.toInt()}",
+                    tint = COLOR_CRIMSON_GOLD,
+                    crit = true,
+                    random = random,
+                )
+                soundEngine.playHurt()
+                triggerImpactFlash(COLOR_CRIMSON, 0.28f)
+                screenShake = maxOf(screenShake, 5.5f)
+            }
         }
         bossController.callbacks = object : BossCallbacks {
             override fun onPhaseTransition(phase: BossPhase, x: Float, y: Float) {
@@ -301,6 +355,82 @@ class GameEngine(
                 triggerImpactFlash(COLOR_CRIMSON, 0.36f)
             }
 
+            override fun onIceVolleyFire(x: Float, y: Float, count: Int) {
+                impactRingPool.obtain()?.init(x, y, 18f, 96f, 5.5f, 0.28f, COLOR_ICE, false)
+                soundEngine.playArrowLaunch()
+            }
+
+            override fun onFrostBurstDetonate(x: Float, y: Float, radius: Float) {
+                impactRingPool.obtain()?.init(x, y, 20f, radius, 9f, 0.42f, COLOR_ICE, true)
+                EffectsHelper.burstParticles(
+                    particlePool, x, y, count = 20, speedMin = 80f, speedMax = 260f,
+                    colorA = COLOR_ICE, colorB = COLOR_TURQUOISE, size = 6f, random = random,
+                )
+                soundEngine.playBossShockwave()
+            }
+
+            override fun onIceShieldActivated(x: Float, y: Float, shieldHp: Float) {
+                impactRingPool.obtain()?.init(x, y, 24f, 110f, 7f, 0.42f, COLOR_ICE, true)
+                soundEngine.playBossPhaseShift()
+            }
+
+            override fun onIceShieldBroken(x: Float, y: Float) {
+                impactRingPool.obtain()?.init(x, y, 24f, 170f, 10f, 0.48f, COLOR_GOLD, true)
+                EffectsHelper.burstParticles(
+                    particlePool, x, y, count = 24, speedMin = 95f, speedMax = 280f,
+                    colorA = COLOR_ICE, colorB = COLOR_GOLD, size = 6.5f, random = random,
+                )
+                soundEngine.playBossChargeImpact()
+            }
+
+            override fun onBurrowStart(x: Float, y: Float) {
+                impactRingPool.obtain()?.init(x, y, 16f, 88f, 6f, 0.34f, COLOR_CRIMSON, false)
+                soundEngine.playBossChargeWarn()
+            }
+
+            override fun onBurrowSlam(x: Float, y: Float, radius: Float) {
+                impactRingPool.obtain()?.init(x, y, 20f, radius, 11f, 0.42f, COLOR_CRIMSON, true)
+                EffectsHelper.burstParticles(
+                    particlePool, x, y, count = 26, speedMin = 100f, speedMax = 300f,
+                    colorA = COLOR_CRIMSON, colorB = COLOR_GOLD, size = 7f, random = random,
+                )
+                soundEngine.playBossShockwave()
+            }
+
+            override fun onCleaveImpact(x: Float, y: Float, dirX: Float, dirY: Float) {
+                impactRingPool.obtain()?.init(x, y, 22f, 130f, 7.5f, 0.30f, COLOR_CRIMSON, true)
+                soundEngine.playBossChargeImpact()
+            }
+
+            override fun onSummonMinions(type: EnemyType, count: Int, maxCap: Int, originX: Float, originY: Float) {
+                spawnBossHelpers(type, count, maxCap, originX, originY, isEcho = false)
+                soundEngine.playBossPhaseShift()
+            }
+
+            override fun onSummonEchoes(type: EnemyType, count: Int, maxCap: Int, originX: Float, originY: Float) {
+                spawnBossHelpers(type, count, maxCap, originX, originY, isEcho = true)
+                bossController.syncEchoCount(countActiveBossEchoes())
+                soundEngine.playBossPhaseShift()
+            }
+
+            override fun onShadowJudgmentDetonate(x: Float, y: Float, radius: Float) {
+                impactRingPool.obtain()?.init(x, y, 18f, radius, 10f, 0.42f, Color(0xFFA855F7), true)
+                EffectsHelper.burstParticles(
+                    particlePool, x, y, count = 22, speedMin = 90f, speedMax = 270f,
+                    colorA = Color(0xFFA855F7), colorB = COLOR_GOLD, size = 6.5f, random = random,
+                )
+                soundEngine.playBossShockwave()
+            }
+
+            override fun onEchoShieldBroken(x: Float, y: Float) {
+                impactRingPool.obtain()?.init(x, y, 26f, 190f, 11f, 0.50f, COLOR_GOLD, true)
+                EffectsHelper.burstParticles(
+                    particlePool, x, y, count = 26, speedMin = 100f, speedMax = 300f,
+                    colorA = Color(0xFFD8B4FE), colorB = COLOR_GOLD, size = 7f, random = random,
+                )
+                soundEngine.playBossChargeImpact()
+            }
+
             override fun onBossDefeated(x: Float, y: Float) {
                 soundEngine.playBossDefeat()
             }
@@ -311,8 +441,81 @@ class GameEngine(
         }
     }
 
+    private fun spawnBossHelpers(
+        type: EnemyType,
+        count: Int,
+        maxCap: Int,
+        originX: Float,
+        originY: Float,
+        isEcho: Boolean,
+    ) {
+        val currentHelpers = if (isEcho) countActiveBossEchoes() else countActiveBossMinions()
+        val allowed = (maxCap - currentHelpers).coerceAtLeast(0).coerceAtMost(count)
+        if (allowed <= 0) return
+        val margin = GameConfig.ARENA_WALL_THICKNESS + 36f
+        val stageScale = (1f + (currentStage - 1) * 0.16f).coerceAtLeast(1f)
+        for (i in 0 until allowed) {
+            val e = enemyPool.obtain() ?: break
+            val ang = (2f * PI.toFloat() * i / allowed) + random.nextFloat() * 0.6f
+            val dist = 110f + random.nextFloat() * 45f
+            val sx = (originX + cos(ang) * dist).coerceIn(
+                -GameConfig.ARENA_HALF_WIDTH + margin,
+                GameConfig.ARENA_HALF_WIDTH - margin,
+            )
+            val sy = (originY + sin(ang) * dist).coerceIn(
+                -GameConfig.ARENA_HALF_HEIGHT + margin,
+                GameConfig.ARENA_HALF_HEIGHT - margin,
+            )
+            e.init(
+                nextId = enemySpawner.allocateBossId(),
+                enemyType = type,
+                spawnX = sx,
+                spawnY = sy,
+                difficultyScale = stageScale,
+                elite = false,
+            )
+            if (isEcho) {
+                e.isBossEcho = true
+                e.maxHp = (e.maxHp * 1.15f)
+                e.hp = e.maxHp
+            } else {
+                e.isBossMinion = true
+            }
+            impactRingPool.obtain()?.init(sx, sy, 8f, 44f, 4f, 0.28f, COLOR_GOLD, false)
+        }
+    }
+
+    private fun countActiveBossEchoes(): Int {
+        var count = 0
+        val active = enemyPool.active
+        for (i in active.indices) {
+            val e = active[i]
+            if (e.active && e.hp > 0f && e.isBossEcho) count++
+        }
+        return count
+    }
+
+    private fun countActiveBossMinions(): Int {
+        var count = 0
+        val active = enemyPool.active
+        for (i in active.indices) {
+            val e = active[i]
+            if (e.active && e.hp > 0f && e.isBossMinion) count++
+        }
+        return count
+    }
+
     private fun markBossDefeated() {
         bossController.onBossDefeated()
+        hazardSystem.stopAndClear()
+        // Release lingering boss echoes/minions when the boss falls
+        val active = enemyPool.active
+        for (i in active.lastIndex downTo 0) {
+            val e = active[i]
+            if (e.isBossEcho || e.isBossMinion) {
+                enemyPool.releaseAtActiveIndex(i)
+            }
+        }
         stageClearPending = true
         activeBossHp = 0f
         bossBannerTimer = 0f
@@ -365,6 +568,10 @@ class GameEngine(
         karaburaKills = runKaraburaKills,
         alkarisiKills = runAlkarisiKills,
         gulyabaniKills = runGulyabaniKills,
+        rootStalkerKills = runRootStalkerKills,
+        frostHoundKills = runFrostHoundKills,
+        steppeRaiderKills = runSteppeRaiderKills,
+        shadowWraithKills = runShadowWraithKills,
         eliteKills = runEliteKills,
     )
 
@@ -373,6 +580,10 @@ class GameEngine(
             EnemyType.KARABURA -> runKaraburaKills++
             EnemyType.ALKARISI -> runAlkarisiKills++
             EnemyType.GULYABANI -> runGulyabaniKills++
+            EnemyType.ROOT_STALKER -> runRootStalkerKills++
+            EnemyType.FROST_HOUND -> runFrostHoundKills++
+            EnemyType.STEPPE_RAIDER -> runSteppeRaiderKills++
+            EnemyType.SHADOW_WRAITH -> runShadowWraithKills++
         }
         if (isElite) runEliteKills++
     }
@@ -449,8 +660,8 @@ class GameEngine(
         onStageClearCallback = onStageClear
     }
 
-    fun startNewRun() {
-        currentStage = 1
+    fun startNewRun(startRegion: RegionId = RegionId.KARA_ORMAN) {
+        currentStage = startRegion.stageNumber
         stageKills = 0
         bossSpawned = false
         activeBossHp = 0f
@@ -463,6 +674,7 @@ class GameEngine(
         weaponSystem.reset()
         weaponManager.reset()
         bossController.reset()
+        hazardSystem.reset()
         experienceSystem.reset()
         applyEquippedGearBonuses()
         mapChestSystem.reset(player.x, player.y)
@@ -486,6 +698,10 @@ class GameEngine(
         runKaraburaKills = 0
         runAlkarisiKills = 0
         runGulyabaniKills = 0
+        runRootStalkerKills = 0
+        runFrostHoundKills = 0
+        runSteppeRaiderKills = 0
+        runShadowWraithKills = 0
         runEliteKills = 0
         moveInputX = 0f
         moveInputY = 0f
@@ -509,6 +725,7 @@ class GameEngine(
         bossBannerTimer = 0f
         stageClearPending = false
         bossController.reset()
+        hazardSystem.reset()
 
         enemyPool.releaseAll()
         gemPool.releaseAll()
@@ -615,6 +832,7 @@ class GameEngine(
         bossBannerTimer = 0f
         stageClearPending = false
         bossController.reset()
+        hazardSystem.stopAndClear()
         gameOverDispatched = false
         phase = GamePhase.MAIN_MENU
         soundEngine.setMusicContext(inBattle = false)
@@ -709,16 +927,20 @@ class GameEngine(
             bossBannerTimer = (bossBannerTimer - dt).coerceAtLeast(0f)
         }
 
-        // 1. Update player movement & bounds
+        // 1. Evaluate regional environmental hazards before player movement so temporary slow applies fairly
+        hazardSystem.update(dt, currentRegion.hazardConfig, player, stageClearPending)
+
+        // 2. Update player movement & bounds
         player.update(dt, moveInputX, moveInputY)
 
-        // 2. Spawn continuous waves around player (lighter escort cap during boss fight)
+        // 3. Spawn continuous region-weighted waves around player
         val spawnCap = if (bossSpawned) GameConfig.BOSS_MAX_ESCORT_ENEMIES else GameConfig.MAX_ACTIVE_ENEMIES
-        enemySpawner.update(dt, elapsedSeconds, player.x, player.y, enemyPool, maxActiveCap = spawnCap)
+        enemySpawner.update(dt, elapsedSeconds, player.x, player.y, enemyPool, maxActiveCap = spawnCap, region = currentRegion)
 
-        // 3. Update enemy chase AI (normal enemies) & dedicated Boss combat controller
+        // 4. Update enemy chase AI (normal enemies) & dedicated Boss combat controller
         enemySystem.update(dt, enemyPool.active, player.x, player.y)
         if (bossSpawned && !stageClearPending) {
+            bossController.syncEchoCount(countActiveBossEchoes())
             bossController.update(dt, player, stageClearPending)
         }
 
@@ -809,6 +1031,7 @@ class GameEngine(
 
         // 9. Check Game Over (guarded against duplicate dispatch)
         if (!player.isAlive()) {
+            hazardSystem.stopAndClear()
             phase = GamePhase.GAME_OVER
             soundEngine.setMusicContext(inBattle = false)
             if (!gameOverDispatched) {

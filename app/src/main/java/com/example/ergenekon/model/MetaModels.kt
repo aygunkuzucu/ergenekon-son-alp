@@ -150,86 +150,26 @@ data class StageDef(
 }
 
 object StageCatalog {
-    private val baseStages = listOf(
-        StageDef(
-            stageNumber = 1,
-            nameTr = "Ergenekon Vadisi",
-            nameEn = "Ergenekon Valley",
-            bossNameTr = "DEMİR KURT",
-            bossNameEn = "IRON WOLF",
-            bossType = EnemyType.KARABURA,
-            killTarget = 25,
-            bossHpMultiplier = 9.0f,
-            tileDarkHex = 0xFF0B1626,
-            tileAltHex = 0xFF0E1C30,
-            tileAccentHex = 0xFF102238,
-            tileGroutHex = 0xFF07101C,
-            wallHex = 0xFF132236,
-            wallTopHex = 0xFF1C324E,
-            runeAccentHex = 0xFF22D3EE,
-        ),
-        StageDef(
-            stageNumber = 2,
-            nameTr = "Gök Dağı Geçidi",
-            nameEn = "Sky Mountain Pass",
-            bossNameTr = "BUZUL CADISI",
-            bossNameEn = "GLACIER WRAITH",
-            bossType = EnemyType.ALKARISI,
-            killTarget = 35,
-            bossHpMultiplier = 10.5f,
-            tileDarkHex = 0xFF111C2D,
-            tileAltHex = 0xFF16253A,
-            tileAccentHex = 0xFF1D314A,
-            tileGroutHex = 0xFF0A1220,
-            wallHex = 0xFF1D2F47,
-            wallTopHex = 0xFF2C4563,
-            runeAccentHex = 0xFF7DD3FC,
-        ),
-        StageDef(
-            stageNumber = 3,
-            nameTr = "Kızıl Demir Ocağı",
-            nameEn = "Crimson Forge",
-            bossNameTr = "KIZIL GULYABANİ",
-            bossNameEn = "CRIMSON COLOSSUS",
-            bossType = EnemyType.GULYABANI,
-            killTarget = 45,
-            bossHpMultiplier = 8.0f,
-            tileDarkHex = 0xFF1E1112,
-            tileAltHex = 0xFF271516,
-            tileAccentHex = 0xFF331B18,
-            tileGroutHex = 0xFF12090A,
-            wallHex = 0xFF2E1818,
-            wallTopHex = 0xFF472522,
-            runeAccentHex = 0xFFF97316,
-        ),
-        StageDef(
-            stageNumber = 4,
-            nameTr = "Erlik'in Dehlizi",
-            nameEn = "Erlik's Abyss",
-            bossNameTr = "ERLİK GÖLGESİ",
-            bossNameEn = "SHADE OF ERLIK",
-            bossType = EnemyType.GULYABANI,
-            killTarget = 60,
-            bossHpMultiplier = 11.5f,
-            tileDarkHex = 0xFF150E24,
-            tileAltHex = 0xFF1C1330,
-            tileAccentHex = 0xFF261942,
-            tileGroutHex = 0xFF0D0818,
-            wallHex = 0xFF22163A,
-            wallTopHex = 0xFF342257,
-            runeAccentHex = 0xFFC084FC,
-        ),
-    )
-
     fun forStage(stageNumber: Int): StageDef {
         val safeStage = stageNumber.coerceAtLeast(1)
-        if (safeStage <= baseStages.size) return baseStages[safeStage - 1]
-        val template = baseStages[(safeStage - 1) % baseStages.size]
-        val loop = (safeStage - 1) / baseStages.size
-        return template.copy(
+        val region = RegionCatalog.forStage(safeStage)
+        val loop = (safeStage - 1) / RegionCatalog.regions.size
+        return StageDef(
             stageNumber = safeStage,
-            killTarget = 60 + loop * 18,
-            bossHpMultiplier = template.bossHpMultiplier + loop * 3.0f,
+            nameTr = region.nameTr,
+            nameEn = region.nameEn,
+            bossNameTr = region.bossNameTr,
+            bossNameEn = region.bossNameEn,
+            bossType = region.bossType,
+            killTarget = if (loop == 0) region.killTarget else 52 + loop * 16,
+            bossHpMultiplier = region.bossHpMultiplier + loop * 3.0f,
+            tileDarkHex = region.palette.tileDarkHex,
+            tileAltHex = region.palette.tileAltHex,
+            tileAccentHex = region.palette.tileAccentHex,
+            tileGroutHex = region.palette.tileGroutHex,
+            wallHex = region.palette.wallHex,
+            wallTopHex = region.palette.wallTopHex,
+            runeAccentHex = region.palette.runeAccentHex,
         )
     }
 }
@@ -252,13 +192,23 @@ data class BestiaryStats(
     val alkarisiKills: Int = 0,
     val gulyabaniKills: Int = 0,
     val eliteKills: Int = 0,
+    val rootStalkerKills: Int = 0,
+    val frostHoundKills: Int = 0,
+    val steppeRaiderKills: Int = 0,
+    val shadowWraithKills: Int = 0,
 ) {
-    val totalKills: Int get() = karaburaKills + alkarisiKills + gulyabaniKills
+    val totalKills: Int
+        get() = karaburaKills + alkarisiKills + gulyabaniKills +
+            rootStalkerKills + frostHoundKills + steppeRaiderKills + shadowWraithKills
 
     fun countFor(type: EnemyType): Int = when (type) {
         EnemyType.KARABURA -> karaburaKills
         EnemyType.ALKARISI -> alkarisiKills
         EnemyType.GULYABANI -> gulyabaniKills
+        EnemyType.ROOT_STALKER -> rootStalkerKills
+        EnemyType.FROST_HOUND -> frostHoundKills
+        EnemyType.STEPPE_RAIDER -> steppeRaiderKills
+        EnemyType.SHADOW_WRAITH -> shadowWraithKills
     }
 
     operator fun plus(other: BestiaryStats): BestiaryStats = BestiaryStats(
@@ -266,6 +216,10 @@ data class BestiaryStats(
         alkarisiKills = alkarisiKills + other.alkarisiKills,
         gulyabaniKills = gulyabaniKills + other.gulyabaniKills,
         eliteKills = eliteKills + other.eliteKills,
+        rootStalkerKills = rootStalkerKills + other.rootStalkerKills,
+        frostHoundKills = frostHoundKills + other.frostHoundKills,
+        steppeRaiderKills = steppeRaiderKills + other.steppeRaiderKills,
+        shadowWraithKills = shadowWraithKills + other.shadowWraithKills,
     )
 }
 

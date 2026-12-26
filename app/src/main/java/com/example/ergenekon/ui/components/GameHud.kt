@@ -374,22 +374,57 @@ fun GameHud(
                                 style = MaterialTheme.typography.labelMedium,
                                 color = AntiqueGold,
                             )
-                            if (state.bossIsDemirKurt) {
+                            Surface(
+                                shape = RoundedCornerShape(3.dp),
+                                color = phaseAccent.copy(alpha = 0.18f),
+                                border = BorderStroke(1.dp, phaseAccent.copy(alpha = 0.85f)),
+                                modifier = Modifier.testTag("hud_boss_phase_badge"),
+                            ) {
+                                val phaseLabel = if (state.bossIsDemirKurt) {
+                                    strings.bossPhaseName(state.bossPhase)
+                                } else {
+                                    strings.genericBossPhaseName(state.bossPhase)
+                                }
+                                Text(
+                                    text = "${strings.bossPhaseBadgeFormat.format(state.bossPhase)} • $phaseLabel",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = phaseAccent,
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                                )
+                            }
+                            if (state.bossBurrowed) {
                                 Surface(
                                     shape = RoundedCornerShape(3.dp),
-                                    color = phaseAccent.copy(alpha = 0.18f),
-                                    border = BorderStroke(1.dp, phaseAccent.copy(alpha = 0.85f)),
-                                    modifier = Modifier.testTag("hud_boss_phase_badge"),
+                                    color = Color(0xFFF59E0B).copy(alpha = 0.24f),
+                                    border = BorderStroke(1.dp, Color(0xFFF59E0B)),
+                                    modifier = Modifier.testTag("hud_boss_burrowed_tag"),
                                 ) {
                                     Text(
-                                        text = "${strings.bossPhaseBadgeFormat.format(state.bossPhase)} • ${strings.bossPhaseName(state.bossPhase)}",
+                                        text = strings.bossBurrowedTag,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = phaseAccent,
+                                        color = Color(0xFFF59E0B),
                                         modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
                                     )
                                 }
-                            }
-                            if (state.bossRecovering) {
+                            } else if (state.bossInvulnerable) {
+                                Surface(
+                                    shape = RoundedCornerShape(3.dp),
+                                    color = Color(0xFFC084FC).copy(alpha = 0.24f),
+                                    border = BorderStroke(1.dp, Color(0xFFC084FC)),
+                                    modifier = Modifier.testTag("hud_boss_invuln_tag"),
+                                ) {
+                                    Text(
+                                        text = if (state.bossEchoCount > 0) {
+                                            strings.bossEchoesFormat.format(state.bossEchoCount)
+                                        } else {
+                                            strings.bossInvulnerableTag
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color(0xFFE9D5FF),
+                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                                    )
+                                }
+                            } else if (state.bossRecovering) {
                                 Surface(
                                     shape = RoundedCornerShape(3.dp),
                                     color = AntiqueGold.copy(alpha = 0.24f),
@@ -425,25 +460,58 @@ fun GameHud(
                                 .fillMaxWidth(animatedBossHp)
                                 .background(Brush.horizontalGradient(barGradient)),
                         )
-                        // Phase threshold ticks at 35% and 70% for Demir Kurt
-                        if (state.bossIsDemirKurt) {
-                            Row(modifier = Modifier.fillMaxWidth().fillMaxHeight()) {
-                                Spacer(modifier = Modifier.weight(0.35f))
+                        // Phase threshold ticks at 35% and 70% for all region bosses
+                        Row(modifier = Modifier.fillMaxWidth().fillMaxHeight()) {
+                            Spacer(modifier = Modifier.weight(0.35f))
+                            Box(
+                                modifier = Modifier
+                                    .width(2.dp)
+                                    .fillMaxHeight()
+                                    .background(AbyssNight.copy(alpha = 0.9f)),
+                            )
+                            Spacer(modifier = Modifier.weight(0.35f))
+                            Box(
+                                modifier = Modifier
+                                    .width(2.dp)
+                                    .fillMaxHeight()
+                                    .background(AbyssNight.copy(alpha = 0.9f)),
+                            )
+                            Spacer(modifier = Modifier.weight(0.30f))
+                        }
+                    }
+                    // Frost Witch breakable ice shield bar
+                    if (state.bossShieldActive && state.bossShieldMaxHp > 0f) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        val shieldRatio = (state.bossShieldHp / state.bossShieldMaxHp).coerceIn(0f, 1f)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = strings.bossShieldLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFF7DD3FC),
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(6.dp)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(AbyssNight),
+                            ) {
                                 Box(
                                     modifier = Modifier
-                                        .width(2.dp)
                                         .fillMaxHeight()
-                                        .background(AbyssNight.copy(alpha = 0.9f)),
+                                        .fillMaxWidth(shieldRatio)
+                                        .background(Color(0xFF7DD3FC)),
                                 )
-                                Spacer(modifier = Modifier.weight(0.35f))
-                                Box(
-                                    modifier = Modifier
-                                        .width(2.dp)
-                                        .fillMaxHeight()
-                                        .background(AbyssNight.copy(alpha = 0.9f)),
-                                )
-                                Spacer(modifier = Modifier.weight(0.30f))
                             }
+                            Text(
+                                text = "${state.bossShieldHp.roundToInt()}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFFE0F2FE),
+                            )
                         }
                     }
                 }
@@ -524,8 +592,13 @@ fun GameHud(
                     .align(Alignment.CenterHorizontally)
                     .testTag("hud_boss_phase_banner"),
             ) {
+                val shiftName = if (state.bossIsDemirKurt) {
+                    strings.bossPhaseName(state.bossPhase)
+                } else {
+                    strings.genericBossPhaseName(state.bossPhase)
+                }
                 Text(
-                    text = "⚔ ${strings.bossPhaseShiftFormat.format(state.bossPhase, strings.bossPhaseName(state.bossPhase))} ⚔",
+                    text = "⚔ ${strings.bossPhaseShiftFormat.format(state.bossPhase, shiftName)} ⚔",
                     style = MaterialTheme.typography.titleMedium,
                     color = bannerAccent,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),

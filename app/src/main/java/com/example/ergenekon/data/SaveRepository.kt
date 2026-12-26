@@ -7,6 +7,8 @@ import com.example.ergenekon.model.AppLanguage
 import com.example.ergenekon.model.BestiaryStats
 import com.example.ergenekon.model.EquippedGear
 import com.example.ergenekon.model.GearCatalog
+import com.example.ergenekon.model.RegionCatalog
+import com.example.ergenekon.model.RegionId
 import com.example.ergenekon.model.SaveRecord
 
 /**
@@ -136,9 +138,74 @@ class SaveRepository(context: Context) {
                 putInt(KEY_BESTIARY_ALKARISI, updated.bestiaryStats.alkarisiKills)
                 putInt(KEY_BESTIARY_GULYABANI, updated.bestiaryStats.gulyabaniKills)
                 putInt(KEY_BESTIARY_ELITE, updated.bestiaryStats.eliteKills)
+                putInt(KEY_BESTIARY_ROOT_STALKER, updated.bestiaryStats.rootStalkerKills)
+                putInt(KEY_BESTIARY_FROST_HOUND, updated.bestiaryStats.frostHoundKills)
+                putInt(KEY_BESTIARY_STEPPE_RAIDER, updated.bestiaryStats.steppeRaiderKills)
+                putInt(KEY_BESTIARY_SHADOW_WRAITH, updated.bestiaryStats.shadowWraithKills)
             }
         }
         return updated
+    }
+
+    /**
+     * Marks a region completed, unlocks the next region in sequence, and grants
+     * the first-clear reward (item + gold) strictly ONCE per region.
+     */
+    fun recordRegionCleared(
+        regionId: RegionId,
+        bonusGold: Int = 0,
+    ): RegionClearOutcome = synchronized(lock) {
+        val prev = cachedRecord ?: readFromPrefsSafely()
+        val regionDef = RegionCatalog.get(regionId)
+        val isFirstClear = !prev.claimedFirstClearIds.contains(regionId.code)
+
+        val updatedUnlocked = LinkedHashSet<String>(prev.unlockedRegionIds).apply {
+            add(RegionId.KARA_ORMAN.code)
+            add(regionId.code)
+            regionId.next?.let { add(it.code) }
+        }
+        val updatedCompleted = LinkedHashSet<String>(prev.completedRegionIds).apply {
+            add(regionId.code)
+        }
+        val updatedClaimed = LinkedHashSet<String>(prev.claimedFirstClearIds)
+        val updatedOwned = LinkedHashSet<String>(prev.ownedItemIds)
+        var grantedGold = bonusGold.coerceAtLeast(0)
+        var firstClearItemId: String? = null
+
+        if (isFirstClear) {
+            updatedClaimed.add(regionId.code)
+            val reward = regionDef.firstClearReward
+            grantedGold += reward.goldAmount
+            if (GearCatalog.findById(reward.itemId) != null && !updatedOwned.contains(reward.itemId)) {
+                updatedOwned.add(reward.itemId)
+                firstClearItemId = reward.itemId
+            }
+        }
+
+        val updated = prev.copy(
+            ownedItemIds = updatedOwned,
+            unlockedRegionIds = updatedUnlocked,
+            completedRegionIds = updatedCompleted,
+            claimedFirstClearIds = updatedClaimed,
+            gold = (prev.gold + grantedGold).coerceAtLeast(0),
+        )
+        cachedRecord = updated
+        runCatching {
+            prefs.edit {
+                putString(KEY_OWNED_ITEMS, updated.ownedItemIds.joinToString(","))
+                putString(KEY_UNLOCKED_REGIONS, updated.unlockedRegionIds.joinToString(","))
+                putString(KEY_COMPLETED_REGIONS, updated.completedRegionIds.joinToString(","))
+                putString(KEY_CLAIMED_FIRST_CLEARS, updated.claimedFirstClearIds.joinToString(","))
+                putInt(KEY_GOLD, updated.gold)
+            }
+        }
+        return RegionClearOutcome(
+            record = updated,
+            isFirstClear = isFirstClear,
+            grantedGold = grantedGold,
+            firstClearItemId = firstClearItemId,
+            unlockedNextRegion = regionId.next,
+        )
     }
 
     private fun readFromPrefsSafely(): SaveRecord {
@@ -168,6 +235,35 @@ class SaveRepository(context: Context) {
             EquippedGear(weaponId = wId, armorId = aId, talismanId = tId)
         }
 
+        val unlockedRaw = runCatching { prefs.getString(KEY_UNLOCKED_REGIONS, null) }.getOrNull()
+        val unlockedSet = if (unlockedRaw.isNullOrBlank()) {
+            RegionCatalog.defaultUnlockedIds()
+        } else {
+            val parsed = unlockedRaw.split(",")
+                .mapNotNull { RegionId.fromCode(it)?.code }
+                .toMutableSet()
+            parsed.add(RegionId.KARA_ORMAN.code)
+            parsed
+        }
+
+        val completedRaw = runCatching { prefs.getString(KEY_COMPLETED_REGIONS, null) }.getOrNull()
+        val completedSet = if (completedRaw.isNullOrBlank()) {
+            emptySet()
+        } else {
+            completedRaw.split(",")
+                .mapNotNull { RegionId.fromCode(it)?.code }
+                .toSet()
+        }
+
+        val claimedRaw = runCatching { prefs.getString(KEY_CLAIMED_FIRST_CLEARS, null) }.getOrNull()
+        val claimedSet = if (claimedRaw.isNullOrBlank()) {
+            emptySet()
+        } else {
+            claimedRaw.split(",")
+                .mapNotNull { RegionId.fromCode(it)?.code }
+                .toSet()
+        }
+
         return SaveRecord(
             bestTimeSeconds = readIntSafely(KEY_BEST_TIME, defaultValue = 0, minValue = 0),
             bestKills = readIntSafely(KEY_BEST_KILLS, defaultValue = 0, minValue = 0),
@@ -183,7 +279,15 @@ class SaveRepository(context: Context) {
                 alkarisiKills = readIntSafely(KEY_BESTIARY_ALKARISI, defaultValue = 0, minValue = 0),
                 gulyabaniKills = readIntSafely(KEY_BESTIARY_GULYABANI, defaultValue = 0, minValue = 0),
                 eliteKills = readIntSafely(KEY_BESTIARY_ELITE, defaultValue = 0, minValue = 0),
+                rootStalkerKills = readIntSafely(KEY_BESTIARY_ROOT_STALKER, defaultValue = 0, minValue = 0),
+                frostHoundKills = readIntSafely(KEY_BESTIARY_FROST_HOUND, defaultValue = 0, minValue = 0),
+                steppeRaiderKills = readIntSafely(KEY_BESTIARY_STEPPE_RAIDER, defaultValue = 0, minValue = 0),
+                shadowWraithKills = readIntSafely(KEY_BESTIARY_SHADOW_WRAITH, defaultValue = 0, minValue = 0),
             ),
+            unlockedRegionIds = unlockedSet,
+            completedRegionIds = completedSet,
+            claimedFirstClearIds = claimedSet,
+            gold = readIntSafely(KEY_GOLD, defaultValue = 0, minValue = 0),
         )
     }
 
@@ -226,6 +330,14 @@ class SaveRepository(context: Context) {
         val isNewBestKills: Boolean,
     )
 
+    data class RegionClearOutcome(
+        val record: SaveRecord,
+        val isFirstClear: Boolean,
+        val grantedGold: Int,
+        val firstClearItemId: String?,
+        val unlockedNextRegion: RegionId?,
+    )
+
     companion object {
         internal const val PREFS_NAME = "ergenekon_son_alp_save"
         internal const val KEY_BEST_TIME = "best_time_seconds"
@@ -243,5 +355,13 @@ class SaveRepository(context: Context) {
         internal const val KEY_BESTIARY_ALKARISI = "bestiary_alkarisi"
         internal const val KEY_BESTIARY_GULYABANI = "bestiary_gulyabani"
         internal const val KEY_BESTIARY_ELITE = "bestiary_elite"
+        internal const val KEY_BESTIARY_ROOT_STALKER = "bestiary_root_stalker"
+        internal const val KEY_BESTIARY_FROST_HOUND = "bestiary_frost_hound"
+        internal const val KEY_BESTIARY_STEPPE_RAIDER = "bestiary_steppe_raider"
+        internal const val KEY_BESTIARY_SHADOW_WRAITH = "bestiary_shadow_wraith"
+        internal const val KEY_UNLOCKED_REGIONS = "unlocked_region_ids"
+        internal const val KEY_COMPLETED_REGIONS = "completed_region_ids"
+        internal const val KEY_CLAIMED_FIRST_CLEARS = "claimed_first_clear_ids"
+        internal const val KEY_GOLD = "player_gold"
     }
 }

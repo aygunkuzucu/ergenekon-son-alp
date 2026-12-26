@@ -26,9 +26,13 @@ enum class GamePhase {
 }
 
 enum class EnemyType {
-    KARABURA,   // Fast shadow hound
-    ALKARISI,   // Hovering turquoise steppe wraith
-    GULYABANI,  // Armored iron-horned brute
+    KARABURA,       // Fast shadow hound
+    ALKARISI,       // Hovering turquoise steppe wraith
+    GULYABANI,      // Armored iron-horned brute
+    ROOT_STALKER,   // Region 1 (Kara Orman): sturdy thorny forest ambush hound
+    FROST_HOUND,    // Region 2 (Buzul Yaylası): swift icy pack hunter
+    STEPPE_RAIDER,  // Region 3 (Kızıl Bozkır): aggressive crimson vanguard warrior
+    SHADOW_WRAITH,  // Region 4 (Erlik'in Gölgesi): relentless spectral guardian
 }
 
 enum class GemTier(val xpValue: Int) {
@@ -132,6 +136,10 @@ data class SaveRecord(
     val ownedItemIds: Set<String> = GearCatalog.defaultOwnedIds,
     val equippedGear: EquippedGear = EquippedGear(),
     val bestiaryStats: BestiaryStats = BestiaryStats(),
+    val unlockedRegionIds: Set<String> = RegionCatalog.defaultUnlockedIds(),
+    val completedRegionIds: Set<String> = emptySet(),
+    val claimedFirstClearIds: Set<String> = emptySet(),
+    val gold: Int = 0,
 )
 
 @Immutable
@@ -188,7 +196,19 @@ data class GameUiState(
     val bossPhaseBannerTimer: Float = 0f,
     val bossRecovering: Boolean = false,
     val bossIsDemirKurt: Boolean = false,
+    val bossShieldActive: Boolean = false,
+    val bossShieldHp: Float = 0f,
+    val bossShieldMaxHp: Float = 0f,
+    val bossInvulnerable: Boolean = false,
+    val bossBurrowed: Boolean = false,
+    val bossEchoCount: Int = 0,
+    val selectedRegionId: RegionId = RegionId.KARA_ORMAN,
+    val unlockedRegionIds: Set<String> = RegionCatalog.defaultUnlockedIds(),
+    val completedRegionIds: Set<String> = emptySet(),
+    val gold: Int = 0,
     val clearedStageItems: List<GearItemDef> = emptyList(),
+    val clearedStageGold: Int = 0,
+    val clearedStageWasFirstClear: Boolean = false,
     val pendingStageItemCount: Int = 0,
 )
 

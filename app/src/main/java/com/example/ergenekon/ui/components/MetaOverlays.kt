@@ -755,6 +755,46 @@ fun BestiaryOverlay(
                             isElite = false,
                         )
                     }
+                    item(key = "root_stalker") {
+                        BestiaryEntryCard(
+                            title = strings.enemyTitle(EnemyType.ROOT_STALKER),
+                            lore = strings.enemyLore(EnemyType.ROOT_STALKER),
+                            sprite = atlas.rootStalkerA,
+                            count = stats.rootStalkerKills,
+                            accent = Color(0xFF10B981),
+                            isElite = false,
+                        )
+                    }
+                    item(key = "frost_hound") {
+                        BestiaryEntryCard(
+                            title = strings.enemyTitle(EnemyType.FROST_HOUND),
+                            lore = strings.enemyLore(EnemyType.FROST_HOUND),
+                            sprite = atlas.frostHoundA,
+                            count = stats.frostHoundKills,
+                            accent = Color(0xFF7DD3FC),
+                            isElite = false,
+                        )
+                    }
+                    item(key = "steppe_raider") {
+                        BestiaryEntryCard(
+                            title = strings.enemyTitle(EnemyType.STEPPE_RAIDER),
+                            lore = strings.enemyLore(EnemyType.STEPPE_RAIDER),
+                            sprite = atlas.steppeRaiderA,
+                            count = stats.steppeRaiderKills,
+                            accent = Color(0xFFF59E0B),
+                            isElite = false,
+                        )
+                    }
+                    item(key = "shadow_wraith") {
+                        BestiaryEntryCard(
+                            title = strings.enemyTitle(EnemyType.SHADOW_WRAITH),
+                            lore = strings.enemyLore(EnemyType.SHADOW_WRAITH),
+                            sprite = atlas.shadowWraithA,
+                            count = stats.shadowWraithKills,
+                            accent = Color(0xFFC084FC),
+                            isElite = false,
+                        )
+                    }
                     item(key = "elite") {
                         BestiaryEntryCard(
                             title = strings.bestiaryEliteTitle,

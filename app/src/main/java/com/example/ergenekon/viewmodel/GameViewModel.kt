@@ -15,6 +15,8 @@ import com.example.ergenekon.model.GameUiState
 import com.example.ergenekon.model.GearCatalog
 import com.example.ergenekon.model.GearItemDef
 import com.example.ergenekon.model.GearSlot
+import com.example.ergenekon.model.RegionCatalog
+import com.example.ergenekon.model.RegionId
 import com.example.ergenekon.model.UpgradeOption
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -47,6 +49,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             ownedItemIds = initialRecord.ownedItemIds,
             equippedGear = initialRecord.equippedGear,
             bestiaryStats = initialRecord.bestiaryStats,
+            selectedRegionId = RegionId.KARA_ORMAN,
+            unlockedRegionIds = initialRecord.unlockedRegionIds,
+            completedRegionIds = initialRecord.completedRegionIds,
+            gold = initialRecord.gold,
         )
     )
     val uiState: StateFlow<GameUiState> = _uiState.asStateFlow()
@@ -150,6 +156,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 syncHudNow()
             },
             onStageClear = { clearedStage ->
+                val clearedRegionId = RegionId.fromStage(clearedStage)
+                val regionDef = RegionCatalog.get(clearedRegionId)
                 // Roll guaranteed boss/stage-clear bonus item and auto-equip if stronger
                 val combinedOwnedBefore = LinkedHashSet<String>(committedOwnedIds).apply {
                     pendingStageDrops.forEach { add(it.id) }
@@ -160,10 +168,25 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     random = Random.Default,
                 )
                 pendingStageDrops.add(bonusDrop)
-                val currentInSlot = GearCatalog.findById(pendingEquippedGear.idFor(bonusDrop.slot))
-                if (bonusDrop.isUpgradeOver(currentInSlot)) {
-                    pendingEquippedGear = pendingEquippedGear.withItem(bonusDrop)
-                    engine.applyLiveGearChange(pendingEquippedGear)
+
+                // Record region completion, unlock next region, and grant first-clear reward STRICTLY ONCE
+                val replayBonusGold = (regionDef.chestWeights.goldMin + regionDef.chestWeights.goldMax) / 2
+                val clearOutcome = saveRepository.recordRegionCleared(
+                    regionId = clearedRegionId,
+                    bonusGold = replayBonusGold,
+                )
+                val firstClearItem = clearOutcome.firstClearItemId?.let { GearCatalog.findById(it) }
+                if (firstClearItem != null && pendingStageDrops.none { it.id == firstClearItem.id }) {
+                    pendingStageDrops.add(firstClearItem)
+                }
+
+                // Auto-equip strongest dropped/first-clear items
+                pendingStageDrops.forEach { drop ->
+                    val currentInSlot = GearCatalog.findById(pendingEquippedGear.idFor(drop.slot))
+                    if (drop.isUpgradeOver(currentInSlot)) {
+                        pendingEquippedGear = pendingEquippedGear.withItem(drop)
+                        engine.applyLiveGearChange(pendingEquippedGear)
+                    }
                 }
 
                 // PERMANENTLY commit all items & auto-equipped gear earned in this cleared stage!
@@ -179,14 +202,25 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 committedEquippedGear = pendingEquippedGear
                 engine.setOwnedItemIds(committedOwnedIds)
 
-                val finalRecord = committedRecord.copy(equippedGear = pendingEquippedGear)
+                val finalRecord = committedRecord.copy(
+                    equippedGear = pendingEquippedGear,
+                    unlockedRegionIds = clearOutcome.record.unlockedRegionIds,
+                    completedRegionIds = clearOutcome.record.completedRegionIds,
+                    claimedFirstClearIds = clearOutcome.record.claimedFirstClearIds,
+                    gold = clearOutcome.record.gold,
+                )
                 _uiState.update { state ->
                     state.copy(
                         phase = GamePhase.STAGE_CLEAR,
                         saveRecord = finalRecord,
                         ownedItemIds = finalRecord.ownedItemIds,
                         equippedGear = pendingEquippedGear,
+                        unlockedRegionIds = finalRecord.unlockedRegionIds,
+                        completedRegionIds = finalRecord.completedRegionIds,
+                        gold = finalRecord.gold,
                         clearedStageItems = savedSnapshot,
+                        clearedStageGold = clearOutcome.grantedGold,
+                        clearedStageWasFirstClear = clearOutcome.isFirstClear,
                         pendingStageItemCount = 0,
                         mapChestToast = null,
                     )
@@ -197,7 +231,19 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
-    fun startGame() {
+    fun selectRegion(regionId: RegionId) {
+        val unlocked = _uiState.value.unlockedRegionIds
+        if (!RegionCatalog.isRegionUnlocked(regionId, unlocked)) return
+        _uiState.update { it.copy(selectedRegionId = regionId) }
+    }
+
+    fun startGame(regionId: RegionId = _uiState.value.selectedRegionId) {
+        val unlocked = _uiState.value.saveRecord.unlockedRegionIds
+        val safeRegion = if (RegionCatalog.isRegionUnlocked(regionId, unlocked)) {
+            regionId
+        } else {
+            RegionId.KARA_ORMAN
+        }
         soundEngine.playButton()
         hudSyncAccumulator = 0f
         mapChestToastTimer = 0f
@@ -208,10 +254,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         pendingEquippedGear = committedEquippedGear
         engine.setEquippedGear(committedEquippedGear)
         engine.setOwnedItemIds(committedOwnedIds)
-        engine.startNewRun()
+        engine.startNewRun(startRegion = safeRegion)
         _uiState.update {
             it.copy(
                 phase = GamePhase.PLAYING,
+                selectedRegionId = safeRegion,
                 isNewBestTime = false,
                 isNewBestKills = false,
                 upgradeChoices = emptyList(),
@@ -219,9 +266,14 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 mapChestToast = null,
                 lastDroppedItems = emptyList(),
                 clearedStageItems = emptyList(),
+                clearedStageGold = 0,
+                clearedStageWasFirstClear = false,
                 pendingStageItemCount = 0,
                 ownedItemIds = committedOwnedIds,
                 equippedGear = committedEquippedGear,
+                unlockedRegionIds = unlocked,
+                completedRegionIds = it.saveRecord.completedRegionIds,
+                gold = it.saveRecord.gold,
             )
         }
         syncHudNow()
@@ -233,10 +285,14 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         mapChestToastTimer = 0f
         pendingStageDrops.clear()
         engine.advanceToNextStage()
+        val nextRegionId = RegionId.fromStage(engine.currentStage)
         _uiState.update {
             it.copy(
                 phase = GamePhase.PLAYING,
+                selectedRegionId = nextRegionId,
                 clearedStageItems = emptyList(),
+                clearedStageGold = 0,
+                clearedStageWasFirstClear = false,
                 pendingStageItemCount = 0,
                 mapChestToast = null,
             )
@@ -448,6 +504,15 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 bossPhaseBannerTimer = engine.bossPhaseBannerTimer,
                 bossRecovering = engine.isBossRecovering,
                 bossIsDemirKurt = engine.isDemirKurtBoss,
+                bossShieldActive = engine.isBossShieldActive,
+                bossShieldHp = engine.bossShieldHp,
+                bossShieldMaxHp = engine.bossShieldMaxHp,
+                bossInvulnerable = engine.isBossInvulnerable,
+                bossBurrowed = engine.isBossBurrowed,
+                bossEchoCount = engine.bossEchoCount,
+                unlockedRegionIds = state.saveRecord.unlockedRegionIds,
+                completedRegionIds = state.saveRecord.completedRegionIds,
+                gold = state.saveRecord.gold,
             )
         }
     }

@@ -1,8 +1,9 @@
 package com.example.ergenekon.engine.boss
 
+import com.example.ergenekon.model.EnemyType
+
 /**
- * Reusable boss combat phase definitions.
- * Demir Kurt uses all three distinct phases with unique attack pools & aggression scaling.
+ * Reusable boss combat phase definitions shared across all 4 region bosses.
  */
 enum class BossPhase(val number: Int, val hpThreshold: Float) {
     PHASE_1_IRON_HUNTER(1, 1.00f),
@@ -12,9 +13,22 @@ enum class BossPhase(val number: Int, val hpThreshold: Float) {
 
 enum class BossAttackType {
     NONE,
+    // Demir Kurt (Region 1)
     CHARGE,
     SHOCKWAVE,
     POUNCE,
+    // Buzul Cadısı (Region 2)
+    ICE_VOLLEY,
+    FROST_BURST,
+    ICE_SHIELD,
+    // Kızıl Gulyabani (Region 3)
+    BURROW_SLAM,
+    SUMMON_MINIONS,
+    HEAVY_CLEAVE,
+    // Erlik Gölgesi (Region 4)
+    SUMMON_ECHOES,
+    SHADOW_JUDGMENT,
+    ECHO_SHIELD,
 }
 
 enum class BossAttackState {
@@ -26,6 +40,9 @@ enum class BossAttackState {
 
 enum class BossProfile {
     DEMIR_KURT,
+    BUZUL_CADISI,
+    KIZIL_GULYABANI,
+    ERLIK_GOLGESI,
     STANDARD_STAGE_BOSS,
 }
 
@@ -45,8 +62,8 @@ data class BossAttackConfig(
 )
 
 /**
- * Central tunable configuration for Demir Kurt (Stage 1 Boss: IRON WOLF).
- * All world measurements use virtual game pixels (px).
+ * Central tunable configuration for Demir Kurt (Region 1 Boss: IRON WOLF).
+ * Preserved verbatim from Phase 3.
  */
 object DemirKurtConfig {
     const val PHASE_2_HP_RATIO = 0.70f
@@ -58,62 +75,286 @@ object DemirKurtConfig {
     const val PHASE_2_SPEED_MULT = 1.18f
     const val PHASE_3_SPEED_MULT = 1.34f
 
-    // Controlled crowd-control resistances so weapons/passives remain meaningful without trivializing the boss
     const val KNOCKBACK_RESISTANCE = 0.14f
-    const val SLOW_RESISTANCE = 0.50f // 50% of incoming slow strength applies
+    const val SLOW_RESISTANCE = 0.50f
 
-    // Phase 1+: Locked forward lunge attack
     val CHARGE_CONFIG = BossAttackConfig(
         telegraphDuration = 0.85f,
         activeDuration = 0.48f,
         recoveryDuration = 0.90f,
         cooldown = 4.2f,
         damage = 22f,
-        radius = 42f,     // Half-width of charge corridor + wolf body
-        range = 330f,     // Telegraph corridor visual length
-        speed = 610f,     // Fast dash speed along locked direction
+        radius = 42f,
+        range = 330f,
+        speed = 610f,
     )
     const val CHARGE_COOLDOWN_PHASE_2 = 3.1f
     const val CHARGE_COOLDOWN_PHASE_3 = 2.4f
-    const val CHARGE_LOCK_EARLY_RATIO = 0.82f // Locks direction slightly before lunge for fair counterplay
+    const val CHARGE_LOCK_EARLY_RATIO = 0.82f
 
-    // Phase 2+: Expanding radial shockwave slam
     val SHOCKWAVE_CONFIG = BossAttackConfig(
         telegraphDuration = 0.95f,
         activeDuration = 0.42f,
         recoveryDuration = 1.05f,
         cooldown = 6.2f,
         damage = 26f,
-        radius = 185f,    // Maximum ring blast radius (fairly dodgeable)
+        radius = 185f,
         range = 185f,
     )
     const val SHOCKWAVE_COOLDOWN_PHASE_3 = 4.8f
     const val SHOCKWAVE_RING_THICKNESS = 28f
 
-    // Phase 3: High leap / pounce to marked ground impact zone
     val POUNCE_CONFIG = BossAttackConfig(
         telegraphDuration = 0.95f,
-        activeDuration = 0.36f, // Mid-air leap travel time
+        activeDuration = 0.36f,
         recoveryDuration = 1.15f,
         cooldown = 6.6f,
         damage = 32f,
-        radius = 122f,    // Exact match between ground warning reticle and AoE damage zone
-        range = 360f,     // Maximum leap target clamp distance
+        radius = 122f,
+        range = 360f,
     )
     const val POUNCE_MAX_JUMP_HEIGHT = 118f
     const val POUNCE_TRIGGER_MIN_DIST = 90f
 
-    // Minimum distance where telegraph lane tracks during wind-up before locking
     const val MIN_DIR_LENGTH = 0.001f
-
-    // Maximum active boss instances allowed per stage
     const val MAX_ACTIVE_BOSSES = 1
 
-    // Capped VFX particle bursts emitted by boss attacks
     const val PARTICLES_PHASE_SHIFT = 28
     const val PARTICLES_CHARGE_IMPACT = 16
     const val PARTICLES_SHOCKWAVE = 24
     const val PARTICLES_POUNCE_IMPACT = 26
+}
+
+/**
+ * Region 2 Boss: BUZUL CADISI / FROST WITCH
+ * Ranged ice volley, frozen ground zones, telegraphed frost burst, breakable defensive ice shield.
+ */
+object BuzulCadisiConfig {
+    const val BASE_MOVE_SPEED = 78f
+    const val PREFERRED_MIN_DIST = 190f
+    const val PREFERRED_MAX_DIST = 310f
+
+    val ICE_VOLLEY_CONFIG = BossAttackConfig(
+        telegraphDuration = 0.72f,
+        activeDuration = 0.24f,
+        recoveryDuration = 0.82f,
+        cooldown = 3.6f,
+        damage = 19f,
+        radius = 13f,
+        range = 520f,
+        speed = 325f,
+    )
+    const val VOLLEY_SPREAD_RAD = 0.26f
+
+    val FROST_BURST_CONFIG = BossAttackConfig(
+        telegraphDuration = 0.96f,
+        activeDuration = 0.34f,
+        recoveryDuration = 1.0f,
+        cooldown = 5.4f,
+        damage = 28f,
+        radius = 138f,
+        range = 340f,
+    )
+    const val FROZEN_ZONE_DURATION_SEC = 4.4f
+    const val FROZEN_ZONE_SLOW_MULT = 0.62f
+
+    val ICE_SHIELD_CONFIG = BossAttackConfig(
+        telegraphDuration = 0.60f,
+        activeDuration = 0.25f,
+        recoveryDuration = 0.70f,
+        cooldown = 10.5f,
+        damage = 0f,
+        radius = 58f,
+    )
+    const val SHIELD_MAX_HP_RATIO = 0.14f
+    const val SHIELD_DURATION_SEC = 6.5f
+    const val SHIELD_BREAK_STUN_SEC = 1.75f
+}
+
+/**
+ * Region 3 Boss: KIZIL GULYABANİ / CRIMSON GHOUL
+ * Burrow underground (invulnerable) + reappear slam, wide arc cleave, capped minion summon.
+ */
+object KizilGulyabaniConfig {
+    const val BASE_MOVE_SPEED = 86f
+    const val MAX_ACTIVE_MINIONS = 3
+    const val MINIONS_PER_SUMMON = 2
+
+    val HEAVY_CLEAVE_CONFIG = BossAttackConfig(
+        telegraphDuration = 0.80f,
+        activeDuration = 0.28f,
+        recoveryDuration = 0.85f,
+        cooldown = 3.8f,
+        damage = 27f,
+        radius = 136f,
+        range = 136f,
+    )
+    const val CLEAVE_ARC_HALF_RAD = 0.95f
+
+    val BURROW_SLAM_CONFIG = BossAttackConfig(
+        telegraphDuration = 0.68f,
+        activeDuration = 1.15f, // underground travel + lock warning ring
+        recoveryDuration = 1.25f, // generous vulnerable recovery window
+        cooldown = 6.4f,
+        damage = 34f,
+        radius = 128f,
+        range = 380f,
+        speed = 320f,
+    )
+
+    val SUMMON_CONFIG = BossAttackConfig(
+        telegraphDuration = 0.85f,
+        activeDuration = 0.25f,
+        recoveryDuration = 0.95f,
+        cooldown = 9.2f,
+        damage = 0f,
+        radius = 110f,
+    )
+}
+
+/**
+ * Region 4 Boss: ERLİK GÖLGESİ / SHADOW OF ERLIK
+ * Destructible Spectral Echoes granting controlled invulnerability + marked judgment rings.
+ */
+object ErlikGolgesiConfig {
+    const val BASE_MOVE_SPEED = 82f
+    const val MAX_ACTIVE_ECHOES = 2
+
+    val SHADOW_JUDGMENT_CONFIG = BossAttackConfig(
+        telegraphDuration = 1.05f,
+        activeDuration = 0.36f,
+        recoveryDuration = 0.92f,
+        cooldown = 4.2f,
+        damage = 36f,
+        radius = 108f,
+        range = 400f,
+    )
+
+    val SUMMON_ECHOES_CONFIG = BossAttackConfig(
+        telegraphDuration = 0.90f,
+        activeDuration = 0.30f,
+        recoveryDuration = 0.85f,
+        cooldown = 11.5f,
+        damage = 0f,
+        radius = 135f,
+    )
+    const val ECHO_BREAK_STUN_SEC = 2.0f
+    const val MAX_INVULN_DURATION_SEC = 10.5f
+}
+
+/**
+ * Pre-allocated boss projectile slot (used by Buzul Cadısı ice volleys).
+ */
+class BossProjectile {
+    var active: Boolean = false
+    var x: Float = 0f
+    var y: Float = 0f
+    var vx: Float = 0f
+    var vy: Float = 0f
+    var radius: Float = 12f
+    var damage: Float = 18f
+    var life: Float = 0f
+    var maxLife: Float = 2.2f
+    var tintHex: Long = 0xFF7DD3FC
+
+    fun init(
+        startX: Float,
+        startY: Float,
+        velX: Float,
+        velY: Float,
+        projRadius: Float,
+        projDamage: Float,
+        duration: Float = 2.2f,
+        colorHex: Long = 0xFF7DD3FC,
+    ) {
+        active = true
+        x = startX
+        y = startY
+        vx = velX
+        vy = velY
+        radius = projRadius
+        damage = projDamage
+        life = 0f
+        maxLife = duration
+        tintHex = colorHex
+    }
+
+    fun clear() {
+        active = false
+        x = 0f
+        y = 0f
+        vx = 0f
+        vy = 0f
+        life = 0f
+    }
+}
+
+enum class BossZoneKind {
+    FROZEN_PATCH,
+    SHADOW_JUDGMENT,
+    BURROW_RUMBLE,
+}
+
+/**
+ * Pre-allocated boss ground zone slot (frozen ground patches, shadow judgment rings, burrow rings).
+ */
+class BossZone {
+    var active: Boolean = false
+    var kind: BossZoneKind = BossZoneKind.FROZEN_PATCH
+    var x: Float = 0f
+    var y: Float = 0f
+    var radius: Float = 100f
+    var timer: Float = 0f
+    var telegraphDuration: Float = 0f
+    var activeDuration: Float = 0f
+    var damage: Float = 0f
+    var slowMultiplier: Float = 1f
+    var detonated: Boolean = false
+    var hasHitPlayer: Boolean = false
+
+    val isTelegraphing: Boolean
+        get() = active && timer < telegraphDuration
+
+    val progress: Float
+        get() {
+            return if (timer < telegraphDuration) {
+                if (telegraphDuration > 0f) (timer / telegraphDuration).coerceIn(0f, 1f) else 1f
+            } else {
+                val activeTime = timer - telegraphDuration
+                if (activeDuration > 0f) (activeTime / activeDuration).coerceIn(0f, 1f) else 1f
+            }
+        }
+
+    fun init(
+        zoneKind: BossZoneKind,
+        zoneX: Float,
+        zoneY: Float,
+        zoneRadius: Float,
+        telegraphSec: Float,
+        activeSec: Float,
+        zoneDamage: Float,
+        zoneSlowMult: Float = 1f,
+    ) {
+        active = true
+        kind = zoneKind
+        x = zoneX
+        y = zoneY
+        radius = zoneRadius
+        timer = 0f
+        telegraphDuration = telegraphSec.coerceAtLeast(0f)
+        activeDuration = activeSec.coerceAtLeast(0.1f)
+        damage = zoneDamage
+        slowMultiplier = zoneSlowMult.coerceIn(0.45f, 1f)
+        detonated = false
+        hasHitPlayer = false
+    }
+
+    fun clear() {
+        active = false
+        timer = 0f
+        detonated = false
+        hasHitPlayer = false
+    }
 }
 
 /**
@@ -137,6 +378,7 @@ class BossAttackSnapshot {
     var laneHalfWidth: Float = 0f
     var laneLength: Float = 0f
     var jumpHeight: Float = 0f
+    var arcHalfAngle: Float = 0f
     var hasHitPlayer: Boolean = false
     var impactTriggered: Boolean = false
 
@@ -160,6 +402,7 @@ class BossAttackSnapshot {
         laneHalfWidth = 0f
         laneLength = 0f
         jumpHeight = 0f
+        arcHalfAngle = 0f
         hasHitPlayer = false
         impactTriggered = false
     }
@@ -179,6 +422,21 @@ interface BossCallbacks {
     fun onPounceTelegraph(targetX: Float, targetY: Float, radius: Float) {}
     fun onPounceLaunch(x: Float, y: Float) {}
     fun onPounceLand(x: Float, y: Float, radius: Float) {}
+    // Region 2: Buzul Cadısı
+    fun onIceVolleyFire(x: Float, y: Float, count: Int) {}
+    fun onFrostBurstDetonate(x: Float, y: Float, radius: Float) {}
+    fun onIceShieldActivated(x: Float, y: Float, shieldHp: Float) {}
+    fun onIceShieldBroken(x: Float, y: Float) {}
+    // Region 3: Kızıl Gulyabani
+    fun onBurrowStart(x: Float, y: Float) {}
+    fun onBurrowSlam(x: Float, y: Float, radius: Float) {}
+    fun onCleaveImpact(x: Float, y: Float, dirX: Float, dirY: Float) {}
+    fun onSummonMinions(type: EnemyType, count: Int, maxCap: Int, originX: Float, originY: Float) {}
+    // Region 4: Erlik Gölgesi
+    fun onSummonEchoes(type: EnemyType, count: Int, maxCap: Int, originX: Float, originY: Float) {}
+    fun onShadowJudgmentDetonate(x: Float, y: Float, radius: Float) {}
+    fun onEchoShieldBroken(x: Float, y: Float) {}
+    // Shared
     fun onBossHitPlayer(damage: Float, hitX: Float, hitY: Float) {}
     fun onBossDefeated(x: Float, y: Float) {}
     fun onScreenShake(amount: Float) {}

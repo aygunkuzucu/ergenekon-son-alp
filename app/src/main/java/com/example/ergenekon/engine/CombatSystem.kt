@@ -31,6 +31,8 @@ class CombatSystem(
         val onImpactRing: (x: Float, y: Float, fromR: Float, toR: Float, width: Float, life: Float, color: Color, crossFlash: Boolean) -> Unit = { _, _, _, _, _, _, _, _ -> },
         val onHitstop: (Float) -> Unit = {},
         val comboDamageMultiplier: () -> Float = { 1f },
+        val bossIgnoreDamage: (EnemyEntity) -> Boolean = { false },
+        val bossShieldAbsorb: (EnemyEntity, Float) -> Float = { _, dmg -> dmg },
     )
 
     fun resolve(
@@ -77,7 +79,24 @@ class CombatSystem(
 
                         val isCrit = random.nextFloat() < 0.14f
                         val comboMult = callbacks.comboDamageMultiplier()
-                        val finalDamage = slash.damage * comboMult * if (isCrit) 1.5f else 1f
+                        val rawDamage = slash.damage * comboMult * if (isCrit) 1.5f else 1f
+                        if (enemy.isBoss && callbacks.bossIgnoreDamage(enemy)) {
+                            damageTextPool.obtain()?.init(
+                                spawnX = enemy.x,
+                                spawnY = enemy.y - enemy.radius - 6f,
+                                valueText = "IMMUNE",
+                                tint = COLOR_TURQUOISE,
+                                crit = false,
+                                random = random,
+                            )
+                            eIdx--
+                            continue
+                        }
+                        val finalDamage = if (enemy.isBoss) {
+                            callbacks.bossShieldAbsorb(enemy, rawDamage)
+                        } else {
+                            rawDamage
+                        }
                         enemy.hp = (enemy.hp - finalDamage).coerceAtLeast(0f)
                         enemy.hitFlashTimer = if (isCrit) 0.18f else 0.13f
 

@@ -4,7 +4,12 @@ import com.example.ergenekon.config.GameConfig
 import com.example.ergenekon.engine.EnemyEntity
 import com.example.ergenekon.engine.PlayerEntity
 import com.example.ergenekon.model.EnemyType
+import com.example.ergenekon.model.RegionCatalog
 import com.example.ergenekon.model.StageDef
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
 import kotlin.random.Random
@@ -13,12 +18,11 @@ import kotlin.random.Random
  * Decoupled, allocation-free boss combat controller driven by GameEngine's single
  * delta-time simulation loop.
  *
- * Fully implements DEMİR KURT (Stage 1: IRON WOLF) with three distinct combat phases,
- * readable telegraphs, locked attack directions, fair hitboxes, per-attack hit tracking,
- * recovery windows, and safe pause/resume/death/restart resets.
- *
- * Other stage bosses (Stages 2–4) reuse this controller with a standard stalking + charge
- * profile until their dedicated Phase 3.x encounters are implemented.
+ * Distinct three-phase identities for all four Ancient Regions:
+ * - Region 1: DEMİR KURT (preserved verbatim from Phase 3: Charge, Shockwave, Pounce)
+ * - Region 2: BUZUL CADISI (Ice Volley projectiles, Frozen Zones, Frost Burst, Breakable Ice Shield)
+ * - Region 3: KIZIL GULYABANİ (Burrow Underground & Slam, Heavy Arc Cleave, Capped Minion Summon)
+ * - Region 4: ERLİK GÖLGESİ (Destructible Spectral Echoes, Echo-Linked Invulnerability, Shadow Judgments)
  */
 class BossController(
     private val random: Random = Random.Default,
@@ -43,7 +47,7 @@ class BossController(
     private var phase3Triggered: Boolean = false
     private var defeatDispatched: Boolean = false
 
-    // Attack cooldown timers (tick down only while IDLE or recovering safely)
+    // Attack cooldown timers (shared slots reused cleanly across boss profiles)
     var chargeCooldownTimer: Float = 0f
         private set
     var shockwaveCooldownTimer: Float = 0f
@@ -53,6 +57,33 @@ class BossController(
     var globalAttackDelay: Float = 0f
         private set
     private var lastAttackType: BossAttackType = BossAttackType.NONE
+
+    // Region 2 (Buzul Cadısı) breakable ice shield state
+    var shieldHp: Float = 0f
+        private set
+    var shieldMaxHp: Float = 0f
+        private set
+    var shieldTimer: Float = 0f
+        private set
+    val isShieldActive: Boolean
+        get() = profile == BossProfile.BUZUL_CADISI && shieldHp > 0f && shieldTimer > 0f
+
+    // Region 3 (Kızıl Gulyabani) burrow underground state
+    var isBurrowed: Boolean = false
+        private set
+
+    // Region 4 (Erlik Gölgesi) spectral echo & controlled invulnerability state
+    var activeEchoCount: Int = 0
+        private set
+    var invulnerableTimer: Float = 0f
+        private set
+    var isInvulnerable: Boolean = false
+        private set
+    private var wasEchoInvulnerable: Boolean = false
+
+    // Pre-allocated projectile & ground zone pools (zero per-frame allocations)
+    val projectiles: Array<BossProjectile> = Array(MAX_BOSS_PROJECTILES) { BossProjectile() }
+    val zones: Array<BossZone> = Array(MAX_BOSS_ZONES) { BossZone() }
 
     // Reusable zero-allocation attack telegraph / active hitbox snapshot
     val attack: BossAttackSnapshot = BossAttackSnapshot()
@@ -88,6 +119,16 @@ class BossController(
         pounceCooldownTimer = 0f
         globalAttackDelay = 0f
         lastAttackType = BossAttackType.NONE
+        shieldHp = 0f
+        shieldMaxHp = 0f
+        shieldTimer = 0f
+        isBurrowed = false
+        activeEchoCount = 0
+        invulnerableTimer = 0f
+        isInvulnerable = false
+        wasEchoInvulnerable = false
+        for (i in projectiles.indices) projectiles[i].clear()
+        for (i in zones.indices) zones[i].clear()
         attack.clear()
     }
 
@@ -99,24 +140,98 @@ class BossController(
         if (isEncounterActive) return false
         reset()
 
-        val demirKurt = stageDef.stageNumber == 1 || stageDef.bossType == EnemyType.KARABURA
+        val regionProfile = RegionCatalog.forStage(stageDef.stageNumber).bossProfile
+        val resolvedProfile = if (stageDef.stageNumber == 1) BossProfile.DEMIR_KURT else regionProfile
+
         activeBoss = boss
         activeBossId = boss.id
-        isDemirKurtEncounter = demirKurt
-        profile = if (demirKurt) BossProfile.DEMIR_KURT else BossProfile.STANDARD_STAGE_BOSS
+        profile = resolvedProfile
+        isDemirKurtEncounter = resolvedProfile == BossProfile.DEMIR_KURT
         phase = BossPhase.PHASE_1_IRON_HUNTER
         boss.bossSkipContactDamage = false
 
         globalAttackDelay = DemirKurtConfig.INITIAL_ATTACK_DELAY_SEC
-        chargeCooldownTimer = 1.6f
-        shockwaveCooldownTimer = 2.8f
-        pounceCooldownTimer = 2.2f
+        when (resolvedProfile) {
+            BossProfile.DEMIR_KURT -> {
+                chargeCooldownTimer = 1.6f
+                shockwaveCooldownTimer = 2.8f
+                pounceCooldownTimer = 2.2f
+            }
+            BossProfile.BUZUL_CADISI -> {
+                chargeCooldownTimer = 1.2f    // Ice Volley
+                shockwaveCooldownTimer = 2.6f // Frost Burst
+                pounceCooldownTimer = 3.8f    // Ice Shield
+            }
+            BossProfile.KIZIL_GULYABANI -> {
+                chargeCooldownTimer = 1.4f    // Heavy Cleave
+                shockwaveCooldownTimer = 2.5f // Burrow Slam
+                pounceCooldownTimer = 4.5f    // Summon Minions
+            }
+            BossProfile.ERLIK_GOLGESI -> {
+                chargeCooldownTimer = 1.1f    // Shadow Judgment
+                shockwaveCooldownTimer = 2.2f // Summon Echoes
+                pounceCooldownTimer = 5.0f    // Combo Judgment Wave
+            }
+            BossProfile.STANDARD_STAGE_BOSS -> {
+                chargeCooldownTimer = 1.8f
+                shockwaveCooldownTimer = 99f
+                pounceCooldownTimer = 99f
+            }
+        }
         return true
     }
 
     /**
-     * Immediately halts all attacks, telegraphs, and hitboxes when the boss dies.
-     * Guarded so defeat callbacks fire at most once per encounter.
+     * Returns true when incoming damage must be ignored (e.g., Crimson Ghoul burrowed underground,
+     * or Shadow of Erlik protected by active Spectral Echoes).
+     */
+    fun shouldIgnoreDamage(enemy: EnemyEntity): Boolean {
+        if (!enemy.isBoss || enemy.id != activeBossId) return false
+        return isBurrowed || isInvulnerable
+    }
+
+    /**
+     * Absorbs incoming damage into Buzul Cadısı's breakable ice shield first.
+     * Returns remaining damage that should pass through to HP.
+     */
+    fun absorbShieldDamage(enemy: EnemyEntity, incomingDamage: Float): Float {
+        if (!enemy.isBoss || enemy.id != activeBossId) return incomingDamage
+        if (!isShieldActive || incomingDamage <= 0f || !incomingDamage.isFinite()) return incomingDamage
+
+        val absorbed = minOf(shieldHp, incomingDamage)
+        shieldHp = (shieldHp - absorbed).coerceAtLeast(0f)
+        val overflow = (incomingDamage - absorbed).coerceAtLeast(0f)
+        if (shieldHp <= 0f) {
+            shieldTimer = 0f
+            callbacks?.onIceShieldBroken(enemy.x, enemy.y)
+            callbacks?.onScreenShake(8.5f)
+            // Shattering the ice shield rewards the player with a generous stunned vulnerable window
+            enterRecovery(enemy, BuzulCadisiConfig.SHIELD_BREAK_STUN_SEC)
+        }
+        return overflow
+    }
+
+    /**
+     * Syncs the active count of living Spectral Echoes (Region 4).
+     * When all echoes are shattered while Erlik is shielded, invulnerability breaks immediately!
+     */
+    fun syncEchoCount(count: Int) {
+        val safeCount = count.coerceAtLeast(0)
+        activeEchoCount = safeCount
+        if (profile != BossProfile.ERLIK_GOLGESI) return
+        val boss = activeBoss ?: return
+        if (wasEchoInvulnerable && safeCount == 0 && boss.active && boss.hp > 0f) {
+            wasEchoInvulnerable = false
+            isInvulnerable = false
+            invulnerableTimer = 0f
+            callbacks?.onEchoShieldBroken(boss.x, boss.y)
+            callbacks?.onScreenShake(9.5f)
+            enterRecovery(boss, ErlikGolgesiConfig.ECHO_BREAK_STUN_SEC)
+        }
+    }
+
+    /**
+     * Immediately halts all attacks, telegraphs, projectiles, zones, and hitboxes when the boss dies.
      */
     fun onBossDefeated() {
         val boss = activeBoss
@@ -125,6 +240,16 @@ class BossController(
         boss?.bossSkipContactDamage = false
         attack.clear()
         phaseBannerTimer = 0f
+        shieldHp = 0f
+        shieldMaxHp = 0f
+        shieldTimer = 0f
+        isBurrowed = false
+        isInvulnerable = false
+        invulnerableTimer = 0f
+        wasEchoInvulnerable = false
+        activeEchoCount = 0
+        for (i in projectiles.indices) projectiles[i].clear()
+        for (i in zones.indices) zones[i].clear()
         activeBoss = null
         activeBossId = -1
         if (!defeatDispatched) {
@@ -133,10 +258,6 @@ class BossController(
         }
     }
 
-    /**
-     * Advances boss phase checks, movement, attack state machine, and fair hitbox resolution.
-     * Strictly respects delta-time safety, boss death, and stage-clear freeze.
-     */
     fun update(
         rawDt: Float,
         player: PlayerEntity,
@@ -157,6 +278,33 @@ class BossController(
         if (boss.hp <= 0f || stageClearPending || defeatDispatched) {
             onBossDefeated()
             return
+        }
+
+        // Always update active boss projectiles & ground zones
+        updateProjectiles(dt, player)
+        updateZones(dt, player)
+
+        // Tick down Frost Witch ice shield duration
+        if (shieldTimer > 0f) {
+            shieldTimer = (shieldTimer - dt).coerceAtLeast(0f)
+            if (shieldTimer <= 0f) {
+                shieldHp = 0f
+            }
+        }
+
+        // Tick down Erlik's controlled invulnerability fail-safe timer
+        if (profile == BossProfile.ERLIK_GOLGESI && isInvulnerable) {
+            invulnerableTimer = (invulnerableTimer - dt).coerceAtLeast(0f)
+            if (activeEchoCount <= 0 || invulnerableTimer <= 0f) {
+                val brokeByEchoes = activeEchoCount <= 0
+                isInvulnerable = false
+                wasEchoInvulnerable = false
+                invulnerableTimer = 0f
+                if (brokeByEchoes) {
+                    callbacks?.onEchoShieldBroken(boss.x, boss.y)
+                    enterRecovery(boss, ErlikGolgesiConfig.ECHO_BREAK_STUN_SEC)
+                }
+            }
         }
 
         // 1. Evaluate HP thresholds for exact-once phase transitions
@@ -180,7 +328,8 @@ class BossController(
 
         // 4. Always apply knockback decay & clamp boss inside arena boundaries
         val decay = (1f - 9.5f * dt).coerceAtLeast(0f)
-        if (attack.type != BossAttackType.POUNCE || attack.state != BossAttackState.ACTIVE) {
+        val airborne = attack.type == BossAttackType.POUNCE && attack.state == BossAttackState.ACTIVE
+        if (!airborne && !isBurrowed) {
             val kbX = boss.knockVx.coerceIn(-220f, 220f)
             val kbY = boss.knockVy.coerceIn(-220f, 220f)
             boss.x += kbX * dt
@@ -199,8 +348,11 @@ class BossController(
             phase2Triggered = true
             phase = BossPhase.PHASE_2_BLOOD_MOON
             phaseBannerTimer = DemirKurtConfig.PHASE_BANNER_DURATION_SEC
-            shockwaveCooldownTimer = 1.2f // Introduce Blood Moon shockwave soon after transition
-            chargeCooldownTimer = minOf(chargeCooldownTimer, 1.5f)
+            shockwaveCooldownTimer = minOf(shockwaveCooldownTimer, 1.2f)
+            chargeCooldownTimer = minOf(chargeCooldownTimer, 1.4f)
+            if (profile == BossProfile.BUZUL_CADISI || profile == BossProfile.ERLIK_GOLGESI) {
+                pounceCooldownTimer = minOf(pounceCooldownTimer, 1.0f)
+            }
             callbacks?.onPhaseTransition(phase, boss.x, boss.y)
             callbacks?.onScreenShake(9f)
         }
@@ -208,9 +360,9 @@ class BossController(
             phase3Triggered = true
             phase = BossPhase.PHASE_3_ANCIENT_FURY
             phaseBannerTimer = DemirKurtConfig.PHASE_BANNER_DURATION_SEC
-            pounceCooldownTimer = 1.0f // Showcase Ancient Fury pounce promptly
-            shockwaveCooldownTimer = minOf(shockwaveCooldownTimer, 1.8f)
-            chargeCooldownTimer = minOf(chargeCooldownTimer, 1.2f)
+            pounceCooldownTimer = minOf(pounceCooldownTimer, 0.9f)
+            shockwaveCooldownTimer = minOf(shockwaveCooldownTimer, 1.3f)
+            chargeCooldownTimer = minOf(chargeCooldownTimer, 1.0f)
             callbacks?.onPhaseTransition(phase, boss.x, boss.y)
             callbacks?.onScreenShake(11f)
         }
@@ -222,21 +374,36 @@ class BossController(
         val dy = player.y - boss.y
         val dist = hypot(dx, dy)
 
-        // Phase-scaled stalking movement (respects controlled slow multiplier)
         val phaseSpeedMult = when (phase) {
             BossPhase.PHASE_1_IRON_HUNTER -> 1.0f
             BossPhase.PHASE_2_BLOOD_MOON -> DemirKurtConfig.PHASE_2_SPEED_MULT
             BossPhase.PHASE_3_ANCIENT_FURY -> DemirKurtConfig.PHASE_3_SPEED_MULT
         }
-        val moveSpeed = DemirKurtConfig.BASE_MOVE_SPEED * phaseSpeedMult * boss.slowMultiplier
-        if (dist > 8f) {
+        val baseSpd = when (profile) {
+            BossProfile.DEMIR_KURT -> DemirKurtConfig.BASE_MOVE_SPEED
+            BossProfile.BUZUL_CADISI -> BuzulCadisiConfig.BASE_MOVE_SPEED
+            BossProfile.KIZIL_GULYABANI -> KizilGulyabaniConfig.BASE_MOVE_SPEED
+            BossProfile.ERLIK_GOLGESI -> ErlikGolgesiConfig.BASE_MOVE_SPEED
+            BossProfile.STANDARD_STAGE_BOSS -> DemirKurtConfig.BASE_MOVE_SPEED
+        }
+        val moveSpeed = baseSpd * phaseSpeedMult * boss.slowMultiplier
+
+        if (profile == BossProfile.BUZUL_CADISI && dist > 1f) {
+            // Frost Witch kites politely at mid-range to highlight her projectile identity
+            val dir = when {
+                dist < BuzulCadisiConfig.PREFERRED_MIN_DIST -> -0.75f
+                dist > BuzulCadisiConfig.PREFERRED_MAX_DIST -> 1.0f
+                else -> 0.15f
+            }
+            boss.x += (dx / dist) * moveSpeed * dir * dt
+            boss.y += (dy / dist) * moveSpeed * dir * dt
+        } else if (dist > 8f) {
             boss.x += (dx / dist) * moveSpeed * dt
             boss.y += (dy / dist) * moveSpeed * dt
         }
         if (dx > 2f) boss.facingRight = true
         else if (dx < -2f) boss.facingRight = false
 
-        // Don't start attacks if global delay hasn't elapsed or player is dead
         if (globalAttackDelay > 0f || !player.isAlive()) return
 
         val chosen = chooseNextAttack(dist)
@@ -246,12 +413,17 @@ class BossController(
     }
 
     private fun chooseNextAttack(distToPlayer: Float): BossAttackType {
-        // Non-Demir Kurt placeholder profile uses only fair telegraphed charge
-        if (profile != BossProfile.DEMIR_KURT) {
-            return if (chargeCooldownTimer <= 0f) BossAttackType.CHARGE else BossAttackType.NONE
+        return when (profile) {
+            BossProfile.DEMIR_KURT -> chooseDemirKurtAttack(distToPlayer)
+            BossProfile.BUZUL_CADISI -> chooseBuzulCadisiAttack()
+            BossProfile.KIZIL_GULYABANI -> chooseKizilGulyabaniAttack(distToPlayer)
+            BossProfile.ERLIK_GOLGESI -> chooseErlikGolgesiAttack()
+            BossProfile.STANDARD_STAGE_BOSS -> if (chargeCooldownTimer <= 0f) BossAttackType.CHARGE else BossAttackType.NONE
         }
+    }
 
-        // Phase 3: Prioritize Pounce when at medium/long range, mix Shockwave & Charge
+    // Preserved verbatim from Phase 3
+    private fun chooseDemirKurtAttack(distToPlayer: Float): BossAttackType {
         if (phase == BossPhase.PHASE_3_ANCIENT_FURY) {
             if (pounceCooldownTimer <= 0f &&
                 distToPlayer >= DemirKurtConfig.POUNCE_TRIGGER_MIN_DIST &&
@@ -272,8 +444,6 @@ class BossController(
             if (shockwaveCooldownTimer <= 0f) return BossAttackType.SHOCKWAVE
             return BossAttackType.NONE
         }
-
-        // Phase 2: Alternate Shockwave (when player is close/mid) and faster Charge
         if (phase == BossPhase.PHASE_2_BLOOD_MOON) {
             if (shockwaveCooldownTimer <= 0f &&
                 (distToPlayer <= DemirKurtConfig.SHOCKWAVE_CONFIG.radius * 1.15f || lastAttackType == BossAttackType.CHARGE)
@@ -283,9 +453,49 @@ class BossController(
             if (chargeCooldownTimer <= 0f) return BossAttackType.CHARGE
             return BossAttackType.NONE
         }
-
-        // Phase 1: Iron Hunter uses readable locked forward Charge
         return if (chargeCooldownTimer <= 0f) BossAttackType.CHARGE else BossAttackType.NONE
+    }
+
+    private fun chooseBuzulCadisiAttack(): BossAttackType {
+        if (phase != BossPhase.PHASE_1_IRON_HUNTER && pounceCooldownTimer <= 0f && !isShieldActive) {
+            return BossAttackType.ICE_SHIELD
+        }
+        if (shockwaveCooldownTimer <= 0f && lastAttackType != BossAttackType.FROST_BURST) {
+            return BossAttackType.FROST_BURST
+        }
+        if (chargeCooldownTimer <= 0f) {
+            return BossAttackType.ICE_VOLLEY
+        }
+        if (shockwaveCooldownTimer <= 0f) return BossAttackType.FROST_BURST
+        return BossAttackType.NONE
+    }
+
+    private fun chooseKizilGulyabaniAttack(distToPlayer: Float): BossAttackType {
+        if (phase != BossPhase.PHASE_1_IRON_HUNTER && pounceCooldownTimer <= 0f && lastAttackType != BossAttackType.SUMMON_MINIONS) {
+            return BossAttackType.SUMMON_MINIONS
+        }
+        if (shockwaveCooldownTimer <= 0f && lastAttackType != BossAttackType.BURROW_SLAM) {
+            return BossAttackType.BURROW_SLAM
+        }
+        if (chargeCooldownTimer <= 0f && distToPlayer <= KizilGulyabaniConfig.HEAVY_CLEAVE_CONFIG.radius * 1.65f) {
+            return BossAttackType.HEAVY_CLEAVE
+        }
+        if (shockwaveCooldownTimer <= 0f) return BossAttackType.BURROW_SLAM
+        if (chargeCooldownTimer <= 0f) return BossAttackType.HEAVY_CLEAVE
+        return BossAttackType.NONE
+    }
+
+    private fun chooseErlikGolgesiAttack(): BossAttackType {
+        if (phase != BossPhase.PHASE_1_IRON_HUNTER && shockwaveCooldownTimer <= 0f && activeEchoCount == 0) {
+            return BossAttackType.SUMMON_ECHOES
+        }
+        if (chargeCooldownTimer <= 0f) {
+            return BossAttackType.SHADOW_JUDGMENT
+        }
+        if (shockwaveCooldownTimer <= 0f && activeEchoCount < ErlikGolgesiConfig.MAX_ACTIVE_ECHOES) {
+            return BossAttackType.SUMMON_ECHOES
+        }
+        return BossAttackType.NONE
     }
 
     private fun beginTelegraph(type: BossAttackType, boss: EnemyEntity, player: PlayerEntity) {
@@ -308,6 +518,7 @@ class BossController(
         else if (nx < -0.05f) boss.facingRight = false
 
         when (type) {
+            // --- Region 1: Demir Kurt ---
             BossAttackType.CHARGE -> {
                 val cfg = DemirKurtConfig.CHARGE_CONFIG
                 attack.duration = when (phase) {
@@ -326,10 +537,7 @@ class BossController(
             }
             BossAttackType.SHOCKWAVE -> {
                 val cfg = DemirKurtConfig.SHOCKWAVE_CONFIG
-                attack.duration = when (phase) {
-                    BossPhase.PHASE_3_ANCIENT_FURY -> cfg.telegraphDuration * 0.88f
-                    else -> cfg.telegraphDuration
-                }
+                attack.duration = if (phase == BossPhase.PHASE_3_ANCIENT_FURY) cfg.telegraphDuration * 0.88f else cfg.telegraphDuration
                 attack.maxRadius = cfg.radius
                 attack.currentRadius = 0f
                 callbacks?.onShockwaveTelegraph(boss.x, boss.y, cfg.radius)
@@ -347,20 +555,111 @@ class BossController(
                 attack.jumpHeight = 0f
                 callbacks?.onPounceTelegraph(tx, ty, cfg.radius)
             }
-            BossAttackType.NONE -> {
-                attack.clear()
+            // --- Region 2: Buzul Cadısı ---
+            BossAttackType.ICE_VOLLEY -> {
+                val cfg = BuzulCadisiConfig.ICE_VOLLEY_CONFIG
+                attack.duration = if (phase == BossPhase.PHASE_3_ANCIENT_FURY) cfg.telegraphDuration * 0.82f else cfg.telegraphDuration
+                attack.dirX = nx
+                attack.dirY = ny
+                attack.targetX = player.x
+                attack.targetY = player.y
+                attack.laneLength = 260f
+                attack.laneHalfWidth = 18f
+                callbacks?.onChargeTelegraph(boss.x, boss.y, nx, ny)
             }
+            BossAttackType.FROST_BURST -> {
+                val cfg = BuzulCadisiConfig.FROST_BURST_CONFIG
+                attack.duration = cfg.telegraphDuration
+                val tx = clampArenaX(player.x, cfg.radius * 0.5f)
+                val ty = clampArenaY(player.y, cfg.radius * 0.5f)
+                attack.targetX = tx
+                attack.targetY = ty
+                attack.maxRadius = cfg.radius
+                attack.currentRadius = 0f
+                callbacks?.onShockwaveTelegraph(tx, ty, cfg.radius)
+            }
+            BossAttackType.ICE_SHIELD -> {
+                val cfg = BuzulCadisiConfig.ICE_SHIELD_CONFIG
+                attack.duration = cfg.telegraphDuration
+                attack.maxRadius = cfg.radius
+                attack.currentRadius = 0f
+                callbacks?.onShockwaveTelegraph(boss.x, boss.y, cfg.radius)
+            }
+            // --- Region 3: Kızıl Gulyabani ---
+            BossAttackType.HEAVY_CLEAVE -> {
+                val cfg = KizilGulyabaniConfig.HEAVY_CLEAVE_CONFIG
+                attack.duration = if (phase == BossPhase.PHASE_3_ANCIENT_FURY) cfg.telegraphDuration * 0.85f else cfg.telegraphDuration
+                attack.dirX = nx
+                attack.dirY = ny
+                attack.maxRadius = cfg.radius
+                attack.arcHalfAngle = KizilGulyabaniConfig.CLEAVE_ARC_HALF_RAD
+                callbacks?.onChargeTelegraph(boss.x, boss.y, nx, ny)
+            }
+            BossAttackType.BURROW_SLAM -> {
+                val cfg = KizilGulyabaniConfig.BURROW_SLAM_CONFIG
+                attack.duration = cfg.telegraphDuration
+                val tx = clampArenaX(player.x, cfg.radius * 0.5f)
+                val ty = clampArenaY(player.y, cfg.radius * 0.5f)
+                attack.targetX = tx
+                attack.targetY = ty
+                attack.maxRadius = cfg.radius
+                attack.currentRadius = 0f
+                callbacks?.onBurrowStart(boss.x, boss.y)
+            }
+            BossAttackType.SUMMON_MINIONS -> {
+                val cfg = KizilGulyabaniConfig.SUMMON_CONFIG
+                attack.duration = cfg.telegraphDuration
+                attack.maxRadius = cfg.radius
+                attack.currentRadius = 0f
+                callbacks?.onShockwaveTelegraph(boss.x, boss.y, cfg.radius)
+            }
+            // --- Region 4: Erlik Gölgesi ---
+            BossAttackType.SHADOW_JUDGMENT -> {
+                val cfg = ErlikGolgesiConfig.SHADOW_JUDGMENT_CONFIG
+                attack.duration = cfg.telegraphDuration
+                val tx = clampArenaX(player.x, cfg.radius * 0.45f)
+                val ty = clampArenaY(player.y, cfg.radius * 0.45f)
+                attack.targetX = tx
+                attack.targetY = ty
+                attack.maxRadius = cfg.radius
+                attack.currentRadius = 0f
+                callbacks?.onShockwaveTelegraph(tx, ty, cfg.radius)
+                // Phase 3 places two additional offset judgment zones for multi-zone pressure
+                val extraZones = if (phase == BossPhase.PHASE_3_ANCIENT_FURY) 2 else if (phase == BossPhase.PHASE_2_BLOOD_MOON) 1 else 0
+                for (k in 0 until extraZones) {
+                    val ang = random.nextFloat() * TWO_PI
+                    val offDist = 165f + random.nextFloat() * 75f
+                    val zx = clampArenaX(player.x + cos(ang) * offDist, cfg.radius * 0.5f)
+                    val zy = clampArenaY(player.y + sin(ang) * offDist, cfg.radius * 0.5f)
+                    spawnZone(
+                        kind = BossZoneKind.SHADOW_JUDGMENT,
+                        x = zx,
+                        y = zy,
+                        radius = cfg.radius * 0.92f,
+                        telegraphSec = cfg.telegraphDuration + k * 0.16f,
+                        activeSec = cfg.activeDuration,
+                        damage = cfg.damage * 0.85f,
+                    )
+                }
+            }
+            BossAttackType.SUMMON_ECHOES, BossAttackType.ECHO_SHIELD -> {
+                val cfg = ErlikGolgesiConfig.SUMMON_ECHOES_CONFIG
+                attack.duration = cfg.telegraphDuration
+                attack.maxRadius = cfg.radius
+                attack.currentRadius = 0f
+                callbacks?.onShockwaveTelegraph(boss.x, boss.y, cfg.radius)
+            }
+            BossAttackType.NONE -> attack.clear()
         }
     }
 
     private fun updateTelegraph(dt: Float, boss: EnemyEntity, player: PlayerEntity) {
-        // ZERO attack damage is dealt during the telegraph window
+        // Strictly ZERO attack damage during any telegraph window
         attack.timer += dt
         val p = attack.progress
 
         when (attack.type) {
             BossAttackType.CHARGE -> {
-                // Softly track early in wind-up, then strictly lock direction for fair dodging
                 if (!attack.directionLocked) {
                     if (p < DemirKurtConfig.CHARGE_LOCK_EARLY_RATIO) {
                         val dx = player.x - boss.x
@@ -379,9 +678,7 @@ class BossController(
                 attack.originY = boss.y
                 attack.targetX = boss.x + attack.dirX * attack.laneLength
                 attack.targetY = boss.y + attack.dirY * attack.laneLength
-
                 if (attack.timer >= attack.duration) {
-                    // Guarantee direction lock at start of charge lunge
                     attack.directionLocked = true
                     attack.state = BossAttackState.ACTIVE
                     attack.timer = 0f
@@ -394,7 +691,6 @@ class BossController(
                 }
             }
             BossAttackType.SHOCKWAVE -> {
-                // Telegraph stays anchored to Demir Kurt and fills warning ring up to maxRadius
                 attack.originX = boss.x
                 attack.originY = boss.y
                 attack.currentRadius = attack.maxRadius * p
@@ -410,7 +706,6 @@ class BossController(
                 }
             }
             BossAttackType.POUNCE -> {
-                // Ground landing reticle stays strictly locked on the intended landing spot
                 attack.originX = boss.x
                 attack.originY = boss.y
                 attack.currentRadius = attack.maxRadius * p
@@ -426,7 +721,236 @@ class BossController(
                     callbacks?.onPounceLaunch(boss.x, boss.y)
                 }
             }
+            BossAttackType.ICE_VOLLEY -> {
+                val dx = player.x - boss.x
+                val dy = player.y - boss.y
+                val dist = hypot(dx, dy)
+                if (dist > DemirKurtConfig.MIN_DIR_LENGTH) {
+                    attack.dirX = dx / dist
+                    attack.dirY = dy / dist
+                }
+                attack.originX = boss.x
+                attack.originY = boss.y
+                if (attack.timer >= attack.duration) {
+                    attack.state = BossAttackState.ACTIVE
+                    attack.timer = 0f
+                    attack.duration = BuzulCadisiConfig.ICE_VOLLEY_CONFIG.activeDuration
+                    fireIceVolley(boss)
+                }
+            }
+            BossAttackType.FROST_BURST -> {
+                attack.currentRadius = attack.maxRadius * p
+                if (attack.timer >= attack.duration) {
+                    attack.state = BossAttackState.ACTIVE
+                    attack.timer = 0f
+                    attack.duration = BuzulCadisiConfig.FROST_BURST_CONFIG.activeDuration
+                    attack.hasHitPlayer = false
+                    detonateFrostBurst(player)
+                }
+            }
+            BossAttackType.ICE_SHIELD -> {
+                attack.originX = boss.x
+                attack.originY = boss.y
+                attack.currentRadius = attack.maxRadius * p
+                if (attack.timer >= attack.duration) {
+                    shieldMaxHp = (boss.maxHp * BuzulCadisiConfig.SHIELD_MAX_HP_RATIO).coerceAtLeast(80f)
+                    shieldHp = shieldMaxHp
+                    shieldTimer = BuzulCadisiConfig.SHIELD_DURATION_SEC
+                    callbacks?.onIceShieldActivated(boss.x, boss.y, shieldHp)
+                    callbacks?.onScreenShake(6f)
+                    pounceCooldownTimer = BuzulCadisiConfig.ICE_SHIELD_CONFIG.cooldown
+                    enterRecovery(boss, BuzulCadisiConfig.ICE_SHIELD_CONFIG.recoveryDuration)
+                }
+            }
+            BossAttackType.HEAVY_CLEAVE -> {
+                attack.originX = boss.x
+                attack.originY = boss.y
+                attack.currentRadius = attack.maxRadius * p
+                if (attack.timer >= attack.duration) {
+                    attack.state = BossAttackState.ACTIVE
+                    attack.timer = 0f
+                    attack.duration = KizilGulyabaniConfig.HEAVY_CLEAVE_CONFIG.activeDuration
+                    attack.hasHitPlayer = false
+                    executeHeavyCleave(boss, player)
+                }
+            }
+            BossAttackType.BURROW_SLAM -> {
+                attack.originX = boss.x
+                attack.originY = boss.y
+                attack.currentRadius = attack.maxRadius * 0.45f * p
+                if (attack.timer >= attack.duration) {
+                    isBurrowed = true
+                    boss.bossSkipContactDamage = true
+                    attack.state = BossAttackState.ACTIVE
+                    attack.timer = 0f
+                    attack.duration = KizilGulyabaniConfig.BURROW_SLAM_CONFIG.activeDuration
+                    attack.hasHitPlayer = false
+                    attack.impactTriggered = false
+                }
+            }
+            BossAttackType.SUMMON_MINIONS -> {
+                attack.originX = boss.x
+                attack.originY = boss.y
+                attack.currentRadius = attack.maxRadius * p
+                if (attack.timer >= attack.duration) {
+                    callbacks?.onSummonMinions(
+                        EnemyType.STEPPE_RAIDER,
+                        KizilGulyabaniConfig.MINIONS_PER_SUMMON,
+                        KizilGulyabaniConfig.MAX_ACTIVE_MINIONS,
+                        boss.x,
+                        boss.y,
+                    )
+                    callbacks?.onScreenShake(7f)
+                    pounceCooldownTimer = KizilGulyabaniConfig.SUMMON_CONFIG.cooldown
+                    enterRecovery(boss, KizilGulyabaniConfig.SUMMON_CONFIG.recoveryDuration)
+                }
+            }
+            BossAttackType.SHADOW_JUDGMENT -> {
+                attack.currentRadius = attack.maxRadius * p
+                if (attack.timer >= attack.duration) {
+                    attack.state = BossAttackState.ACTIVE
+                    attack.timer = 0f
+                    attack.duration = ErlikGolgesiConfig.SHADOW_JUDGMENT_CONFIG.activeDuration
+                    attack.hasHitPlayer = false
+                    detonateShadowJudgment(player)
+                }
+            }
+            BossAttackType.SUMMON_ECHOES, BossAttackType.ECHO_SHIELD -> {
+                attack.originX = boss.x
+                attack.originY = boss.y
+                attack.currentRadius = attack.maxRadius * p
+                if (attack.timer >= attack.duration) {
+                    callbacks?.onSummonEchoes(
+                        EnemyType.SHADOW_WRAITH,
+                        ErlikGolgesiConfig.MAX_ACTIVE_ECHOES,
+                        ErlikGolgesiConfig.MAX_ACTIVE_ECHOES,
+                        boss.x,
+                        boss.y,
+                    )
+                    if (phase != BossPhase.PHASE_1_IRON_HUNTER) {
+                        isInvulnerable = true
+                        wasEchoInvulnerable = true
+                        invulnerableTimer = ErlikGolgesiConfig.MAX_INVULN_DURATION_SEC
+                        // Ensure sync doesn't break on the exact spawn tick before GameEngine counts them
+                        activeEchoCount = maxOf(activeEchoCount, 1)
+                    }
+                    callbacks?.onScreenShake(8f)
+                    shockwaveCooldownTimer = ErlikGolgesiConfig.SUMMON_ECHOES_CONFIG.cooldown
+                    enterRecovery(boss, ErlikGolgesiConfig.SUMMON_ECHOES_CONFIG.recoveryDuration)
+                }
+            }
             BossAttackType.NONE -> attack.clear()
+        }
+    }
+
+    private fun fireIceVolley(boss: EnemyEntity) {
+        val cfg = BuzulCadisiConfig.ICE_VOLLEY_CONFIG
+        val baseAngle = atan2(attack.dirY, attack.dirX)
+        when (phase) {
+            BossPhase.PHASE_3_ANCIENT_FURY -> {
+                val count = 8
+                for (i in 0 until count) {
+                    val ang = baseAngle + (TWO_PI * i / count)
+                    spawnProjectile(
+                        boss.x + cos(ang) * 24f,
+                        boss.y + sin(ang) * 24f,
+                        cos(ang) * (cfg.speed * 1.08f),
+                        sin(ang) * (cfg.speed * 1.08f),
+                        cfg.radius,
+                        cfg.damage,
+                        0xFFBAE6FD,
+                    )
+                }
+                callbacks?.onIceVolleyFire(boss.x, boss.y, count)
+            }
+            BossPhase.PHASE_2_BLOOD_MOON -> {
+                val count = 5
+                for (i in 0 until count) {
+                    val off = (i - 2) * BuzulCadisiConfig.VOLLEY_SPREAD_RAD
+                    val ang = baseAngle + off
+                    spawnProjectile(
+                        boss.x + cos(ang) * 24f,
+                        boss.y + sin(ang) * 24f,
+                        cos(ang) * cfg.speed,
+                        sin(ang) * cfg.speed,
+                        cfg.radius,
+                        cfg.damage,
+                        0xFF7DD3FC,
+                    )
+                }
+                callbacks?.onIceVolleyFire(boss.x, boss.y, count)
+            }
+            BossPhase.PHASE_1_IRON_HUNTER -> {
+                val count = 3
+                for (i in 0 until count) {
+                    val off = (i - 1) * BuzulCadisiConfig.VOLLEY_SPREAD_RAD
+                    val ang = baseAngle + off
+                    spawnProjectile(
+                        boss.x + cos(ang) * 24f,
+                        boss.y + sin(ang) * 24f,
+                        cos(ang) * cfg.speed,
+                        sin(ang) * cfg.speed,
+                        cfg.radius,
+                        cfg.damage,
+                        0xFF38BDF8,
+                    )
+                }
+                callbacks?.onIceVolleyFire(boss.x, boss.y, count)
+            }
+        }
+    }
+
+    private fun detonateFrostBurst(player: PlayerEntity) {
+        val cfg = BuzulCadisiConfig.FROST_BURST_CONFIG
+        callbacks?.onFrostBurstDetonate(attack.targetX, attack.targetY, attack.maxRadius)
+        callbacks?.onScreenShake(8f)
+        if (!attack.hasHitPlayer && player.isAlive() && player.invulnTimer <= 0f) {
+            val dist = hypot(player.x - attack.targetX, player.y - attack.targetY)
+            if (dist <= attack.maxRadius + player.radius * 0.35f) {
+                dealAttackDamage(player, cfg.damage, attack.targetX, attack.targetY)
+            }
+        }
+        // Leave a temporary frozen ground patch that slows movement fairly
+        spawnZone(
+            kind = BossZoneKind.FROZEN_PATCH,
+            x = attack.targetX,
+            y = attack.targetY,
+            radius = attack.maxRadius * 0.90f,
+            telegraphSec = 0f,
+            activeSec = BuzulCadisiConfig.FROZEN_ZONE_DURATION_SEC,
+            damage = 0f,
+            slowMult = BuzulCadisiConfig.FROZEN_ZONE_SLOW_MULT,
+        )
+    }
+
+    private fun executeHeavyCleave(boss: EnemyEntity, player: PlayerEntity) {
+        val cfg = KizilGulyabaniConfig.HEAVY_CLEAVE_CONFIG
+        callbacks?.onCleaveImpact(boss.x, boss.y, attack.dirX, attack.dirY)
+        callbacks?.onScreenShake(8.5f)
+        if (!attack.hasHitPlayer && player.isAlive() && player.invulnTimer <= 0f) {
+            val dx = player.x - boss.x
+            val dy = player.y - boss.y
+            val dist = hypot(dx, dy)
+            if (dist <= attack.maxRadius + player.radius * 0.35f) {
+                val cleaveAngle = atan2(attack.dirY, attack.dirX)
+                val playerAngle = atan2(dy, dx)
+                val delta = abs(wrapAngle(playerAngle - cleaveAngle))
+                if (delta <= attack.arcHalfAngle || dist <= boss.radius + player.radius) {
+                    dealAttackDamage(player, cfg.damage, player.x, player.y)
+                }
+            }
+        }
+    }
+
+    private fun detonateShadowJudgment(player: PlayerEntity) {
+        val cfg = ErlikGolgesiConfig.SHADOW_JUDGMENT_CONFIG
+        callbacks?.onShadowJudgmentDetonate(attack.targetX, attack.targetY, attack.maxRadius)
+        callbacks?.onScreenShake(9.5f)
+        if (!attack.hasHitPlayer && player.isAlive() && player.invulnTimer <= 0f) {
+            val dist = hypot(player.x - attack.targetX, player.y - attack.targetY)
+            if (dist <= attack.maxRadius + player.radius * 0.3f) {
+                dealAttackDamage(player, cfg.damage, attack.targetX, attack.targetY)
+            }
         }
     }
 
@@ -448,7 +972,6 @@ class BossController(
                 boss.y += attack.dirY * dashSpeed * dt
                 val hitWall = clampBossToArenaAndCheckWall(boss)
 
-                // Check fair lane/body hitbox (single hit per lunge)
                 if (!attack.hasHitPlayer && player.isAlive() && player.invulnTimer <= 0f) {
                     val dist = pointToSegmentDistance(
                         px = player.x,
@@ -484,7 +1007,6 @@ class BossController(
                 attack.originY = boss.y
                 attack.currentRadius = attack.maxRadius * p
 
-                // Fair expanding ring hitbox: damages player once if inside the active blast wave
                 if (!attack.hasHitPlayer && player.isAlive() && player.invulnTimer <= 0f) {
                     val dist = hypot(player.x - attack.originX, player.y - attack.originY)
                     val innerR = (attack.currentRadius - DemirKurtConfig.SHOCKWAVE_RING_THICKNESS).coerceAtLeast(0f)
@@ -506,7 +1028,6 @@ class BossController(
             }
             BossAttackType.POUNCE -> {
                 val cfg = DemirKurtConfig.POUNCE_CONFIG
-                // Parabolic leap arc from locked origin to locked target
                 boss.x = attack.originX + (attack.targetX - attack.originX) * p
                 boss.y = attack.originY + (attack.targetY - attack.originY) * p
                 attack.jumpHeight = sin(p * Math.PI).toFloat() * DemirKurtConfig.POUNCE_MAX_JUMP_HEIGHT
@@ -520,7 +1041,6 @@ class BossController(
                     callbacks?.onPounceLand(attack.targetX, attack.targetY, attack.maxRadius)
                     callbacks?.onScreenShake(12f)
 
-                    // Impact hitbox matches the ground landing marker radius EXACTLY
                     if (!attack.hasHitPlayer && player.isAlive() && player.invulnTimer <= 0f) {
                         val dist = hypot(player.x - attack.targetX, player.y - attack.targetY)
                         if (dist <= attack.maxRadius + player.radius * 0.35f) {
@@ -532,12 +1052,172 @@ class BossController(
                     pounceCooldownTimer = cfg.cooldown
                 }
             }
-            BossAttackType.NONE -> attack.clear()
+            BossAttackType.ICE_VOLLEY -> {
+                if (attack.timer >= attack.duration) {
+                    chargeCooldownTimer = when (phase) {
+                        BossPhase.PHASE_3_ANCIENT_FURY -> 2.4f
+                        BossPhase.PHASE_2_BLOOD_MOON -> 3.0f
+                        else -> BuzulCadisiConfig.ICE_VOLLEY_CONFIG.cooldown
+                    }
+                    enterRecovery(boss, BuzulCadisiConfig.ICE_VOLLEY_CONFIG.recoveryDuration)
+                }
+            }
+            BossAttackType.FROST_BURST -> {
+                if (attack.timer >= attack.duration) {
+                    shockwaveCooldownTimer = if (phase == BossPhase.PHASE_3_ANCIENT_FURY) 4.2f else BuzulCadisiConfig.FROST_BURST_CONFIG.cooldown
+                    enterRecovery(boss, BuzulCadisiConfig.FROST_BURST_CONFIG.recoveryDuration)
+                }
+            }
+            BossAttackType.HEAVY_CLEAVE -> {
+                if (attack.timer >= attack.duration) {
+                    chargeCooldownTimer = if (phase == BossPhase.PHASE_3_ANCIENT_FURY) 2.8f else KizilGulyabaniConfig.HEAVY_CLEAVE_CONFIG.cooldown
+                    enterRecovery(boss, KizilGulyabaniConfig.HEAVY_CLEAVE_CONFIG.recoveryDuration)
+                }
+            }
+            BossAttackType.BURROW_SLAM -> {
+                val cfg = KizilGulyabaniConfig.BURROW_SLAM_CONFIG
+                // Track player gently during first 60% of underground burrow, then lock target for fair dodging
+                if (p < 0.60f) {
+                    val dx = player.x - attack.targetX
+                    val dy = player.y - attack.targetY
+                    val d = hypot(dx, dy)
+                    if (d > 4f) {
+                        val step = minOf(d, cfg.speed * 0.72f * dt)
+                        attack.targetX = clampArenaX(attack.targetX + (dx / d) * step, cfg.radius * 0.5f)
+                        attack.targetY = clampArenaY(attack.targetY + (dy / d) * step, cfg.radius * 0.5f)
+                    }
+                }
+                boss.x = attack.targetX
+                boss.y = attack.targetY
+                attack.currentRadius = attack.maxRadius * p
+
+                if (attack.timer >= attack.duration && !attack.impactTriggered) {
+                    attack.impactTriggered = true
+                    isBurrowed = false
+                    boss.bossSkipContactDamage = false
+                    callbacks?.onBurrowSlam(attack.targetX, attack.targetY, attack.maxRadius)
+                    callbacks?.onScreenShake(11.5f)
+                    if (!attack.hasHitPlayer && player.isAlive() && player.invulnTimer <= 0f) {
+                        val dist = hypot(player.x - attack.targetX, player.y - attack.targetY)
+                        if (dist <= attack.maxRadius + player.radius * 0.35f) {
+                            dealAttackDamage(player, cfg.damage, attack.targetX, attack.targetY)
+                        }
+                    }
+                    shockwaveCooldownTimer = if (phase == BossPhase.PHASE_3_ANCIENT_FURY) 5.0f else cfg.cooldown
+                    enterRecovery(boss, cfg.recoveryDuration)
+                }
+            }
+            BossAttackType.SHADOW_JUDGMENT -> {
+                if (attack.timer >= attack.duration) {
+                    chargeCooldownTimer = if (phase == BossPhase.PHASE_3_ANCIENT_FURY) 3.0f else ErlikGolgesiConfig.SHADOW_JUDGMENT_CONFIG.cooldown
+                    enterRecovery(boss, ErlikGolgesiConfig.SHADOW_JUDGMENT_CONFIG.recoveryDuration)
+                }
+            }
+            else -> enterRecovery(boss, 0.6f)
+        }
+    }
+
+    private fun updateProjectiles(dt: Float, player: PlayerEntity) {
+        for (i in projectiles.indices) {
+            val proj = projectiles[i]
+            if (!proj.active) continue
+            proj.x += proj.vx * dt
+            proj.y += proj.vy * dt
+            proj.life += dt
+
+            val outOfBounds = proj.x < -GameConfig.ARENA_HALF_WIDTH + GameConfig.ARENA_WALL_THICKNESS ||
+                proj.x > GameConfig.ARENA_HALF_WIDTH - GameConfig.ARENA_WALL_THICKNESS ||
+                proj.y < -GameConfig.ARENA_HALF_HEIGHT + GameConfig.ARENA_WALL_THICKNESS ||
+                proj.y > GameConfig.ARENA_HALF_HEIGHT - GameConfig.ARENA_WALL_THICKNESS
+            if (proj.life >= proj.maxLife || outOfBounds) {
+                proj.clear()
+                continue
+            }
+
+            if (player.isAlive() && player.invulnTimer <= 0f) {
+                val dist = hypot(player.x - proj.x, player.y - proj.y)
+                if (dist <= proj.radius + player.radius - 2f) {
+                    if (player.takeDamage(proj.damage)) {
+                        callbacks?.onBossHitPlayer(proj.damage, proj.x, proj.y)
+                        callbacks?.onScreenShake(5.5f)
+                    }
+                    proj.clear()
+                }
+            }
+        }
+    }
+
+    private fun updateZones(dt: Float, player: PlayerEntity) {
+        for (i in zones.indices) {
+            val z = zones[i]
+            if (!z.active) continue
+            z.timer += dt
+            val total = z.telegraphDuration + z.activeDuration
+            if (z.timer >= total) {
+                z.clear()
+                continue
+            }
+            if (!z.isTelegraphing) {
+                if (z.kind == BossZoneKind.SHADOW_JUDGMENT && !z.detonated) {
+                    z.detonated = true
+                    callbacks?.onShadowJudgmentDetonate(z.x, z.y, z.radius)
+                    callbacks?.onScreenShake(7.5f)
+                }
+                val dist = hypot(player.x - z.x, player.y - z.y)
+                val inside = dist <= z.radius + player.radius * 0.25f
+                if (inside) {
+                    if (z.slowMultiplier < player.terrainSlowMultiplier) {
+                        player.terrainSlowMultiplier = z.slowMultiplier
+                    }
+                    if (!z.hasHitPlayer && z.damage > 0f && player.isAlive() && player.invulnTimer <= 0f) {
+                        if (player.takeDamage(z.damage)) {
+                            z.hasHitPlayer = true
+                            callbacks?.onBossHitPlayer(z.damage, z.x, z.y)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun spawnProjectile(
+        x: Float,
+        y: Float,
+        vx: Float,
+        vy: Float,
+        radius: Float,
+        damage: Float,
+        colorHex: Long,
+    ) {
+        for (i in projectiles.indices) {
+            if (!projectiles[i].active) {
+                projectiles[i].init(x, y, vx, vy, radius, damage, colorHex = colorHex)
+                return
+            }
+        }
+    }
+
+    private fun spawnZone(
+        kind: BossZoneKind,
+        x: Float,
+        y: Float,
+        radius: Float,
+        telegraphSec: Float,
+        activeSec: Float,
+        damage: Float,
+        slowMult: Float = 1f,
+    ) {
+        for (i in zones.indices) {
+            if (!zones[i].active) {
+                zones[i].init(kind, x, y, radius, telegraphSec, activeSec, damage, slowMult)
+                return
+            }
         }
     }
 
     private fun enterRecovery(boss: EnemyEntity, duration: Float) {
         boss.bossSkipContactDamage = false
+        isBurrowed = false
         attack.state = BossAttackState.RECOVERY
         attack.timer = 0f
         attack.duration = duration.coerceAtLeast(0.25f)
@@ -545,7 +1225,6 @@ class BossController(
     }
 
     private fun updateRecovery(dt: Float, boss: EnemyEntity) {
-        // Demir Kurt pauses briefly in a readable vulnerable stance after every major attack
         boss.bossSkipContactDamage = false
         attack.timer += dt
         if (attack.timer >= attack.duration) {
@@ -593,6 +1272,13 @@ class BossController(
         return safeY.coerceIn(-GameConfig.ARENA_HALF_HEIGHT + margin, GameConfig.ARENA_HALF_HEIGHT - margin)
     }
 
+    private fun wrapAngle(a: Float): Float {
+        var r = a
+        while (r > PI) r -= TWO_PI
+        while (r < -PI) r += TWO_PI
+        return r
+    }
+
     private fun pointToSegmentDistance(
         px: Float,
         py: Float,
@@ -609,5 +1295,11 @@ class BossController(
         val cx = ax + abx * t
         val cy = ay + aby * t
         return hypot(px - cx, py - cy)
+    }
+
+    companion object {
+        const val MAX_BOSS_PROJECTILES = 24
+        const val MAX_BOSS_ZONES = 8
+        private const val TWO_PI = (PI * 2.0).toFloat()
     }
 }

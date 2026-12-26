@@ -26,6 +26,25 @@ class PixelSpriteAtlas {
     val demirKurtB: ImageBitmap
     val demirKurtFlash: ImageBitmap
 
+    // Phase 4: Region-specific enemies
+    val rootStalkerA: ImageBitmap
+    val rootStalkerB: ImageBitmap
+    val frostHoundA: ImageBitmap
+    val frostHoundB: ImageBitmap
+    val steppeRaiderA: ImageBitmap
+    val steppeRaiderB: ImageBitmap
+    val shadowWraithA: ImageBitmap
+    val shadowWraithB: ImageBitmap
+
+    // Phase 4: Region 2–4 Bosses
+    val buzulCadisiA: ImageBitmap
+    val buzulCadisiB: ImageBitmap
+    val kizilGulyabaniA: ImageBitmap
+    val kizilGulyabaniB: ImageBitmap
+    val erlikGolgesiA: ImageBitmap
+    val erlikGolgesiB: ImageBitmap
+    val bossWhiteFlash: ImageBitmap
+
     val gemTurquoise: ImageBitmap
     val gemGold: ImageBitmap
     val gemRadiant: ImageBitmap
@@ -304,6 +323,331 @@ class PixelSpriteAtlas {
         demirKurtA = buildBitmap(wolfFrameA, demirKurtPalette)
         demirKurtB = buildBitmap(wolfFrameB, demirKurtPalette)
         demirKurtFlash = buildSolidSilhouette(wolfFrameA, 0xFFE2F9FF.toInt())
+
+        // Phase 4 Enemy 1: Root Stalker (Cursed Forest Vine Beast)
+        val rootPalette = mapOf(
+            '.' to 0x00000000,
+            'K' to 0xFF050B09.toInt(),
+            'D' to 0xFF1A2E22.toInt(),
+            'M' to 0xFF2F5239.toInt(),
+            'V' to 0xFF4ADE80.toInt(), // glowing forest spore/vine
+            'B' to 0xFF78522E.toInt(), // dead bark
+            'G' to 0xFFD4A34A.toInt(),
+        )
+        val rootA = arrayOf(
+            "...K.K..K.K...",
+            "..KBK.KK.KBK..",
+            "..KBDMMMMDBK..",
+            ".KKDMVMMVMDKK.",
+            "KBDMMMMMMMMDBK",
+            "KBDMDGDDGDMDMK",
+            ".KDDMMMMMMDDK.",
+            "..KBDKDDKDBK..",
+            "..KBK.KK.KBK..",
+            ".KBK..KB..KBK.",
+            ".KK...KK...KK.",
+        )
+        val rootB = arrayOf(
+            "..K..K..K..K..",
+            "..KBK.KK.KBK..",
+            ".KKBDMMMMDBKK.",
+            ".KDDMVMMVMDDK.",
+            "KBDMMMMMMMMDBK",
+            "KBDMDGDDGDMDMK",
+            ".KDDMMMMMMDDK.",
+            ".KBDK.DD.KDBK.",
+            ".KBK..KK..KBK.",
+            "..KK..KB..KK..",
+            "......KK......",
+        )
+        rootStalkerA = buildBitmap(rootA, rootPalette)
+        rootStalkerB = buildBitmap(rootB, rootPalette)
+
+        // Phase 4 Enemy 2: Frost Hound (Ice Plateau Stalker)
+        val frostHoundPalette = mapOf(
+            '.' to 0x00000000,
+            'K' to 0xFF061322.toInt(),
+            'D' to 0xFF1E3A5F.toInt(),
+            'M' to 0xFF3B82A6.toInt(),
+            'L' to 0xFFBAE6FD.toInt(),
+            'E' to 0xFF38BDF8.toInt(),
+            'V' to 0xFFC084FC.toInt(),
+        )
+        val fHoundA = arrayOf(
+            "..........KL..",
+            "....K.K..KMK..",
+            "...KMKK.KMMLK.",
+            "..KMMLKMMMEMK.",
+            ".KMMMMMDMMMMKK",
+            "KMDMMMMMDMMLVK",
+            "KDDMMMMDDMMKK.",
+            ".KKDDDDDDDK...",
+            ".KLK.KDDKLK...",
+            "KDK..KDK.KDK..",
+            "KK...KK..KK...",
+        )
+        val fHoundB = arrayOf(
+            "..........KL..",
+            "...K..K..KMK..",
+            "..KMKK..KMMLK.",
+            ".KMMLKKMMMEMK.",
+            "KMMMMMMDMMMMKK",
+            "KMDMMMMMDMMLVK",
+            ".KKDDDDDDMMKK.",
+            "..KDDDDDDDK...",
+            "..KLK..KLK....",
+            "...KDK..KDK...",
+            "...KK...KK....",
+        )
+        frostHoundA = buildBitmap(fHoundA, frostHoundPalette)
+        frostHoundB = buildBitmap(fHoundB, frostHoundPalette)
+
+        // Phase 4 Enemy 3: Steppe Raider (Crimson Ash Warrior)
+        val raiderPalette = mapOf(
+            '.' to 0x00000000,
+            'K' to 0xFF140909.toInt(),
+            'R' to 0xFF7F1D1D.toInt(),
+            'C' to 0xFFDC2626.toInt(),
+            'B' to 0xFF92400E.toInt(),
+            'G' to 0xFFF59E0B.toInt(),
+            'S' to 0xFF475569.toInt(),
+            'L' to 0xFFE2E8F0.toInt(),
+        )
+        val raiderA = arrayOf(
+            ".....KKKK...L.",
+            "....KRRRRK.LL.",
+            "....KRGGRK.SL.",
+            "...KBBBBBBKSS.",
+            "..KBBCRRCBBKS.",
+            "..KBBBBBBBBKK.",
+            "..KRRKGGKRRK..",
+            "..KSSK..KSSK..",
+            ".KSSK...KSSK..",
+            ".KBBK...KBBK..",
+            ".KKKK...KKKK..",
+        )
+        val raiderB = arrayOf(
+            ".....KKKK..L..",
+            "....KRRRRK.LL.",
+            "....KRGGRKSSL.",
+            "...KBBBBBBKS..",
+            "..KBBCRRCBBK..",
+            "..KBBBBBBBBK..",
+            "..KRRKGGKRRK..",
+            "...KSSKKSSK...",
+            "..KSSK..KSSK..",
+            "..KBBK..KBBK..",
+            "..KKKK..KKKK..",
+        )
+        steppeRaiderA = buildBitmap(raiderA, raiderPalette)
+        steppeRaiderB = buildBitmap(raiderB, raiderPalette)
+
+        // Phase 4 Enemy 4: Shadow Wraith (Erlik's Spectral Echo)
+        val shadowPalette = mapOf(
+            '.' to 0x00000000,
+            'K' to 0xFF06040D.toInt(),
+            'D' to 0xFF1E1336.toInt(),
+            'M' to 0xFF4C1D95.toInt(),
+            'V' to 0xFFA855F7.toInt(),
+            'L' to 0xFFE9D5FF.toInt(),
+            'G' to 0xFFF2C94C.toInt(),
+        )
+        val sWraithA = arrayOf(
+            "....KVVVK.....",
+            "...KDDDDDK....",
+            "..KDMVGVMKD...",
+            "..KDVLLLVKD...",
+            "..KDMMMMMKD...",
+            ".KDMMVMVMMKD..",
+            ".KDMMMVMMMKD..",
+            "KDDMMLMMLMDDK.",
+            ".KDDMMMMMDDK..",
+            "..KDK.KD.KDK..",
+            "...K..K...K...",
+        )
+        val sWraithB = arrayOf(
+            "....KVVVK.....",
+            "...KDDDDDK....",
+            "..KDMVGVMKD...",
+            "..KDVLLLVKD...",
+            "..KDMMMMMKD...",
+            "KDDMMVMVMMKDD.",
+            ".KDMMMVMMMKD..",
+            ".KDDMMLMMLDK..",
+            "..KDDMMMMDK...",
+            "..KD..KD..KD..",
+            "......K.......",
+        )
+        shadowWraithA = buildBitmap(sWraithA, shadowPalette)
+        shadowWraithB = buildBitmap(sWraithB, shadowPalette)
+
+        // Phase 4 Boss 2: BUZUL CADISI / Frost Witch (22x22)
+        val witchPalette = mapOf(
+            '.' to 0x00000000,
+            'K' to 0xFF06101F.toInt(),
+            'I' to 0xFF0EA5E9.toInt(), // frost core
+            'L' to 0xFFE0F2FE.toInt(), // ice highlight
+            'C' to 0xFF7DD3FC.toInt(), // crystalline teal
+            'D' to 0xFF1E293B.toInt(), // slate robes
+            'V' to 0xFF7C3AED.toInt(), // restrained violet mantle
+            'P' to 0xFFC4B5FD.toInt(), // pale violet glow
+            'W' to 0xFFFFFFFF.toInt(),
+        )
+        val witchA = arrayOf(
+            "......L...W...L.......",
+            ".....KIL.KIK.LIK......",
+            "......KKKLLCKKK.......",
+            "......KCCDDDCCK.......",
+            ".....KCDLWWLDCK.......",
+            ".....KCDICCIDCK.......",
+            "....KKVCDDDDDCVKK.....",
+            "...KVVVVCCCCCCVVVK..L.",
+            "..KVPVVDDLCCDDVPVK.WL.",
+            "..KVVVDDCLLLCDDVVK.CI.",
+            ".KVVVDDDDLCCDDDDVVKI..",
+            ".KVVDDDDDCCCCDDDVVKI..",
+            "..KKDDDDDCICCDDDKKKI..",
+            "...KDDDDICCCIDDDK.KI..",
+            "...KDDDICCCCCIDDK.K...",
+            "..KDDDICCCICCCIDDK....",
+            "..KDDICCC.K.CCCIDK....",
+            ".KDDCCCK.....KCCDDK...",
+            ".KCCKK.........KKCK...",
+            "..KK.............K....",
+        )
+        val witchB = arrayOf(
+            ".....L....W....L......",
+            ".....KIL.KIK.LIK......",
+            "......KKKLLCKKK.......",
+            "......KCCDDDCCK.......",
+            ".....KCDLWWLDCK.......",
+            ".....KCDICCIDCK.......",
+            "...KKKVCDDDDDCVKKK....",
+            "..KVVVVVCCCCCCVVVVK.L.",
+            ".KVPVVVDDLCCDDVVPVKWL.",
+            ".KVVVVDDCLCCCDDVVK.CI.",
+            ".KVVVDDDDLCCDDDDVVKI..",
+            "..KVVDDDDCCCCDDDVVKI..",
+            "...KDDDDDCICCDDDKKKI..",
+            "...KDDDDICCCIDDDK.KI..",
+            "..KDDDICCCCCIDDDK.K...",
+            "..KDDICCCICCCIDDK.....",
+            ".KDDICCC..K..CCIDK....",
+            ".KDDCCK.......KCCDK...",
+            "..KKK...........KKK...",
+            "......................",
+        )
+        buzulCadisiA = buildBitmap(witchA, witchPalette)
+        buzulCadisiB = buildBitmap(witchB, witchPalette)
+
+        // Phase 4 Boss 3: KIZIL GULYABANİ / Crimson Ghoul (22x20)
+        val ghoulPalette = mapOf(
+            '.' to 0x00000000,
+            'K' to 0xFF0E0505.toInt(),
+            'D' to 0xFF3F1212.toInt(),
+            'R' to 0xFF991B1B.toInt(),
+            'C' to 0xFFDC2626.toInt(),
+            'B' to 0xFF92400E.toInt(), // oxidized bronze armor
+            'G' to 0xFFF59E0B.toInt(), // molten gold trim
+            'H' to 0xFFE2E8F0.toInt(), // bone horns
+            'O' to 0xFFFB923C.toInt(), // ember core
+        )
+        val ghoulA = arrayOf(
+            "..HH..............HH..",
+            "..KHK...KKKKKK...KHK..",
+            "...KHK.KRRRRRRK.KHK...",
+            "...KKKKRRDGGDRRKKKK...",
+            "..KBBKRRDOOODRRKBBK...",
+            ".KGBBKRDRCCCCRDRKBBGK.",
+            "KGBBBRRRCBBBBCRRBBBGGK",
+            "KBBBBDRRBBGGBBRRDBBBBK",
+            "KDRRRDRRBBBBBBBRRDRRRK",
+            "KDK.KDRRRRRRRRRRDK.KDK",
+            "KK..KDRRKBGGKBBRDK..KK",
+            "....KDRRK.KK.KRRDK....",
+            "....KBRRK....KRRBK....",
+            "...KBBBBK....KBBBBK...",
+            "...KGGGGK....KGGGGK...",
+            "...KKKKKK....KKKKKK...",
+        )
+        val ghoulB = arrayOf(
+            "..HH..............HH..",
+            "..KHK...KKKKKK...KHK..",
+            "...KHK.KRRRRRRK.KHK...",
+            "...KKKKRRDGGDRRKKKK...",
+            "..KBBKRRDOOODRRKBBK...",
+            ".KGBBKRDRCCCCRDRKBBGK.",
+            "KGBBBRRRCBBBBCRRBBBGGK",
+            "KBBBBDRRBBGGBBRRDBBBBK",
+            ".KDRRDRRBBBBBBBRRDRRK.",
+            ".KK.KDRRRRRRRRRRDK.KK.",
+            "....KDRRKBGGKBBRDK....",
+            "...KDRRK..KK..KRRDK...",
+            "...KBRRK......KRRBK...",
+            "..KBBBBK......KBBBBK..",
+            "..KGGGGK......KGGGGK..",
+            "..KKKKKK......KKKKKK..",
+        )
+        kizilGulyabaniA = buildBitmap(ghoulA, ghoulPalette)
+        kizilGulyabaniB = buildBitmap(ghoulB, ghoulPalette)
+
+        // Phase 4 Boss 4: ERLİK GÖLGESİ / Shadow of Erlik (24x22)
+        val erlikPalette = mapOf(
+            '.' to 0x00000000,
+            'K' to 0xFF04030A.toInt(),
+            'D' to 0xFF140D26.toInt(),
+            'M' to 0xFF2E1065.toInt(),
+            'V' to 0xFF7C3AED.toInt(),
+            'L' to 0xFFC084FC.toInt(),
+            'W' to 0xFFF5F3FF.toInt(),
+            'G' to 0xFFF2C94C.toInt(),
+            'B' to 0xFF92400E.toInt(),
+        )
+        val erlikA = arrayOf(
+            "....KG..KGGK..GK........",
+            "...KGLK.KGGK.KLGK.......",
+            "....KKK.KKKK.KKK........",
+            ".....KKKMMMMKKK.........",
+            "....KMMGLWWLGMMK........",
+            "....KMMVVVVVVMMK........",
+            "...KMMMBGGGGMBMMK...G...",
+            "..KDDMMMBBBBMDDDMK.GLG..",
+            ".KDDMMMMVLLVMMMMDDKGLG..",
+            ".KDMMVVVMGGMVVVMMDKLGL..",
+            "KDDMVVVVMMVVVVVVMDKKGK..",
+            "KDDMVVVMMLLMMVVVMDK.K...",
+            ".KDMMVVVMMMMVVVMMDK.....",
+            ".KDDMMVVVMMVVVMMDDK.....",
+            "..KDDMMMVVVVMMMDDK......",
+            "...KDDMMMMMMMMDDK.......",
+            "...KDDK.KDDK.KDDK.......",
+            "..KDDK..KDDK..KDDK......",
+            "...KK....KK....KK.......",
+        )
+        val erlikB = arrayOf(
+            "....KG..KGGK..GK........",
+            "...KGLK.KGGK.KLGK.......",
+            "....KKK.KKKK.KKK........",
+            ".....KKKMMMMKKK.........",
+            "....KMMGLWWLGMMK........",
+            "....KMMVVVVVVMMK........",
+            "..KKMMMBGGGGMBMMKK..G...",
+            ".KDDMMMMBBBBMMMMDDKGLG..",
+            ".KDDMMMMVLLVMMMMDDKLGL..",
+            "KDDMMVVVMGGMVVVMMDKGLG..",
+            "KDDMVVVVMMVVVVVVMDKKGK..",
+            ".KDMVVVMMLLMMVVVMDK.K...",
+            ".KDMMVVVMMMMVVVMMDK.....",
+            "..KDMMVVVMMVVVMMDK......",
+            "..KDDMMMVVVVMMMDDK......",
+            "...KDDMMMMMMMMDDK.......",
+            "...KD..KDDK..KD.........",
+            "...KK...KK...KK.........",
+            "........................",
+        )
+        erlikGolgesiA = buildBitmap(erlikA, erlikPalette)
+        erlikGolgesiB = buildBitmap(erlikB, erlikPalette)
+        bossWhiteFlash = buildSolidSilhouette(erlikA, 0xFFF5F3FF.toInt())
 
         // XP Crystals
         gemTurquoise = buildBitmap(

@@ -64,6 +64,31 @@ object GameConfig {
     const val GULYABANI_RADIUS = 24f
     const val GULYABANI_XP = 55
 
+    // Phase 4: Region-specific enemies
+    const val ROOT_STALKER_HP = 48f
+    const val ROOT_STALKER_SPEED = 96f
+    const val ROOT_STALKER_DAMAGE = 12f
+    const val ROOT_STALKER_RADIUS = 16f
+    const val ROOT_STALKER_XP = 20
+
+    const val FROST_HOUND_HP = 62f
+    const val FROST_HOUND_SPEED = 132f
+    const val FROST_HOUND_DAMAGE = 15f
+    const val FROST_HOUND_RADIUS = 16f
+    const val FROST_HOUND_XP = 28
+
+    const val STEPPE_RAIDER_HP = 88f
+    const val STEPPE_RAIDER_SPEED = 114f
+    const val STEPPE_RAIDER_DAMAGE = 18f
+    const val STEPPE_RAIDER_RADIUS = 18f
+    const val STEPPE_RAIDER_XP = 36
+
+    const val SHADOW_WRAITH_HP = 108f
+    const val SHADOW_WRAITH_SPEED = 120f
+    const val SHADOW_WRAITH_DAMAGE = 21f
+    const val SHADOW_WRAITH_RADIUS = 18f
+    const val SHADOW_WRAITH_XP = 46
+
     // Experience progression curve
     const val XP_BASE_TO_LEVEL = 45
     const val XP_LEVEL_STEP = 28

@@ -105,9 +105,34 @@ data class GameStrings(
     val bossPhaseShiftFormat: String,
     val stageClearTitle: String,
     val stageClearSubtitleFormat: String,
+    val stageClearFinalSubtitle: String,
+    val stageClearFirstClearBanner: String,
+    val stageClearReplayNote: String,
     val stageItemsSavedLabel: String,
     val nextStageButton: String,
     val stageUncommittedHint: String,
+    // Region Select & Phase 4 Boss HUD
+    val regionsButton: String,
+    val regionsTitle: String,
+    val regionsSubtitle: String,
+    val regionLockedLabel: String,
+    val regionUnlockedLabel: String,
+    val regionCompletedLabel: String,
+    val regionEnterButton: String,
+    val regionRequiresFormat: String,
+    val regionFirstClearLabel: String,
+    val regionRewardClaimedLabel: String,
+    val regionGoldFormat: String,
+    val regionDifficultyLabel: String,
+    val regionAllClearedButton: String,
+    val bossShieldLabel: String,
+    val bossBurrowedTag: String,
+    val bossEchoesFormat: String,
+    val bossInvulnerableTag: String,
+    val rootStalkerLore: String,
+    val frostHoundLore: String,
+    val steppeRaiderLore: String,
+    val shadowWraithLore: String,
     // Pause
     val pausedTitle: String,
     val resumeButton: String,
@@ -162,12 +187,26 @@ data class GameStrings(
         EnemyType.KARABURA -> "KARABURA"
         EnemyType.ALKARISI -> "ALKARISI"
         EnemyType.GULYABANI -> "GULYABANI"
+        EnemyType.ROOT_STALKER -> if (language == AppLanguage.TR) "KÖK AVCISI" else "ROOT STALKER"
+        EnemyType.FROST_HOUND -> if (language == AppLanguage.TR) "AYAZ KURDU" else "FROST HOUND"
+        EnemyType.STEPPE_RAIDER -> if (language == AppLanguage.TR) "KIZIL AKINCI" else "STEPPE RAIDER"
+        EnemyType.SHADOW_WRAITH -> if (language == AppLanguage.TR) "GÖLGE TAYFI" else "SHADOW WRAITH"
     }
 
     fun enemyLore(type: EnemyType): String = when (type) {
         EnemyType.KARABURA -> karaburaLore
         EnemyType.ALKARISI -> alkarisiLore
         EnemyType.GULYABANI -> gulyabaniLore
+        EnemyType.ROOT_STALKER -> rootStalkerLore
+        EnemyType.FROST_HOUND -> frostHoundLore
+        EnemyType.STEPPE_RAIDER -> steppeRaiderLore
+        EnemyType.SHADOW_WRAITH -> shadowWraithLore
+    }
+
+    fun genericBossPhaseName(phase: Int): String = when (phase) {
+        2 -> if (language == AppLanguage.TR) "YÜKSELEN ÖFKE" else "RISING FURY"
+        3 -> if (language == AppLanguage.TR) "SON HÜCUM" else "FINAL ONSLAUGHT"
+        else -> if (language == AppLanguage.TR) "BÖLGE HÂKİMİ" else "WARDEN"
     }
 
     fun localizeUpgrade(option: UpgradeOption): UpgradeOption {
@@ -347,9 +386,33 @@ data class GameStrings(
             bossPhaseShiftFormat = "PHASE %d: %s",
             stageClearTitle = "STAGE CLEARED!",
             stageClearSubtitleFormat = "Next Map: %s",
+            stageClearFinalSubtitle = "All Ancient Regions Conquered!",
+            stageClearFirstClearBanner = "FIRST CLEAR: +%d GOLD",
+            stageClearReplayNote = "Replay cleared • Bonus +%d Gold",
             stageItemsSavedLabel = "ITEMS SAVED PERMANENTLY",
             nextStageButton = "NEXT MAP",
             stageUncommittedHint = "Clear stage boss to keep loot!",
+            regionsButton = "REGIONS",
+            regionsTitle = "ANCIENT REGIONS",
+            regionsSubtitle = "Choose Your Battlefield",
+            regionLockedLabel = "LOCKED",
+            regionUnlockedLabel = "UNLOCKED",
+            regionCompletedLabel = "CLEARED",
+            regionEnterButton = "ENTER",
+            regionRequiresFormat = "Requires: %s",
+            regionFirstClearLabel = "First Clear",
+            regionRewardClaimedLabel = "Claimed",
+            regionGoldFormat = "%d GOLD",
+            regionDifficultyLabel = "THREAT",
+            regionAllClearedButton = "CHOOSE REGION",
+            bossShieldLabel = "ICE SHIELD",
+            bossBurrowedTag = "BURROWED",
+            bossEchoesFormat = "BREAK ECHOES: %d",
+            bossInvulnerableTag = "INVULNERABLE",
+            rootStalkerLore = "Briar-armored beast lurking beneath cursed roots of the Dark Forest.",
+            frostHoundLore = "Swift glacial hunter stalking the snow-swept ruins of Frostbound Highlands.",
+            steppeRaiderLore = "Fierce crimson vanguard spirit wielding scarred steppe war-blades.",
+            shadowWraithLore = "Spectral sentinel of the Underworld bound to the will of Erlik.",
             pausedTitle = "PAUSED",
             resumeButton = "RESUME",
             restartButton = "RISE AGAIN",
@@ -455,9 +518,33 @@ data class GameStrings(
             bossPhaseShiftFormat = "FAZ %d: %s",
             stageClearTitle = "BÖLÜM GEÇİLDİ!",
             stageClearSubtitleFormat = "Sonraki Harita: %s",
+            stageClearFinalSubtitle = "Tüm Kadim Bölgeler Fethedildi!",
+            stageClearFirstClearBanner = "İLK ZAFER: +%d ALTIN",
+            stageClearReplayNote = "Tekrar temizlendi • +%d Altın",
             stageItemsSavedLabel = "EŞYALAR KALICI KAYDEDİLDİ",
             nextStageButton = "SONRAKİ HARİTA",
             stageUncommittedHint = "Eşyalar bölüm geçilince kalıcı olur!",
+            regionsButton = "BÖLGELER",
+            regionsTitle = "KADİM BÖLGELER",
+            regionsSubtitle = "Savaş Alanını Seç",
+            regionLockedLabel = "KİLİTLİ",
+            regionUnlockedLabel = "AÇIK",
+            regionCompletedLabel = "TEMİZLENDİ",
+            regionEnterButton = "GİR",
+            regionRequiresFormat = "Gerekli: %s",
+            regionFirstClearLabel = "İlk Zafer",
+            regionRewardClaimedLabel = "Alındı",
+            regionGoldFormat = "%d ALTIN",
+            regionDifficultyLabel = "TEHDİT",
+            regionAllClearedButton = "BÖLGE SEÇ",
+            bossShieldLabel = "BUZ KALKANI",
+            bossBurrowedTag = "YERALTINDA",
+            bossEchoesFormat = "YANKILARI KIR: %d",
+            bossInvulnerableTag = "DOKUNULMAZ",
+            rootStalkerLore = "Kara Orman'ın lanetli kökleri altında pusu kuran dikenli yaratık.",
+            frostHoundLore = "Buzul Yaylası'nın donmuş harabelerinde avlanan çevik ayaz kurdu.",
+            steppeRaiderLore = "Kızıl Bozkır'ın kırık sancakları arasında savaşan kızgın öncü ruh.",
+            shadowWraithLore = "Yeraltı tapınağında Erlik'in iradesine bağlı gölge muhafız.",
             pausedTitle = "DURAKLATILDI",
             resumeButton = "DEVAM ET",
             restartButton = "YENİDEN DOĞ",

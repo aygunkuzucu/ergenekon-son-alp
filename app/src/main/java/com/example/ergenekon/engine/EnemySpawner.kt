@@ -2,6 +2,10 @@ package com.example.ergenekon.engine
 
 import com.example.ergenekon.config.GameConfig
 import com.example.ergenekon.model.EnemyType
+import com.example.ergenekon.model.RegionCatalog
+import com.example.ergenekon.model.RegionDefinition
+import com.example.ergenekon.model.RegionId
+import com.example.ergenekon.model.SpawnWeight
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -44,6 +48,7 @@ class EnemySpawner(
         playerY: Float,
         enemyPool: ObjectPool<EnemyEntity>,
         maxActiveCap: Int = GameConfig.MAX_ACTIVE_ENEMIES,
+        region: RegionDefinition = RegionCatalog.get(RegionId.KARA_ORMAN),
     ) {
         if (!dt.isFinite() || dt <= 0f) return
         val safeElapsed = if (elapsedSeconds.isFinite()) elapsedSeconds.coerceAtLeast(0f) else 0f
@@ -65,7 +70,8 @@ class EnemySpawner(
             else -> 3 + if (random.nextFloat() < 0.4f) 1 else 0
         }
 
-        val difficultyScale = 1f + (wave - 1) * 0.16f
+        val stageScale = 1f + (region.stageNumber - 1) * 0.14f
+        val difficultyScale = (1f + (wave - 1) * 0.16f) * stageScale
         val minBoundX = -GameConfig.ARENA_HALF_WIDTH + GameConfig.ARENA_WALL_THICKNESS + 28f
         val maxBoundX = GameConfig.ARENA_HALF_WIDTH - GameConfig.ARENA_WALL_THICKNESS - 28f
         val minBoundY = -GameConfig.ARENA_HALF_HEIGHT + GameConfig.ARENA_WALL_THICKNESS + 28f
@@ -87,9 +93,9 @@ class EnemySpawner(
             val isElite = safeElapsed >= nextEliteSpawnSec && i == 0
             val type = if (isElite) {
                 nextEliteSpawnSec = safeElapsed + GameConfig.ELITE_SPAWN_INTERVAL_SEC
-                if (safeElapsed >= 55f) EnemyType.GULYABANI else EnemyType.ALKARISI
+                pickWeightedType(region.eliteWeights, fallback = region.bossType)
             } else {
-                pickEnemyType(safeElapsed)
+                pickWeightedType(region.enemyWeights, fallback = EnemyType.KARABURA)
             }
 
             entity.init(
@@ -103,17 +109,20 @@ class EnemySpawner(
         }
     }
 
-    private fun pickEnemyType(elapsedSeconds: Float): EnemyType {
-        val roll = random.nextFloat()
-        return when {
-            elapsedSeconds < 18f -> EnemyType.KARABURA
-            elapsedSeconds < 45f -> if (roll < 0.72f) EnemyType.KARABURA else EnemyType.ALKARISI
-            else -> when {
-                roll < 0.56f -> EnemyType.KARABURA
-                roll < 0.86f -> EnemyType.ALKARISI
-                else -> EnemyType.GULYABANI
-            }
+    private fun pickWeightedType(weights: List<SpawnWeight>, fallback: EnemyType): EnemyType {
+        if (weights.isEmpty()) return fallback
+        var total = 0
+        for (i in weights.indices) {
+            total += weights[i].weight.coerceAtLeast(0)
         }
+        if (total <= 0) return weights[0].enemyType
+        var roll = random.nextInt(total)
+        for (i in weights.indices) {
+            val w = weights[i].weight.coerceAtLeast(0)
+            if (roll < w) return weights[i].enemyType
+            roll -= w
+        }
+        return weights.last().enemyType
     }
 
     /**

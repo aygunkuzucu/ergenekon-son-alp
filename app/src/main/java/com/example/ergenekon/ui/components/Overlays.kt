@@ -41,6 +41,8 @@ import androidx.compose.material.icons.outlined.CardGiftcard
 import androidx.compose.material.icons.outlined.Diamond
 import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Map
+import androidx.compose.material.icons.outlined.MonetizationOn
 import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.outlined.Radar
 import androidx.compose.material3.Button
@@ -74,6 +76,8 @@ import com.example.ergenekon.model.AppLanguage
 import com.example.ergenekon.model.ChestRewardSnapshot
 import com.example.ergenekon.model.GameUiState
 import com.example.ergenekon.model.GearCatalog
+import com.example.ergenekon.model.RegionCatalog
+import com.example.ergenekon.model.RegionId
 import com.example.ergenekon.model.StageCatalog
 import com.example.ergenekon.model.UpgradeOption
 import com.example.ergenekon.model.UpgradeType
@@ -103,6 +107,7 @@ fun MainMenuOverlay(
     onLanguageSelect: (AppLanguage) -> Unit,
     onOpenGear: () -> Unit,
     onOpenBestiary: () -> Unit,
+    onOpenRegions: () -> Unit,
 ) {
     val strings = LocalGameStrings.current
     val previewPainter = if (LocalInspectionMode.current) {
@@ -188,15 +193,47 @@ fun MainMenuOverlay(
                     Spacer(modifier = Modifier.size(1.dp))
                 }
 
-                AudioToggleChip(
-                    label = strings.sfxLabel,
-                    enabled = state.soundEnabled,
-                    icon = if (state.soundEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
-                    contentDescription = strings.cdSoundToggle,
-                    activeColor = TurquoiseGlow,
-                    onClick = onSoundToggle,
-                    modifier = Modifier.testTag("menu_sound_button"),
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (state.gold > 0) {
+                        Surface(
+                            shape = RoundedCornerShape(4.dp),
+                            color = MidnightStone.copy(alpha = 0.85f),
+                            border = BorderStroke(1.dp, AntiqueGold.copy(alpha = 0.78f)),
+                            modifier = Modifier.testTag("menu_gold_badge"),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.MonetizationOn,
+                                    contentDescription = null,
+                                    tint = AntiqueGold,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                Text(
+                                    text = "${state.gold}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = AntiqueGold,
+                                )
+                            }
+                        }
+                    }
+
+                    AudioToggleChip(
+                        label = strings.sfxLabel,
+                        enabled = state.soundEnabled,
+                        icon = if (state.soundEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
+                        contentDescription = strings.cdSoundToggle,
+                        activeColor = TurquoiseGlow,
+                        onClick = onSoundToggle,
+                        modifier = Modifier.testTag("menu_sound_button"),
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -293,6 +330,30 @@ fun MainMenuOverlay(
                     Text(
                         text = strings.playButton,
                         style = MaterialTheme.typography.titleLarge,
+                    )
+                }
+
+                val selectedRegion = RegionCatalog.get(state.selectedRegionId)
+                OutlinedButton(
+                    onClick = onOpenRegions,
+                    shape = RoundedCornerShape(6.dp),
+                    border = BorderStroke(1.5.dp, Color(selectedRegion.palette.runeAccentHex)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("menu_regions_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Map,
+                        contentDescription = null,
+                        tint = Color(selectedRegion.palette.runeAccentHex),
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.size(8.dp))
+                    Text(
+                        text = "${strings.regionsButton} • ${selectedRegion.displayName(strings.language)}",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = Color(selectedRegion.palette.runeAccentHex),
                     )
                 }
 
@@ -1079,6 +1140,7 @@ fun StageClearOverlay(
     onMainMenu: () -> Unit,
 ) {
     val strings = LocalGameStrings.current
+    val isFinalRegion = state.stageNumber == RegionCatalog.regions.size
     val nextStage = StageCatalog.forStage(state.stageNumber + 1)
     Box(
         modifier = Modifier
@@ -1125,11 +1187,35 @@ fun StageClearOverlay(
                 )
 
                 Text(
-                    text = strings.stageClearSubtitleFormat.format(nextStage.displayName(strings.language)),
+                    text = if (isFinalRegion) {
+                        strings.stageClearFinalSubtitle
+                    } else {
+                        strings.stageClearSubtitleFormat.format(nextStage.displayName(strings.language))
+                    },
                     style = MaterialTheme.typography.titleMedium,
-                    color = Color(nextStage.runeAccentHex),
+                    color = if (isFinalRegion) AntiqueGold else Color(nextStage.runeAccentHex),
                     textAlign = TextAlign.Center,
                 )
+
+                if (state.clearedStageGold > 0) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = if (state.clearedStageWasFirstClear) AntiqueGold.copy(alpha = 0.2f) else SlateBlue.copy(alpha = 0.7f),
+                        border = BorderStroke(1.dp, if (state.clearedStageWasFirstClear) AntiqueGold else BronzeBorder),
+                        modifier = Modifier.testTag("stage_clear_reward_banner"),
+                    ) {
+                        Text(
+                            text = if (state.clearedStageWasFirstClear) {
+                                strings.stageClearFirstClearBanner.format(state.clearedStageGold)
+                            } else {
+                                strings.stageClearReplayNote.format(state.clearedStageGold)
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (state.clearedStageWasFirstClear) AntiqueGold else TurquoiseGlow,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        )
+                    }
+                }
 
                 if (state.clearedStageItems.isNotEmpty()) {
                     StageDropsCard(items = state.clearedStageItems)
@@ -1138,7 +1224,7 @@ fun StageClearOverlay(
                 Spacer(modifier = Modifier.height(4.dp))
 
                 Button(
-                    onClick = onNextStage,
+                    onClick = if (isFinalRegion) onMainMenu else onNextStage,
                     shape = RoundedCornerShape(6.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = AntiqueGold,
@@ -1150,10 +1236,10 @@ fun StageClearOverlay(
                         .height(54.dp)
                         .testTag("next_stage_button"),
                 ) {
-                    Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                    Icon(if (isFinalRegion) Icons.Outlined.Map else Icons.Filled.PlayArrow, contentDescription = null)
                     Spacer(Modifier.size(8.dp))
                     Text(
-                        text = strings.nextStageButton,
+                        text = if (isFinalRegion) strings.regionAllClearedButton else strings.nextStageButton,
                         style = MaterialTheme.typography.titleLarge,
                     )
                 }

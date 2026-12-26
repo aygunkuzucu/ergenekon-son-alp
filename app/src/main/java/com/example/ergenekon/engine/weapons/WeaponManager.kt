@@ -49,6 +49,8 @@ class WeaponManager(
     var onScreenShake: ((Float) -> Unit)? = null
     var onEnemyKilledWithInfo: ((EnemyType, Boolean) -> Unit)? = null
     var onBossKilled: ((Float, Float) -> Unit)? = null
+    var bossIgnoreDamage: ((EnemyEntity) -> Boolean)? = null
+    var bossShieldAbsorb: ((EnemyEntity, Float) -> Float)? = null
 
     // Reusable output slot set by update() when a chest is opened (avoids per-frame Pair allocation)
     var lastClaimedChestReward: ChestRewardSnapshot? = null
@@ -873,8 +875,15 @@ class WeaponManager(
     ): Boolean {
         val enemy = enemyPool.active.getOrNull(activeIndex) ?: return false
         if (!enemy.active || enemy.hp <= 0f || damage <= 0f || !damage.isFinite()) return false
-
-        enemy.hp = (enemy.hp - damage).coerceAtLeast(0f)
+        if (enemy.isBoss && bossIgnoreDamage?.invoke(enemy) == true) {
+            return false
+        }
+        val hpDamage = if (enemy.isBoss) {
+            bossShieldAbsorb?.invoke(enemy, damage) ?: damage
+        } else {
+            damage
+        }
+        enemy.hp = (enemy.hp - hpDamage).coerceAtLeast(0f)
         enemy.hitFlashTimer = 0.12f
 
         if (knockback > 0f) {
@@ -934,6 +943,7 @@ class WeaponManager(
         for (i in enemies.indices) {
             val e = enemies[i]
             if (!e.active || e.hp <= 0f) continue
+            if (e.isBoss && bossIgnoreDamage?.invoke(e) == true) continue
             val dx = e.x - x
             val dy = e.y - y
             val dSq = dx * dx + dy * dy
@@ -957,6 +967,7 @@ class WeaponManager(
         for (i in enemies.indices) {
             val e = enemies[i]
             if (!e.active || e.hp <= 0f || visited.contains(e.id)) continue
+            if (e.isBoss && bossIgnoreDamage?.invoke(e) == true) continue
             val dx = e.x - x
             val dy = e.y - y
             val dSq = dx * dx + dy * dy

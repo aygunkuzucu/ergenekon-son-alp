@@ -36,6 +36,8 @@ class EnemyEntity : Poolable {
     // Phase 2: Elite status & weapon status effects
     var isElite: Boolean = false
     var isBoss: Boolean = false
+    var isBossMinion: Boolean = false
+    var isBossEcho: Boolean = false
     var bossSkipContactDamage: Boolean = false
     var slowTimer: Float = 0f
     var slowMultiplier: Float = 1f
@@ -79,6 +81,8 @@ class EnemyEntity : Poolable {
         hitFlashTimer = 0f
         isElite = elite
         isBoss = false
+        isBossMinion = false
+        isBossEcho = false
         bossSkipContactDamage = false
         slowTimer = 0f
         slowMultiplier = 1f
@@ -107,6 +111,34 @@ class EnemyEntity : Poolable {
                 speed = GameConfig.GULYABANI_SPEED * (1f + (safeScale - 1f) * 0.10f)
                 contactDamage = GameConfig.GULYABANI_DAMAGE * (1f + (safeScale - 1f) * 0.18f)
                 xpValue = GameConfig.GULYABANI_XP
+            }
+            EnemyType.ROOT_STALKER -> {
+                radius = GameConfig.ROOT_STALKER_RADIUS
+                maxHp = GameConfig.ROOT_STALKER_HP * safeScale
+                speed = GameConfig.ROOT_STALKER_SPEED * (1f + (safeScale - 1f) * 0.12f)
+                contactDamage = GameConfig.ROOT_STALKER_DAMAGE * (1f + (safeScale - 1f) * 0.16f)
+                xpValue = GameConfig.ROOT_STALKER_XP
+            }
+            EnemyType.FROST_HOUND -> {
+                radius = GameConfig.FROST_HOUND_RADIUS
+                maxHp = GameConfig.FROST_HOUND_HP * safeScale
+                speed = GameConfig.FROST_HOUND_SPEED * (1f + (safeScale - 1f) * 0.13f)
+                contactDamage = GameConfig.FROST_HOUND_DAMAGE * (1f + (safeScale - 1f) * 0.16f)
+                xpValue = GameConfig.FROST_HOUND_XP
+            }
+            EnemyType.STEPPE_RAIDER -> {
+                radius = GameConfig.STEPPE_RAIDER_RADIUS
+                maxHp = GameConfig.STEPPE_RAIDER_HP * safeScale
+                speed = GameConfig.STEPPE_RAIDER_SPEED * (1f + (safeScale - 1f) * 0.12f)
+                contactDamage = GameConfig.STEPPE_RAIDER_DAMAGE * (1f + (safeScale - 1f) * 0.17f)
+                xpValue = GameConfig.STEPPE_RAIDER_XP
+            }
+            EnemyType.SHADOW_WRAITH -> {
+                radius = GameConfig.SHADOW_WRAITH_RADIUS
+                maxHp = GameConfig.SHADOW_WRAITH_HP * safeScale
+                speed = GameConfig.SHADOW_WRAITH_SPEED * (1f + (safeScale - 1f) * 0.12f)
+                contactDamage = GameConfig.SHADOW_WRAITH_DAMAGE * (1f + (safeScale - 1f) * 0.18f)
+                xpValue = GameConfig.SHADOW_WRAITH_XP
             }
         }
         if (elite) {
@@ -156,6 +188,8 @@ class EnemyEntity : Poolable {
         animTime = 0f
         isElite = false
         isBoss = false
+        isBossMinion = false
+        isBossEcho = false
         bossSkipContactDamage = false
         slowTimer = 0f
         slowMultiplier = 1f
@@ -223,7 +257,10 @@ class EnemySystem {
             val effectiveSpeed = e.speed * e.slowMultiplier
             e.animTime += dt * when {
                 e.isBoss -> 7.2f
-                e.type == EnemyType.KARABURA -> 9.5f
+                e.type == EnemyType.KARABURA || e.type == EnemyType.FROST_HOUND -> 9.5f
+                e.type == EnemyType.SHADOW_WRAITH -> 5.4f
+                e.type == EnemyType.STEPPE_RAIDER -> 7.0f
+                e.type == EnemyType.ROOT_STALKER -> 5.0f
                 e.type == EnemyType.ALKARISI -> 4.2f
                 else -> 3.6f
             } * e.slowMultiplier
