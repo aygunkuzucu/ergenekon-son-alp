@@ -44,7 +44,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             phase = GamePhase.MAIN_MENU,
             saveRecord = initialRecord,
             soundEnabled = initialRecord.soundEnabled,
-            musicEnabled = initialRecord.musicEnabled,
+            musicEnabled = false,
             language = initialRecord.language,
             ownedItemIds = initialRecord.ownedItemIds,
             equippedGear = initialRecord.equippedGear,
@@ -415,14 +415,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun toggleMusic() {
-        val next = !soundEngine.isMusicEnabled
-        soundEngine.isMusicEnabled = next
-        saveRepository.setMusicEnabled(next)
-        if (soundEngine.isEnabled) soundEngine.playButton()
+        soundEngine.isMusicEnabled = false
+        saveRepository.setMusicEnabled(false)
         _uiState.update {
             it.copy(
-                musicEnabled = next,
-                saveRecord = it.saveRecord.copy(musicEnabled = next),
+                musicEnabled = false,
+                saveRecord = it.saveRecord.copy(musicEnabled = false),
             )
         }
     }
@@ -441,6 +439,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     fun onHostPause() {
         soundEngine.pause()
+        engine.moveInputX = 0f
+        engine.moveInputY = 0f
         if (engine.phase == GamePhase.PLAYING) {
             hudSyncAccumulator = 0f
             engine.pause()

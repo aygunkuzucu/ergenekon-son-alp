@@ -11,6 +11,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -48,6 +50,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ergenekon.i18n.LocalGameStrings
@@ -71,6 +74,7 @@ import kotlin.math.roundToInt
  * Crisp dark-fantasy pixel-styled HUD displaying XP bar, Level medallion,
  * Timer, HP bar, kills, wave, sound toggle, and pause button.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun GameHud(
     state: GameUiState,
@@ -362,17 +366,20 @@ fun GameHud(
                 Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
+                        FlowRow(
+                            modifier = Modifier.weight(1f),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
                             Text(
                                 text = "♛ ${stageDef.displayBossName(strings.language)}",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = AntiqueGold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                             Surface(
                                 shape = RoundedCornerShape(3.dp),
@@ -389,6 +396,8 @@ fun GameHud(
                                     text = "${strings.bossPhaseBadgeFormat.format(state.bossPhase)} • $phaseLabel",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = phaseAccent,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
                                 )
                             }
@@ -403,6 +412,7 @@ fun GameHud(
                                         text = strings.bossBurrowedTag,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = Color(0xFFF59E0B),
+                                        maxLines = 1,
                                         modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
                                     )
                                 }
@@ -421,6 +431,7 @@ fun GameHud(
                                         },
                                         style = MaterialTheme.typography.labelSmall,
                                         color = Color(0xFFE9D5FF),
+                                        maxLines = 1,
                                         modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
                                     )
                                 }
@@ -435,6 +446,7 @@ fun GameHud(
                                         text = strings.bossVulnerableTag,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = AntiqueGold,
+                                        maxLines = 1,
                                         modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
                                     )
                                 }
@@ -444,6 +456,7 @@ fun GameHud(
                             text = "${state.bossHp.roundToInt()}/${state.bossMaxHp.roundToInt()}",
                             style = MaterialTheme.typography.labelSmall,
                             color = ParchmentWhite,
+                            maxLines = 1,
                         )
                     }
                     Spacer(modifier = Modifier.height(4.dp))
@@ -539,6 +552,8 @@ fun GameHud(
                         style = MaterialTheme.typography.labelSmall,
                         color = Color(stageDef.runeAccentHex),
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
                     )
                     Box(
                         modifier = Modifier
@@ -558,6 +573,7 @@ fun GameHud(
                         text = "${state.stageKills.coerceAtMost(quotaTarget)}/$quotaTarget",
                         style = MaterialTheme.typography.labelSmall,
                         color = ParchmentWhite,
+                        maxLines = 1,
                     )
                 }
             }
@@ -618,6 +634,7 @@ fun GameHud(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MapChestToastCard(
     loot: MapChestLootSnapshot,
@@ -666,9 +683,9 @@ private fun MapChestToastCard(
                     style = MaterialTheme.typography.labelSmall,
                     color = Color(0xFF34D399),
                 )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
+                FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     if (loot.healAmount > 0) {
                         Text(
@@ -696,6 +713,8 @@ private fun MapChestToastCard(
                             text = item.displayName(strings.language),
                             style = MaterialTheme.typography.labelMedium,
                             color = Color(item.rarity.accentHex),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                         if (loot.autoEquipped) {
                             Surface(

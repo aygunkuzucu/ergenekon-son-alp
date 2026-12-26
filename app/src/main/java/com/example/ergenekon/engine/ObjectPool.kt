@@ -59,7 +59,9 @@ class ObjectPool<T : Poolable>(
         removed.active = false
         removed.activeIndex = -1
         removed.reset()
-        freeStack[freeTop++] = removed.poolSlot
+        if (freeTop < capacity) {
+            freeStack[freeTop++] = removed.poolSlot
+        }
     }
 
     fun release(item: T) {
@@ -75,7 +77,9 @@ class ObjectPool<T : Poolable>(
             item.active = false
             item.activeIndex = -1
             item.reset()
-            freeStack[freeTop++] = item.poolSlot
+            if (freeTop < capacity) {
+                freeStack[freeTop++] = item.poolSlot
+            }
         }
         activeList.clear()
     }

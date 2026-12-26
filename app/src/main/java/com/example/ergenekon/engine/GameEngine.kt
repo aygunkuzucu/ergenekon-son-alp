@@ -826,6 +826,7 @@ class GameEngine(
         moveInputY = 0f
         screenShake = 0f
         hitstopTimer = 0f
+        hitstopCooldown = 0f
         impactFlashAlpha = 0f
         comboCount = 0
         comboTimer = 0f
@@ -1037,6 +1038,8 @@ class GameEngine(
 
         // 9. Check Game Over (guarded against duplicate dispatch)
         if (!player.isAlive()) {
+            moveInputX = 0f
+            moveInputY = 0f
             hazardSystem.stopAndClear()
             phase = GamePhase.GAME_OVER
             soundEngine.setMusicContext(inBattle = false)
@@ -1054,6 +1057,9 @@ class GameEngine(
         // 9a. Check Stage Clear (Boss defeated -> commit stage loot & transition modal)
         if (stageClearPending) {
             stageClearPending = false
+            moveInputX = 0f
+            moveInputY = 0f
+            hazardSystem.stopAndClear()
             phase = GamePhase.STAGE_CLEAR
             soundEngine.playStageClear()
             soundEngine.setMusicContext(inBattle = false)
@@ -1063,6 +1069,8 @@ class GameEngine(
 
         // 9b. Check Treasure Chest / Weapon Evolution Reward
         if (chestReward != null) {
+            moveInputX = 0f
+            moveInputY = 0f
             pendingChestReward = chestReward
             phase = GamePhase.CHEST_REWARD
             onChestRewardCallback?.invoke(chestReward)
@@ -1071,6 +1079,8 @@ class GameEngine(
 
         // 10. Check Level Up (pause game and show 3 choices)
         if (experienceSystem.pendingLevelUps > 0) {
+            moveInputX = 0f
+            moveInputY = 0f
             experienceSystem.pendingLevelUps--
             pendingChoices = experienceSystem.rollUpgradeChoices(player, weaponSystem, weaponManager)
             phase = GamePhase.LEVEL_UP

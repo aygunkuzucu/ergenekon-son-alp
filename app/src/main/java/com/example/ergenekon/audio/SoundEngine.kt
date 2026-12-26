@@ -130,6 +130,17 @@ class SoundEngine(
     @Volatile private var lastHitPlayNs = 0L
     @Volatile private var lastCritPlayNs = 0L
     @Volatile private var lastArrowImpactNs = 0L
+    @Volatile private var lastKillPlayNs = 0L
+    @Volatile private var lastSlashPlayNs = 0L
+    @Volatile private var lastArrowLaunchNs = 0L
+    @Volatile private var lastLightningNs = 0L
+    @Volatile private var lastSpectralNs = 0L
+    @Volatile private var lastAxeImpactNs = 0L
+    @Volatile private var lastBossChargeWarnNs = 0L
+    @Volatile private var lastBossChargeImpactNs = 0L
+    @Volatile private var lastBossShockwaveNs = 0L
+    @Volatile private var lastBossPounceNs = 0L
+    @Volatile private var lastButtonPlayNs = 0L
 
     init {
         // Warm up tracks on background audio thread so first gameplay action has zero stutter
@@ -162,23 +173,17 @@ class SoundEngine(
     }
 
     override fun playSlash() {
-        if (!canPlay()) return
+        if (!canPlay() || !acquireCooldown(SLASH_COOLDOWN_NS, lastSlashPlayNs) { lastSlashPlayNs = it }) return
         submitSafe { slashVoices.playNext() }
     }
 
     override fun playHit() {
-        if (!canPlay()) return
-        val now = System.nanoTime()
-        if (now - lastHitPlayNs < HIT_COOLDOWN_NS) return
-        lastHitPlayNs = now
+        if (!canPlay() || !acquireCooldown(HIT_COOLDOWN_NS, lastHitPlayNs) { lastHitPlayNs = it }) return
         submitSafe { hitVoices.playNext() }
     }
 
     override fun playCritHit() {
-        if (!canPlay()) return
-        val now = System.nanoTime()
-        if (now - lastCritPlayNs < HIT_COOLDOWN_NS) return
-        lastCritPlayNs = now
+        if (!canPlay() || !acquireCooldown(HIT_COOLDOWN_NS, lastCritPlayNs) { lastCritPlayNs = it }) return
         submitSafe { critHitVoices.playNext() }
     }
 
@@ -193,22 +198,22 @@ class SoundEngine(
     }
 
     override fun playBossChargeWarn() {
-        if (!canPlay()) return
+        if (!canPlay() || !acquireCooldown(BOSS_CUE_COOLDOWN_NS, lastBossChargeWarnNs) { lastBossChargeWarnNs = it }) return
         submitSafe { bossChargeWarnVoices.playNext() }
     }
 
     override fun playBossChargeImpact() {
-        if (!canPlay()) return
+        if (!canPlay() || !acquireCooldown(BOSS_CUE_COOLDOWN_NS, lastBossChargeImpactNs) { lastBossChargeImpactNs = it }) return
         submitSafe { bossChargeImpactVoices.playNext() }
     }
 
     override fun playBossShockwave() {
-        if (!canPlay()) return
+        if (!canPlay() || !acquireCooldown(BOSS_CUE_COOLDOWN_NS, lastBossShockwaveNs) { lastBossShockwaveNs = it }) return
         submitSafe { bossShockwaveVoices.playNext() }
     }
 
     override fun playBossPounce() {
-        if (!canPlay()) return
+        if (!canPlay() || !acquireCooldown(BOSS_CUE_COOLDOWN_NS, lastBossPounceNs) { lastBossPounceNs = it }) return
         submitSafe { bossPounceVoices.playNext() }
     }
 
@@ -232,15 +237,12 @@ class SoundEngine(
     }
 
     override fun playKill() {
-        if (!canPlay()) return
+        if (!canPlay() || !acquireCooldown(KILL_COOLDOWN_NS, lastKillPlayNs) { lastKillPlayNs = it }) return
         submitSafe { killVoices.playNext() }
     }
 
     override fun playXp() {
-        if (!canPlay()) return
-        val now = System.nanoTime()
-        if (now - lastXpPlayNs < XP_COOLDOWN_NS) return
-        lastXpPlayNs = now
+        if (!canPlay() || !acquireCooldown(XP_COOLDOWN_NS, lastXpPlayNs) { lastXpPlayNs = it }) return
         submitSafe { xpVoices.playNext() }
     }
 
@@ -255,35 +257,32 @@ class SoundEngine(
     }
 
     override fun playButton() {
-        if (!canPlay()) return
+        if (!canPlay() || !acquireCooldown(BUTTON_COOLDOWN_NS, lastButtonPlayNs) { lastButtonPlayNs = it }) return
         submitSafe { buttonVoices.playNext() }
     }
 
     override fun playArrowLaunch() {
-        if (!canPlay()) return
+        if (!canPlay() || !acquireCooldown(WEAPON_COOLDOWN_NS, lastArrowLaunchNs) { lastArrowLaunchNs = it }) return
         submitSafe { arrowLaunchVoices.playNext() }
     }
 
     override fun playArrowImpact() {
-        if (!canPlay()) return
-        val now = System.nanoTime()
-        if (now - lastArrowImpactNs < HIT_COOLDOWN_NS) return
-        lastArrowImpactNs = now
+        if (!canPlay() || !acquireCooldown(HIT_COOLDOWN_NS, lastArrowImpactNs) { lastArrowImpactNs = it }) return
         submitSafe { arrowImpactVoices.playNext() }
     }
 
     override fun playLightning() {
-        if (!canPlay()) return
+        if (!canPlay() || !acquireCooldown(WEAPON_COOLDOWN_NS, lastLightningNs) { lastLightningNs = it }) return
         submitSafe { lightningVoices.playNext() }
     }
 
     override fun playSpectralChain() {
-        if (!canPlay()) return
+        if (!canPlay() || !acquireCooldown(WEAPON_COOLDOWN_NS, lastSpectralNs) { lastSpectralNs = it }) return
         submitSafe { spectralVoices.playNext() }
     }
 
     override fun playAxeImpact() {
-        if (!canPlay()) return
+        if (!canPlay() || !acquireCooldown(HIT_COOLDOWN_NS, lastAxeImpactNs) { lastAxeImpactNs = it }) return
         submitSafe { axeImpactVoices.playNext() }
     }
 
@@ -325,6 +324,17 @@ class SoundEngine(
     }
 
     private fun canPlay(): Boolean = isEnabled && !isPaused.get() && !isReleased.get()
+
+    private inline fun acquireCooldown(
+        cooldownNs: Long,
+        lastPlayNs: Long,
+        update: (Long) -> Unit,
+    ): Boolean {
+        val now = System.nanoTime()
+        if (lastPlayNs != 0L && now - lastPlayNs < cooldownNs) return false
+        update(now)
+        return true
+    }
 
     private fun submitSafe(block: () -> Unit) {
         if (isReleased.get()) return
@@ -768,5 +778,10 @@ class SoundEngine(
     companion object {
         private const val HIT_COOLDOWN_NS = 55_000_000L
         private const val XP_COOLDOWN_NS = 48_000_000L
+        private const val KILL_COOLDOWN_NS = 65_000_000L
+        private const val SLASH_COOLDOWN_NS = 75_000_000L
+        private const val WEAPON_COOLDOWN_NS = 80_000_000L
+        private const val BOSS_CUE_COOLDOWN_NS = 120_000_000L
+        private const val BUTTON_COOLDOWN_NS = 50_000_000L
     }
 }

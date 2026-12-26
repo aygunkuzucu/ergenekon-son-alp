@@ -16,6 +16,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -59,10 +61,11 @@ import com.example.ergenekon.viewmodel.GameViewModel
 fun ErgenekonGameScreen(viewModel: GameViewModel) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val atlas = remember { PixelSpriteAtlas() }
-    var showGearOverlay by remember { mutableStateOf(false) }
-    var showBestiaryOverlay by remember { mutableStateOf(false) }
-    var showRegionsOverlay by remember { mutableStateOf(false) }
+    var showGearOverlay by rememberSaveable { mutableStateOf(false) }
+    var showBestiaryOverlay by rememberSaveable { mutableStateOf(false) }
+    var showRegionsOverlay by rememberSaveable { mutableStateOf(false) }
     var frameTick by remember { mutableLongStateOf(0L) }
+    val currentPhase by rememberUpdatedState(state.phase)
     val focusRequester = remember { FocusRequester() }
 
     // Track hardware keyboard directional state (for Chromebook / desktop emulator / keyboard)
@@ -127,9 +130,11 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
 
     // Single lifecycle-scoped VSync delta-time loop: pauses strictly in background and
     // resets lastNanos to 0L on every resume so extreme dt spikes can never happen.
+    // Avoids unnecessary 60Hz canvas redraws while the simulation is frozen in overlays.
     LaunchedEffect(lifecycleOwner, viewModel) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             var lastNanos = 0L
+            var lastFrozenPhase: GamePhase? = null
             while (true) {
                 withFrameNanos { nowNanos ->
                     if (lastNanos != 0L && nowNanos > lastNanos) {
@@ -137,7 +142,15 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
                         viewModel.onFrame(dt)
                     }
                     lastNanos = nowNanos
-                    frameTick = nowNanos
+                    val activePhase = currentPhase
+                    val isAnimatedPhase = activePhase == GamePhase.PLAYING || activePhase == GamePhase.MAIN_MENU
+                    if (isAnimatedPhase) {
+                        lastFrozenPhase = null
+                        frameTick = nowNanos
+                    } else if (lastFrozenPhase != activePhase) {
+                        lastFrozenPhase = activePhase
+                        frameTick = nowNanos
+                    }
                 }
             }
         }

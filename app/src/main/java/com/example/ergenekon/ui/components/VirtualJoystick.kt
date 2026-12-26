@@ -1,14 +1,17 @@
 package com.example.ergenekon.ui.components
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -21,16 +24,27 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlin.math.hypot
 
+private const val JOYSTICK_DEAD_ZONE = 0.08f
+
 /**
  * Responsive touch virtual joystick styled with hammered bronze bezel and glowing turquoise knob.
+ * Locks onto the first active pointer for reliable multi-touch play, responds immediately on
+ * press (zero touchSlop delay), applies a small dead zone, and resets cleanly on release/dispose.
  */
 @Composable
 fun VirtualJoystick(
     onDirectionChanged: (x: Float, y: Float) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val latestCallback by rememberUpdatedState(onDirectionChanged)
     var knobOffset by remember { mutableStateOf(Offset.Zero) }
     var isDragging by remember { mutableStateOf(false) }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            latestCallback(0f, 0f)
+        }
+    }
 
     Box(
         modifier = modifier
@@ -38,37 +52,52 @@ fun VirtualJoystick(
             .testTag("virtual_joystick")
             .semantics { contentDescription = "Movement joystick" }
             .pointerInput(Unit) {
-                val maxRadius = size.width * 0.34f
-                detectDragGestures(
-                    onDragStart = { startOffset ->
-                        isDragging = true
-                        val center = Offset(size.width * 0.5f, size.height * 0.5f)
-                        val delta = startOffset - center
-                        val dist = hypot(delta.x, delta.y).coerceAtLeast(0.001f)
-                        val clamped = if (dist > maxRadius) delta * (maxRadius / dist) else delta
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    down.consume()
+                    val activePointerId = down.id
+                    val maxRadius = (size.width * 0.34f).coerceAtLeast(1f)
+                    val center = Offset(size.width * 0.5f, size.height * 0.5f)
+
+                    fun emitPosition(pos: Offset) {
+                        val delta = pos - center
+                        val dist = hypot(delta.x, delta.y)
+                        val clamped = if (dist > maxRadius && dist > 0.001f) {
+                            delta * (maxRadius / dist)
+                        } else {
+                            delta
+                        }
                         knobOffset = clamped
-                        onDirectionChanged(clamped.x / maxRadius, clamped.y / maxRadius)
-                    },
-                    onDragEnd = {
+                        val normX = (clamped.x / maxRadius).coerceIn(-1f, 1f)
+                        val normY = (clamped.y / maxRadius).coerceIn(-1f, 1f)
+                        val mag = hypot(normX, normY)
+                        if (mag < JOYSTICK_DEAD_ZONE) {
+                            latestCallback(0f, 0f)
+                        } else {
+                            latestCallback(normX, normY)
+                        }
+                    }
+
+                    isDragging = true
+                    emitPosition(down.position)
+
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == activePointerId } ?: break
+                            if (!change.pressed) {
+                                change.consume()
+                                break
+                            }
+                            change.consume()
+                            emitPosition(change.position)
+                        }
+                    } finally {
                         isDragging = false
                         knobOffset = Offset.Zero
-                        onDirectionChanged(0f, 0f)
-                    },
-                    onDragCancel = {
-                        isDragging = false
-                        knobOffset = Offset.Zero
-                        onDirectionChanged(0f, 0f)
-                    },
-                    onDrag = { change, _ ->
-                        change.consume()
-                        val center = Offset(size.width * 0.5f, size.height * 0.5f)
-                        val delta = change.position - center
-                        val dist = hypot(delta.x, delta.y).coerceAtLeast(0.001f)
-                        val clamped = if (dist > maxRadius) delta * (maxRadius / dist) else delta
-                        knobOffset = clamped
-                        onDirectionChanged(clamped.x / maxRadius, clamped.y / maxRadius)
-                    },
-                )
+                        latestCallback(0f, 0f)
+                    }
+                }
             },
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {

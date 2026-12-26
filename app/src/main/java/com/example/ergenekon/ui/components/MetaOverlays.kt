@@ -572,6 +572,7 @@ private fun InventoryItemCard(
                         color = ParchmentWhite,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
                     )
                     Surface(
                         shape = RoundedCornerShape(3.dp),
@@ -892,6 +893,9 @@ private fun BestiaryEntryCard(
                         text = if (discovered) title else "???",
                         style = MaterialTheme.typography.titleMedium,
                         color = if (discovered) ParchmentWhite else MutedSteel,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
                     )
                     Text(
                         text = milestone,
