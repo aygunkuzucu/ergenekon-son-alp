@@ -184,6 +184,10 @@ data class GameUiState(
     val bossHp: Float = 0f,
     val bossMaxHp: Float = 0f,
     val bossBannerTimer: Float = 0f,
+    val bossPhase: Int = 1,
+    val bossPhaseBannerTimer: Float = 0f,
+    val bossRecovering: Boolean = false,
+    val bossIsDemirKurt: Boolean = false,
     val clearedStageItems: List<GearItemDef> = emptyList(),
     val pendingStageItemCount: Int = 0,
 )

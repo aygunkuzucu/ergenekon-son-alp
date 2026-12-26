@@ -23,6 +23,12 @@ class RecordingSoundPlayer : SoundPlayer {
     var comboMilestones = 0
     var lastComboTier = 0
     var bossHorns = 0
+    var bossChargeWarns = 0
+    var bossChargeImpacts = 0
+    var bossShockwaves = 0
+    var bossPounces = 0
+    var bossPhaseShifts = 0
+    var bossDefeats = 0
     var stageClears = 0
     var inBattleMusic = false
 
@@ -46,6 +52,12 @@ class RecordingSoundPlayer : SoundPlayer {
         lastComboTier = tier
     }
     override fun playBossHorn() { bossHorns++ }
+    override fun playBossChargeWarn() { bossChargeWarns++ }
+    override fun playBossChargeImpact() { bossChargeImpacts++ }
+    override fun playBossShockwave() { bossShockwaves++ }
+    override fun playBossPounce() { bossPounces++ }
+    override fun playBossPhaseShift() { bossPhaseShifts++ }
+    override fun playBossDefeat() { bossDefeats++ }
     override fun playStageClear() { stageClears++ }
     override fun setMusicContext(inBattle: Boolean) { inBattleMusic = inBattle }
     override fun pause() {}

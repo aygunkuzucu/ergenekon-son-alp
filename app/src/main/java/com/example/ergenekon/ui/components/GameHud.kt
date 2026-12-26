@@ -339,50 +339,112 @@ fun GameHud(
         // Stage kill quota bar OR active Stage Boss HP bar
         val stageDef = StageCatalog.forStage(state.stageNumber)
         if (state.bossActive && state.bossMaxHp > 0f) {
-            val bossRatio = (state.bossHp / state.bossMaxHp).coerceIn(0f, 1f)
+            val bossTarget = (state.bossHp / state.bossMaxHp).coerceIn(0f, 1f)
+            val animatedBossHp by animateFloatAsState(bossTarget, tween(140), label = "bossHp")
+            val phaseAccent = when (state.bossPhase) {
+                3 -> AntiqueGold
+                2 -> Color(0xFFFF4D6D)
+                else -> TurquoiseGlow
+            }
+            val barGradient = when (state.bossPhase) {
+                3 -> listOf(Color(0xFFB91C1C), Color(0xFFF59E0B), AntiqueGold)
+                2 -> listOf(Color(0xFF881337), Color(0xFFE11D48), Color(0xFFFB7185))
+                else -> listOf(Color(0xFF9F1239), Color(0xFFE11D48), AntiqueGold)
+            }
             Surface(
                 shape = RoundedCornerShape(6.dp),
-                color = AbyssNight.copy(alpha = 0.92f),
-                border = BorderStroke(1.5.dp, Color(0xFFE11D48)),
+                color = AbyssNight.copy(alpha = 0.94f),
+                border = BorderStroke(1.5.dp, if (state.bossRecovering) AntiqueGold else Color(0xFFE11D48)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("hud_boss_bar"),
             ) {
-                Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)) {
+                Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            text = "♛ ${stageDef.displayBossName(strings.language)}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = AntiqueGold,
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = "♛ ${stageDef.displayBossName(strings.language)}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = AntiqueGold,
+                            )
+                            if (state.bossIsDemirKurt) {
+                                Surface(
+                                    shape = RoundedCornerShape(3.dp),
+                                    color = phaseAccent.copy(alpha = 0.18f),
+                                    border = BorderStroke(1.dp, phaseAccent.copy(alpha = 0.85f)),
+                                    modifier = Modifier.testTag("hud_boss_phase_badge"),
+                                ) {
+                                    Text(
+                                        text = "${strings.bossPhaseBadgeFormat.format(state.bossPhase)} • ${strings.bossPhaseName(state.bossPhase)}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = phaseAccent,
+                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                                    )
+                                }
+                            }
+                            if (state.bossRecovering) {
+                                Surface(
+                                    shape = RoundedCornerShape(3.dp),
+                                    color = AntiqueGold.copy(alpha = 0.24f),
+                                    border = BorderStroke(1.dp, AntiqueGold),
+                                    modifier = Modifier.testTag("hud_boss_vulnerable_tag"),
+                                ) {
+                                    Text(
+                                        text = strings.bossVulnerableTag,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = AntiqueGold,
+                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                                    )
+                                }
+                            }
+                        }
                         Text(
                             text = "${state.bossHp.roundToInt()}/${state.bossMaxHp.roundToInt()}",
                             style = MaterialTheme.typography.labelSmall,
                             color = ParchmentWhite,
                         )
                     }
-                    Spacer(modifier = Modifier.height(3.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(10.dp)
+                            .height(11.dp)
                             .clip(RoundedCornerShape(3.dp))
                             .background(Color(0xFF2B0B14)),
                     ) {
                         Box(
                             modifier = Modifier
                                 .fillMaxHeight()
-                                .fillMaxWidth(bossRatio)
-                                .background(
-                                    Brush.horizontalGradient(
-                                        listOf(Color(0xFF9F1239), Color(0xFFE11D48), AntiqueGold),
-                                    )
-                                ),
+                                .fillMaxWidth(animatedBossHp)
+                                .background(Brush.horizontalGradient(barGradient)),
                         )
+                        // Phase threshold ticks at 35% and 70% for Demir Kurt
+                        if (state.bossIsDemirKurt) {
+                            Row(modifier = Modifier.fillMaxWidth().fillMaxHeight()) {
+                                Spacer(modifier = Modifier.weight(0.35f))
+                                Box(
+                                    modifier = Modifier
+                                        .width(2.dp)
+                                        .fillMaxHeight()
+                                        .background(AbyssNight.copy(alpha = 0.9f)),
+                                )
+                                Spacer(modifier = Modifier.weight(0.35f))
+                                Box(
+                                    modifier = Modifier
+                                        .width(2.dp)
+                                        .fillMaxHeight()
+                                        .background(AbyssNight.copy(alpha = 0.9f)),
+                                )
+                                Spacer(modifier = Modifier.weight(0.30f))
+                            }
+                        }
                     }
                 }
             }
@@ -433,7 +495,7 @@ fun GameHud(
             }
         }
 
-        // Dramatic Boss Incoming banner
+        // Dramatic Boss Incoming / Phase Transition banner
         if (state.bossBannerTimer > 0f) {
             Spacer(modifier = Modifier.height(8.dp))
             Surface(
@@ -449,6 +511,24 @@ fun GameHud(
                     style = MaterialTheme.typography.titleMedium,
                     color = AntiqueGold,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp),
+                )
+            }
+        } else if (state.bossActive && state.bossPhaseBannerTimer > 0f && state.bossPhase >= 2) {
+            Spacer(modifier = Modifier.height(8.dp))
+            val bannerAccent = if (state.bossPhase >= 3) AntiqueGold else Color(0xFFFF4D6D)
+            Surface(
+                shape = RoundedCornerShape(6.dp),
+                color = Color(0xEE2B0914),
+                border = BorderStroke(2.dp, bannerAccent),
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .testTag("hud_boss_phase_banner"),
+            ) {
+                Text(
+                    text = "⚔ ${strings.bossPhaseShiftFormat.format(state.bossPhase, strings.bossPhaseName(state.bossPhase))} ⚔",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = bannerAccent,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                 )
             }
         }

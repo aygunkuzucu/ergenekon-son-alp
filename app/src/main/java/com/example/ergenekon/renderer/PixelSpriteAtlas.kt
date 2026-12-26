@@ -22,6 +22,10 @@ class PixelSpriteAtlas {
     val gulyabaniA: ImageBitmap
     val gulyabaniB: ImageBitmap
 
+    val demirKurtA: ImageBitmap
+    val demirKurtB: ImageBitmap
+    val demirKurtFlash: ImageBitmap
+
     val gemTurquoise: ImageBitmap
     val gemGold: ImageBitmap
     val gemRadiant: ImageBitmap
@@ -237,6 +241,69 @@ class PixelSpriteAtlas {
         )
         gulyabaniA = buildBitmap(bruteA, brutePalette)
         gulyabaniB = buildBitmap(bruteB, brutePalette)
+
+        // Demir Kurt (Stage 1 Boss: Ancient Armored Iron Wolf, 24x20)
+        // Features dark iron armor plates, glowing turquoise eyes, golden tamga runes & metallic claws
+        val demirKurtPalette = mapOf(
+            '.' to 0x00000000,
+            'K' to 0xFF05080F.toInt(), // deep ink outline
+            'D' to 0xFF141C2B.toInt(), // dark charcoal fur/shadow
+            'M' to 0xFF283548.toInt(), // cold steel fur
+            'I' to 0xFF4B5E78.toInt(), // forged iron armor plate
+            'L' to 0xFF94A3B8.toInt(), // steel edge highlight / claws
+            'G' to 0xFFF2C94C.toInt(), // ancient golden tamga runic markings
+            'B' to 0xFFB47B38.toInt(), // bronze trim
+            'T' to 0xFF22D3EE.toInt(), // glowing turquoise eye & spirit core
+            'C' to 0xFFA5F3FC.toInt(), // bright turquoise iris highlight
+            'W' to 0xFFF1F5F9.toInt(), // razor fangs
+        )
+        val wolfFrameA = arrayOf(
+            ".................KK.KK..",
+            "................KMIKIK..",
+            "....KKK........KMILMIK..",
+            "...KMMMK..KKKKKMIIMIIK..",
+            "..KMDDMMKKIIIIIIMIMTCKK.",
+            ".KMDMDMMKIBGGGBBIIIMMMK.",
+            ".KDDMMMMKIIIBIIIMMMLWMK.",
+            "KDDMIIIMKMIGGGIMMMMMKK..",
+            "KDDMIIIMKMMITIMMDMMWWK..",
+            "KDDMMMMMKMMIIIMMMDMMMKK.",
+            ".KDDMMMMMKMMBMMKMMMWWK..",
+            "..KKDDDDMMKMMMMKMMKKK...",
+            "...KDDKDDDDMMMMKKDK.....",
+            "...KMIK.KDDMKDDKMIK.....",
+            "..KMILK.KMIKKMIKILK.....",
+            "..KIIK..KILKKILKKIK.....",
+            "..KLLK..KLLKKLLKLLK.....",
+            ".KLLLK.KLLLKLLLKLLK.....",
+            ".KKKKK.KKKKKKKKKKKK.....",
+            "........................",
+        )
+        val wolfFrameB = arrayOf(
+            ".................KK.KK..",
+            "...KKK..........KMIKIK..",
+            "..KMMMK........KMILMIK..",
+            ".KMDMDMKK.KKKKKMIIMIIK..",
+            "KMDMDMMMKKIIIIIIMIMTCKK.",
+            "KDDMMMMMKIBGGGBBIIIMMMK.",
+            ".KDDMMMMKIIIBIIIMMMLWMK.",
+            ".KDDIIIMKMIGGGIMMMMMKK..",
+            "..KMIIIMKMMITIMMDMMWWK..",
+            "..KMMMMMKMMIIIMMMDMMMKK.",
+            "..KKMMMMMKMMBMMKMMMWWK..",
+            "...KDDDDMMKMMMMKMMKKK...",
+            "..KDDK.DDDDMMMMKKDK.....",
+            "..KMIK..KDDMKDDKMIK.....",
+            ".KMILK..KMIK.KMIKILK....",
+            ".KIIK...KILK.KILKKIK....",
+            ".KLLK...KLLK.KLLKLLK....",
+            "KLLLK..KLLLK.KLLKLLK....",
+            "KKKKK..KKKKK.KKKKKKK....",
+            "........................",
+        )
+        demirKurtA = buildBitmap(wolfFrameA, demirKurtPalette)
+        demirKurtB = buildBitmap(wolfFrameB, demirKurtPalette)
+        demirKurtFlash = buildSolidSilhouette(wolfFrameA, 0xFFE2F9FF.toInt())
 
         // XP Crystals
         gemTurquoise = buildBitmap(

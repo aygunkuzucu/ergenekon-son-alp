@@ -189,7 +189,7 @@ class CombatSystem(
         if (player.invulnTimer <= 0f && player.isAlive()) {
             for (i in activeEnemies.indices) {
                 val enemy = activeEnemies[i]
-                if (!enemy.active || enemy.hp <= 0f) continue
+                if (!enemy.active || enemy.hp <= 0f || enemy.bossSkipContactDamage) continue
                 val dx = player.x - enemy.x
                 val dy = player.y - enemy.y
                 val combined = player.radius + enemy.radius - 4f

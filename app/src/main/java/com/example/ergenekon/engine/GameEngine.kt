@@ -3,6 +3,10 @@ package com.example.ergenekon.engine
 import androidx.compose.ui.graphics.Color
 import com.example.ergenekon.audio.SoundPlayer
 import com.example.ergenekon.config.GameConfig
+import com.example.ergenekon.engine.boss.BossCallbacks
+import com.example.ergenekon.engine.boss.BossController
+import com.example.ergenekon.engine.boss.BossPhase
+import com.example.ergenekon.engine.boss.DemirKurtConfig
 import com.example.ergenekon.engine.weapons.WeaponManager
 import com.example.ergenekon.model.ArenaBrazier
 import com.example.ergenekon.model.ArenaObelisk
@@ -39,6 +43,7 @@ class GameEngine(
     val weaponSystem = WeaponSystem()
     val weaponManager = WeaponManager(random = random)
     val mapChestSystem = MapChestSystem(random = random)
+    val bossController = BossController(random = random)
     val combatSystem = CombatSystem(random = random)
     val experienceSystem = ExperienceSystem(random = random)
 
@@ -107,6 +112,14 @@ class GameEngine(
     private var stageClearPending: Boolean = false
     val isBossActive: Boolean
         get() = bossSpawned && activeBossHp > 0f && !stageClearPending
+    val bossPhaseNumber: Int
+        get() = bossController.phase.number
+    val bossPhaseBannerTimer: Float
+        get() = bossController.phaseBannerTimer
+    val isBossRecovering: Boolean
+        get() = bossController.isRecovering
+    val isDemirKurtBoss: Boolean
+        get() = bossController.isDemirKurtEncounter
 
     var phase: GamePhase = GamePhase.MAIN_MENU
         private set
@@ -171,9 +184,135 @@ class GameEngine(
         weaponManager.onBossKilled = { _, _ ->
             markBossDefeated()
         }
+        bossController.callbacks = object : BossCallbacks {
+            override fun onPhaseTransition(phase: BossPhase, x: Float, y: Float) {
+                val ringColor = if (phase == BossPhase.PHASE_3_ANCIENT_FURY) COLOR_GOLD else COLOR_CRIMSON
+                impactRingPool.obtain()?.init(x, y, 22f, 220f, 10f, 0.50f, ringColor, true)
+                EffectsHelper.burstParticles(
+                    pool = particlePool,
+                    x = x,
+                    y = y,
+                    count = DemirKurtConfig.PARTICLES_PHASE_SHIFT,
+                    speedMin = 90f,
+                    speedMax = 300f,
+                    colorA = ringColor,
+                    colorB = COLOR_ICE,
+                    size = 7f,
+                    random = random,
+                )
+                triggerImpactFlash(ringColor, 0.34f)
+                soundEngine.playBossPhaseShift()
+            }
+
+            override fun onChargeTelegraph(x: Float, y: Float, dirX: Float, dirY: Float) {
+                soundEngine.playBossChargeWarn()
+            }
+
+            override fun onChargeStart(x: Float, y: Float, dirX: Float, dirY: Float) {
+                impactRingPool.obtain()?.init(x, y, 16f, 80f, 5f, 0.24f, COLOR_CRIMSON, false)
+            }
+
+            override fun onChargeImpact(x: Float, y: Float) {
+                impactRingPool.obtain()?.init(x, y, 14f, 96f, 6.5f, 0.28f, COLOR_GOLD, true)
+                EffectsHelper.burstParticles(
+                    pool = particlePool,
+                    x = x,
+                    y = y,
+                    count = DemirKurtConfig.PARTICLES_CHARGE_IMPACT,
+                    speedMin = 70f,
+                    speedMax = 240f,
+                    colorA = COLOR_GOLD,
+                    colorB = COLOR_CRIMSON,
+                    size = 5.5f,
+                    random = random,
+                )
+                soundEngine.playBossChargeImpact()
+            }
+
+            override fun onShockwaveTelegraph(x: Float, y: Float, radius: Float) {
+                soundEngine.playBossChargeWarn()
+            }
+
+            override fun onShockwaveDetonate(x: Float, y: Float, radius: Float) {
+                impactRingPool.obtain()?.init(x, y, 22f, radius, 9f, 0.42f, COLOR_CRIMSON, true)
+                EffectsHelper.burstParticles(
+                    pool = particlePool,
+                    x = x,
+                    y = y,
+                    count = DemirKurtConfig.PARTICLES_SHOCKWAVE,
+                    speedMin = 100f,
+                    speedMax = 290f,
+                    colorA = COLOR_CRIMSON,
+                    colorB = COLOR_GOLD,
+                    size = 6.5f,
+                    random = random,
+                )
+                soundEngine.playBossShockwave()
+            }
+
+            override fun onPounceTelegraph(targetX: Float, targetY: Float, radius: Float) {
+                soundEngine.playBossChargeWarn()
+            }
+
+            override fun onPounceLaunch(x: Float, y: Float) {
+                impactRingPool.obtain()?.init(x, y, 18f, 90f, 5f, 0.26f, COLOR_GOLD, false)
+                soundEngine.playBossPounce()
+            }
+
+            override fun onPounceLand(x: Float, y: Float, radius: Float) {
+                impactRingPool.obtain()?.init(x, y, 18f, radius, 10f, 0.38f, COLOR_GOLD, true)
+                EffectsHelper.burstParticles(
+                    pool = particlePool,
+                    x = x,
+                    y = y,
+                    count = DemirKurtConfig.PARTICLES_POUNCE_IMPACT,
+                    speedMin = 110f,
+                    speedMax = 310f,
+                    colorA = COLOR_GOLD,
+                    colorB = COLOR_CRIMSON,
+                    size = 7f,
+                    random = random,
+                )
+                soundEngine.playBossShockwave()
+            }
+
+            override fun onBossHitPlayer(damage: Float, hitX: Float, hitY: Float) {
+                damageTextPool.obtain()?.init(
+                    spawnX = player.x,
+                    spawnY = player.y - 24f,
+                    valueText = "-${damage.toInt()}",
+                    tint = COLOR_CRIMSON_GOLD,
+                    crit = true,
+                    random = random,
+                )
+                EffectsHelper.burstParticles(
+                    pool = particlePool,
+                    x = player.x,
+                    y = player.y,
+                    count = 12,
+                    speedMin = 70f,
+                    speedMax = 210f,
+                    colorA = COLOR_CRIMSON,
+                    colorB = COLOR_GOLD,
+                    size = 5.5f,
+                    random = random,
+                )
+                soundEngine.playHurt()
+                triggerImpactFlash(COLOR_CRIMSON, 0.36f)
+            }
+
+            override fun onBossDefeated(x: Float, y: Float) {
+                soundEngine.playBossDefeat()
+            }
+
+            override fun onScreenShake(amount: Float) {
+                screenShake = maxOf(screenShake, amount)
+            }
+        }
     }
 
     private fun markBossDefeated() {
+        bossController.onBossDefeated()
         stageClearPending = true
         activeBossHp = 0f
         bossBannerTimer = 0f
@@ -323,6 +462,7 @@ class GameEngine(
         enemySpawner.reset()
         weaponSystem.reset()
         weaponManager.reset()
+        bossController.reset()
         experienceSystem.reset()
         applyEquippedGearBonuses()
         mapChestSystem.reset(player.x, player.y)
@@ -368,6 +508,7 @@ class GameEngine(
         activeBossMaxHp = 0f
         bossBannerTimer = 0f
         stageClearPending = false
+        bossController.reset()
 
         enemyPool.releaseAll()
         gemPool.releaseAll()
@@ -396,7 +537,7 @@ class GameEngine(
     }
 
     fun spawnStageBoss() {
-        if (bossSpawned || stageClearPending) return
+        if (bossSpawned || stageClearPending || bossController.isEncounterActive) return
         val boss = enemyPool.obtain() ?: return
         val stageDef = currentStageDef
         val angle = kotlin.math.PI.toFloat() * 1.5f
@@ -415,6 +556,7 @@ class GameEngine(
             spawnX = bx,
             spawnY = by,
         )
+        bossController.startEncounter(boss, stageDef)
         bossSpawned = true
         activeBossHp = boss.hp
         activeBossMaxHp = boss.maxHp
@@ -472,6 +614,7 @@ class GameEngine(
         activeBossMaxHp = 0f
         bossBannerTimer = 0f
         stageClearPending = false
+        bossController.reset()
         gameOverDispatched = false
         phase = GamePhase.MAIN_MENU
         soundEngine.setMusicContext(inBattle = false)
@@ -573,8 +716,11 @@ class GameEngine(
         val spawnCap = if (bossSpawned) GameConfig.BOSS_MAX_ESCORT_ENEMIES else GameConfig.MAX_ACTIVE_ENEMIES
         enemySpawner.update(dt, elapsedSeconds, player.x, player.y, enemyPool, maxActiveCap = spawnCap)
 
-        // 3. Update enemy chase AI
+        // 3. Update enemy chase AI (normal enemies) & dedicated Boss combat controller
         enemySystem.update(dt, enemyPool.active, player.x, player.y)
+        if (bossSpawned && !stageClearPending) {
+            bossController.update(dt, player, stageClearPending)
+        }
 
         // 4. Update automatic sword slash weapon
         weaponSystem.update(dt, player, enemyPool.active) {
@@ -614,20 +760,12 @@ class GameEngine(
                 spawnStageBoss()
             }
         }
-        // Keep active boss HP synced for the HUD Boss Health Bar
+        // Keep active boss HP synced directly from BossController without scanning enemyPool
         if (bossSpawned && !stageClearPending) {
-            var foundBoss: EnemyEntity? = null
-            val active = enemyPool.active
-            for (i in active.indices) {
-                val e = active[i]
-                if (e.active && e.isBoss && e.hp > 0f) {
-                    foundBoss = e
-                    break
-                }
-            }
-            if (foundBoss != null) {
-                activeBossHp = foundBoss.hp
-                activeBossMaxHp = foundBoss.maxHp
+            val b = bossController.activeBoss
+            if (b != null && b.active && b.isBoss && b.hp > 0f) {
+                activeBossHp = b.hp
+                activeBossMaxHp = b.maxHp
             } else {
                 activeBossHp = 0f
             }

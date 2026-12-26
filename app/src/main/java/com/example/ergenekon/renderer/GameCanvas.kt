@@ -23,6 +23,10 @@ import com.example.ergenekon.config.GameConfig
 import com.example.ergenekon.engine.EnemyEntity
 import com.example.ergenekon.engine.GameEngine
 import com.example.ergenekon.engine.SlashEffect
+import com.example.ergenekon.engine.boss.BossAttackState
+import com.example.ergenekon.engine.boss.BossAttackType
+import com.example.ergenekon.engine.boss.BossPhase
+import com.example.ergenekon.engine.boss.DemirKurtConfig
 import com.example.ergenekon.engine.weapons.ProjectileKind
 import com.example.ergenekon.engine.weapons.WeaponId
 import com.example.ergenekon.model.EnemyType
@@ -104,6 +108,9 @@ fun GameCanvas(
             // 5b. Expanding shockwaves & spectral chains behind actors
             drawShockwaves(engine)
             drawSpectralChains(engine, renderCache)
+
+            // 5c. Boss attack telegraphs & recovery vulnerability indicator (under actors for crisp readability)
+            drawBossTelegraphs(engine, renderCache)
 
             // 6. Enemies (culled outside camera) with elite/slow/burn indicators
             drawEnemies(engine, atlas, viewLeft, viewRight, viewTop, viewBottom, renderCache)
@@ -263,6 +270,7 @@ private val SIZE_GEM_LARGE = IntSize(28, 28)
 private val SIZE_KARABURA = IntSize(40, 40)
 private val SIZE_ALKARISI = IntSize(44, 44)
 private val SIZE_GULYABANI = IntSize(58, 58)
+private val SIZE_DEMIR_KURT = IntSize(112, 94)
 private val SIZE_PLAYER = IntSize(54, 54)
 private val SIZE_CHEST = IntSize(42, 32)
 private val SIZE_GOK_BLADE = IntSize(42, 22)
@@ -557,64 +565,97 @@ private fun DrawScope.drawEnemies(
         if (e.x < viewLeft - 50f || e.x > viewRight + 50f || e.y < viewTop - 50f || e.y > viewBottom + 50f) {
             continue
         }
+        val isDemirKurt = e.isBoss && engine.bossController.isDemirKurtEncounter
         val frameToggle = (e.animTime.toInt() and 1) == 0
         val img: ImageBitmap
-        val baseDstSize: IntSize
-        val baseSizePx: Float
-        val baseShadowW: Float
-        when (e.type) {
-            EnemyType.KARABURA -> {
-                img = if (frameToggle) atlas.karaburaA else atlas.karaburaB
-                baseDstSize = SIZE_KARABURA
-                baseSizePx = 40f
-                baseShadowW = 28f
+        val dstSize: IntSize
+        val sizePxW: Float
+        val sizePxH: Float
+        val shadowW: Float
+        if (isDemirKurt) {
+            img = when {
+                e.hitFlashTimer > 0.08f -> atlas.demirKurtFlash
+                frameToggle -> atlas.demirKurtA
+                else -> atlas.demirKurtB
             }
-            EnemyType.ALKARISI -> {
-                img = if (frameToggle) atlas.alkarisiA else atlas.alkarisiB
-                baseDstSize = SIZE_ALKARISI
-                baseSizePx = 44f
-                baseShadowW = 24f
+            dstSize = SIZE_DEMIR_KURT
+            sizePxW = SIZE_DEMIR_KURT.width.toFloat()
+            sizePxH = SIZE_DEMIR_KURT.height.toFloat()
+            shadowW = 86f
+        } else {
+            val baseDstSize: IntSize
+            val baseSizePx: Float
+            val baseShadowW: Float
+            when (e.type) {
+                EnemyType.KARABURA -> {
+                    img = if (frameToggle) atlas.karaburaA else atlas.karaburaB
+                    baseDstSize = SIZE_KARABURA
+                    baseSizePx = 40f
+                    baseShadowW = 28f
+                }
+                EnemyType.ALKARISI -> {
+                    img = if (frameToggle) atlas.alkarisiA else atlas.alkarisiB
+                    baseDstSize = SIZE_ALKARISI
+                    baseSizePx = 44f
+                    baseShadowW = 24f
+                }
+                EnemyType.GULYABANI -> {
+                    img = if (frameToggle) atlas.gulyabaniA else atlas.gulyabaniB
+                    baseDstSize = SIZE_GULYABANI
+                    baseSizePx = 58f
+                    baseShadowW = 40f
+                }
             }
-            EnemyType.GULYABANI -> {
-                img = if (frameToggle) atlas.gulyabaniA else atlas.gulyabaniB
-                baseDstSize = SIZE_GULYABANI
-                baseSizePx = 58f
-                baseShadowW = 40f
-            }
+            val bossScale = if (e.isBoss) 1.85f else 1f
+            dstSize = if (e.isBoss) {
+                IntSize((baseDstSize.width * bossScale).roundToInt(), (baseDstSize.height * bossScale).roundToInt())
+            } else baseDstSize
+            sizePxW = baseSizePx * bossScale
+            sizePxH = baseSizePx * bossScale
+            shadowW = baseShadowW * bossScale
         }
-        val bossScale = if (e.isBoss) 1.85f else 1f
-        val dstSize = if (e.isBoss) {
-            IntSize((baseDstSize.width * bossScale).roundToInt(), (baseDstSize.height * bossScale).roundToInt())
-        } else baseDstSize
-        val sizePx = baseSizePx * bossScale
-        val shadowW = baseShadowW * bossScale
+        val sizePx = sizePxH
 
-        val floatOffset = if (e.type == EnemyType.ALKARISI) sin(e.animTime * 1.4f) * 4f else 0f
+        val bossJumpHeight = if (e.isBoss && engine.bossController.activeBossId == e.id) {
+            engine.bossController.attack.jumpHeight
+        } else 0f
+        val floatOffset = if (!isDemirKurt && e.type == EnemyType.ALKARISI) sin(e.animTime * 1.4f) * 4f else 0f
+        val renderOffsetY = floatOffset - bossJumpHeight
+        val shadowScale = (1f - (bossJumpHeight / 210f)).coerceIn(0.45f, 1f)
 
         drawOval(
             color = COLOR_SHADOW,
-            topLeft = Offset(e.x - shadowW * 0.5f, e.y + e.radius * 0.55f),
-            size = Size(shadowW, if (e.isBoss) 15f else 9f),
+            topLeft = Offset(e.x - shadowW * 0.5f * shadowScale, e.y + e.radius * 0.52f),
+            size = Size(shadowW * shadowScale, (if (e.isBoss) 17f else 9f) * shadowScale),
         )
 
         if (e.isBoss) {
             val bPulse = 0.78f + 0.22f * sin(engine.worldTime * 4.5f)
+            val phaseAura = if (isDemirKurt) {
+                when (engine.bossController.phase) {
+                    BossPhase.PHASE_1_IRON_HUNTER -> COLOR_TURQUOISE
+                    BossPhase.PHASE_2_BLOOD_MOON -> Color(0xFFE11D48)
+                    BossPhase.PHASE_3_ANCIENT_FURY -> COLOR_ELITE_GOLD
+                }
+            } else {
+                Color(0xFFE11D48)
+            }
             drawCircle(
-                color = Color(0x33E11D48),
-                radius = e.radius * 1.55f * bPulse,
-                center = Offset(e.x, e.y + floatOffset),
+                color = phaseAura.copy(alpha = 0.18f * bPulse),
+                radius = e.radius * 1.60f * bPulse,
+                center = Offset(e.x, e.y + renderOffsetY),
             )
             drawCircle(
-                color = COLOR_ELITE_GOLD.copy(alpha = 0.8f * bPulse),
+                color = (if (isDemirKurt) phaseAura else COLOR_ELITE_GOLD).copy(alpha = 0.76f * bPulse),
                 radius = e.radius * 1.28f * bPulse,
-                center = Offset(e.x, e.y + floatOffset),
+                center = Offset(e.x, e.y + renderOffsetY),
                 style = cache.stroke4,
             )
         }
 
-        val dstX = (e.x - sizePx * 0.5f).roundToInt()
-        val dstY = (e.y + floatOffset - sizePx * 0.5f).roundToInt()
-        val alpha = if (e.hitFlashTimer > 0f) 0.65f else 1f
+        val dstX = (e.x - sizePxW * 0.5f).roundToInt()
+        val dstY = (e.y + renderOffsetY - sizePxH * 0.5f).roundToInt()
+        val alpha = if (e.hitFlashTimer > 0f && !isDemirKurt) 0.65f else 1f
 
         if (e.facingRight) {
             drawImage(
@@ -638,9 +679,9 @@ private fun DrawScope.drawEnemies(
             }
         }
 
-        if (e.isBoss) {
-            // Monumental horned golden crown above the stage boss
-            val cy = e.y - sizePx * 0.52f - 16f + floatOffset
+        if (e.isBoss && !isDemirKurt) {
+            // Monumental horned golden crown above non-Demir Kurt stage bosses
+            val cy = e.y - sizePx * 0.52f - 16f + renderOffsetY
             drawRect(COLOR_ELITE_GOLD, Offset(e.x - 16f, cy + 4f), Size(32f, 8f))
             drawRect(COLOR_ELITE_GOLD, Offset(e.x - 16f, cy - 5f), Size(6f, 10f))
             drawRect(COLOR_ELITE_GOLD, Offset(e.x - 3f, cy - 8f), Size(6f, 13f))
@@ -709,14 +750,195 @@ private fun DrawScope.drawEnemies(
             )
         }
 
-        if (e.hp < e.maxHp && e.maxHp > 0f) {
+        if (e.hp < e.maxHp && e.maxHp > 0f && !e.isBoss) {
             val barW = sizePx * 0.7f
             val bx = e.x - barW * 0.5f
-            val by = e.y - sizePx * 0.52f - 5f + floatOffset
+            val by = e.y - sizePx * 0.52f - 5f + renderOffsetY
             val ratio = (e.hp / e.maxHp).coerceIn(0f, 1f)
             drawRect(COLOR_HP_BG, Offset(bx - 1f, by - 1f), Size(barW + 2f, 6f))
             drawRect(COLOR_HP_FILL, Offset(bx, by), Size(barW * ratio, 4f))
         }
+    }
+}
+
+private fun DrawScope.drawBossTelegraphs(engine: GameEngine, cache: RenderCache) {
+    val controller = engine.bossController
+    val boss = controller.activeBoss ?: return
+    if (!boss.active || boss.hp <= 0f) return
+    val atk = controller.attack
+    if (atk.state == BossAttackState.IDLE) return
+
+    val p = atk.progress
+    when (atk.state) {
+        BossAttackState.TELEGRAPH -> {
+            when (atk.type) {
+                BossAttackType.CHARGE -> {
+                    val deg = Math.toDegrees(atan2(atk.dirY.toDouble(), atk.dirX.toDouble())).toFloat()
+                    val halfW = atk.laneHalfWidth
+                    val len = atk.laneLength
+                    val tint = if (atk.directionLocked) Color(0xFFFF4D6D) else Color(0xFFE11D48)
+                    val pulse = 0.72f + 0.28f * sin(engine.worldTime * 20f)
+                    withTransform({
+                        translate(atk.originX, atk.originY)
+                        rotate(deg, pivot = Offset.Zero)
+                    }) {
+                        // Outer corridor warning band
+                        drawRect(
+                            color = tint.copy(alpha = 0.16f + 0.14f * p),
+                            topLeft = Offset(0f, -halfW),
+                            size = Size(len, halfW * 2f),
+                        )
+                        // Filling telegraph progress bar inside corridor
+                        drawRect(
+                            color = tint.copy(alpha = 0.26f * pulse),
+                            topLeft = Offset(0f, -halfW),
+                            size = Size(len * p, halfW * 2f),
+                        )
+                        // Crisp outer border
+                        drawRect(
+                            color = (if (atk.directionLocked) COLOR_ELITE_GOLD else tint).copy(alpha = 0.85f * pulse),
+                            topLeft = Offset(0f, -halfW),
+                            size = Size(len, halfW * 2f),
+                            style = cache.stroke3,
+                        )
+                        // Directional chevrons showing locked charge vector
+                        val chevColor = COLOR_ELITE_GOLD.copy(alpha = 0.85f)
+                        for (c in 1..4) {
+                            val cx = len * (c / 5f)
+                            drawLine(chevColor, Offset(cx - 12f, -14f), Offset(cx + 8f, 0f), 3.5f, StrokeCap.Round)
+                            drawLine(chevColor, Offset(cx - 12f, 14f), Offset(cx + 8f, 0f), 3.5f, StrokeCap.Round)
+                        }
+                    }
+                }
+                BossAttackType.SHOCKWAVE -> {
+                    val pulse = 0.75f + 0.25f * sin(engine.worldTime * 18f)
+                    val center = Offset(atk.originX, atk.originY)
+                    // Outer exact-radius boundary ring
+                    drawCircle(
+                        color = Color(0xFFE11D48).copy(alpha = 0.85f * pulse),
+                        radius = atk.maxRadius,
+                        center = center,
+                        style = cache.stroke4,
+                    )
+                    // Filling danger zone showing detonation timing
+                    drawCircle(
+                        color = Color(0xFFE11D48).copy(alpha = 0.14f + 0.20f * p),
+                        radius = atk.currentRadius,
+                        center = center,
+                    )
+                    drawCircle(
+                        color = COLOR_ELITE_GOLD.copy(alpha = 0.82f),
+                        radius = atk.currentRadius,
+                        center = center,
+                        style = cache.stroke2,
+                    )
+                }
+                BossAttackType.POUNCE -> {
+                    val pulse = 0.72f + 0.28f * sin(engine.worldTime * 22f)
+                    val target = Offset(atk.targetX, atk.targetY)
+                    // Exact landing AoE reticle matching BossController impact radius
+                    drawCircle(
+                        color = Color(0xFFE11D48).copy(alpha = 0.16f + 0.18f * p),
+                        radius = atk.maxRadius,
+                        center = target,
+                    )
+                    drawCircle(
+                        color = COLOR_ELITE_GOLD.copy(alpha = 0.90f * pulse),
+                        radius = atk.maxRadius,
+                        center = target,
+                        style = cache.stroke4,
+                    )
+                    // Expanding inner timing circle
+                    drawCircle(
+                        color = Color(0xFFFF4D6D).copy(alpha = 0.32f),
+                        radius = atk.currentRadius,
+                        center = target,
+                    )
+                    // Crosshair ticks
+                    val cr = atk.maxRadius * 0.35f
+                    val crossColor = COLOR_ELITE_GOLD.copy(alpha = 0.88f)
+                    drawLine(crossColor, Offset(target.x - cr, target.y), Offset(target.x + cr, target.y), 3f, StrokeCap.Round)
+                    drawLine(crossColor, Offset(target.x, target.y - cr), Offset(target.x, target.y + cr), 3f, StrokeCap.Round)
+                }
+                BossAttackType.NONE -> Unit
+            }
+        }
+        BossAttackState.ACTIVE -> {
+            when (atk.type) {
+                BossAttackType.SHOCKWAVE -> {
+                    val fade = (1f - p * 0.75f).coerceIn(0f, 1f)
+                    val center = Offset(atk.originX, atk.originY)
+                    drawCircle(
+                        color = Color(0xFFE11D48).copy(alpha = 0.82f * fade),
+                        radius = atk.currentRadius,
+                        center = center,
+                        style = Stroke(width = DemirKurtConfig.SHOCKWAVE_RING_THICKNESS * (0.7f + 0.3f * fade)),
+                    )
+                    drawCircle(
+                        color = COLOR_ELITE_GOLD.copy(alpha = 0.90f * fade),
+                        radius = atk.currentRadius,
+                        center = center,
+                        style = cache.stroke4,
+                    )
+                }
+                BossAttackType.POUNCE -> {
+                    // Keep exact landing marker bright while Demir Kurt is airborne
+                    val target = Offset(atk.targetX, atk.targetY)
+                    drawCircle(
+                        color = Color(0xFFE11D48).copy(alpha = 0.34f),
+                        radius = atk.maxRadius,
+                        center = target,
+                    )
+                    drawCircle(
+                        color = COLOR_ELITE_GOLD,
+                        radius = atk.maxRadius,
+                        center = target,
+                        style = cache.stroke4,
+                    )
+                }
+                BossAttackType.CHARGE -> {
+                    // Motion streak along locked lunge vector
+                    drawLine(
+                        color = Color(0x66FF4D6D),
+                        start = Offset(atk.originX, atk.originY),
+                        end = Offset(boss.x, boss.y),
+                        strokeWidth = atk.laneHalfWidth * 1.15f,
+                        cap = StrokeCap.Round,
+                    )
+                }
+                BossAttackType.NONE -> Unit
+            }
+        }
+        BossAttackState.RECOVERY -> {
+            // Readable golden vulnerability ring indicating free punish window
+            val pulse = 0.65f + 0.35f * sin(engine.worldTime * 11f)
+            val center = Offset(boss.x, boss.y)
+            val rotDeg = engine.worldTime * 140f
+            drawCircle(
+                color = COLOR_ELITE_GOLD.copy(alpha = 0.24f * pulse),
+                radius = boss.radius * 1.48f,
+                center = center,
+            )
+            drawArc(
+                color = COLOR_ELITE_GOLD.copy(alpha = 0.92f * pulse),
+                startAngle = rotDeg,
+                sweepAngle = 110f,
+                useCenter = false,
+                topLeft = Offset(boss.x - boss.radius * 1.52f, boss.y - boss.radius * 1.52f),
+                size = Size(boss.radius * 3.04f, boss.radius * 3.04f),
+                style = cache.stroke4,
+            )
+            drawArc(
+                color = COLOR_TURQUOISE.copy(alpha = 0.85f * pulse),
+                startAngle = rotDeg + 180f,
+                sweepAngle = 110f,
+                useCenter = false,
+                topLeft = Offset(boss.x - boss.radius * 1.52f, boss.y - boss.radius * 1.52f),
+                size = Size(boss.radius * 3.04f, boss.radius * 3.04f),
+                style = cache.stroke4,
+            )
+        }
+        BossAttackState.IDLE -> Unit
     }
 }
 

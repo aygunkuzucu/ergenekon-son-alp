@@ -97,6 +97,12 @@ data class GameStrings(
     val gearUpgradeDeltaFormat: String,
     val stageLabelFormat: String,
     val bossIncomingBanner: String,
+    val bossPhaseBadgeFormat: String,
+    val bossPhase1Name: String,
+    val bossPhase2Name: String,
+    val bossPhase3Name: String,
+    val bossVulnerableTag: String,
+    val bossPhaseShiftFormat: String,
     val stageClearTitle: String,
     val stageClearSubtitleFormat: String,
     val stageItemsSavedLabel: String,
@@ -125,6 +131,11 @@ data class GameStrings(
     fun formatOwnedCount(owned: Int, total: Int): String = ownedCountFormat.format(owned, total)
     fun formatSlainCount(count: Int): String = bestiarySlainFormat.format(count)
     fun formatBestiaryTotal(count: Int): String = bestiaryTotalFormat.format(count)
+    fun bossPhaseName(phase: Int): String = when (phase) {
+        2 -> bossPhase2Name
+        3 -> bossPhase3Name
+        else -> bossPhase1Name
+    }
 
     fun comboTierTitle(tier: Int): String = when {
         tier >= 4 -> comboTier4
@@ -328,6 +339,12 @@ data class GameStrings(
             gearUpgradeDeltaFormat = "+%d PWR",
             stageLabelFormat = "STAGE %d",
             bossIncomingBanner = "STAGE BOSS APPEARED!",
+            bossPhaseBadgeFormat = "PHASE %d/3",
+            bossPhase1Name = "IRON HUNTER",
+            bossPhase2Name = "BLOOD MOON",
+            bossPhase3Name = "ANCIENT FURY",
+            bossVulnerableTag = "VULNERABLE",
+            bossPhaseShiftFormat = "PHASE %d: %s",
             stageClearTitle = "STAGE CLEARED!",
             stageClearSubtitleFormat = "Next Map: %s",
             stageItemsSavedLabel = "ITEMS SAVED PERMANENTLY",
@@ -430,6 +447,12 @@ data class GameStrings(
             gearUpgradeDeltaFormat = "+%d GÜÇ",
             stageLabelFormat = "BÖLÜM %d",
             bossIncomingBanner = "BÖLÜM PATRONU GELDİ!",
+            bossPhaseBadgeFormat = "FAZ %d/3",
+            bossPhase1Name = "DEMİR AVCI",
+            bossPhase2Name = "KANLI AY",
+            bossPhase3Name = "KADİM ÖFKE",
+            bossVulnerableTag = "SAVUNMASIZ",
+            bossPhaseShiftFormat = "FAZ %d: %s",
             stageClearTitle = "BÖLÜM GEÇİLDİ!",
             stageClearSubtitleFormat = "Sonraki Harita: %s",
             stageItemsSavedLabel = "EŞYALAR KALICI KAYDEDİLDİ",

@@ -35,6 +35,12 @@ interface SoundPlayer {
     fun playEvolution() {}
     fun playComboMilestone(tier: Int) {}
     fun playBossHorn() {}
+    fun playBossChargeWarn() {}
+    fun playBossChargeImpact() {}
+    fun playBossShockwave() {}
+    fun playBossPounce() {}
+    fun playBossPhaseShift() {}
+    fun playBossDefeat() {}
     fun playStageClear() {}
     fun setMusicContext(inBattle: Boolean) {}
     fun pause()
@@ -110,9 +116,15 @@ class SoundEngine(
     private val evolutionVoices by lazy { createVoicePool(generateEvolutionFanfare(), volume = 0.42f, voiceCount = 1) }
     private val comboVoices by lazy { createVoicePool(generateComboMilestone(), volume = 0.38f, voiceCount = 1) }
     private val bossHornVoices by lazy { createVoicePool(generateBossHorn(), volume = 0.48f, voiceCount = 1) }
+    private val bossChargeWarnVoices by lazy { createVoicePool(generateBossChargeWarn(), volume = 0.36f, voiceCount = 1) }
+    private val bossChargeImpactVoices by lazy { createVoicePool(generateBossChargeImpact(), volume = 0.44f, voiceCount = 1) }
+    private val bossShockwaveVoices by lazy { createVoicePool(generateBossShockwave(), volume = 0.46f, voiceCount = 1) }
+    private val bossPounceVoices by lazy { createVoicePool(generateBossPounce(), volume = 0.40f, voiceCount = 1) }
+    private val bossPhaseShiftVoices by lazy { createVoicePool(generateBossPhaseShift(), volume = 0.48f, voiceCount = 1) }
+    private val bossDefeatVoices by lazy { createVoicePool(generateBossDefeat(), volume = 0.50f, voiceCount = 1) }
     private val stageClearVoices by lazy { createVoicePool(generateStageClearFanfare(), volume = 0.44f, voiceCount = 1) }
 
-    private val initializedPools = ArrayList<VoicePool>(18)
+    private val initializedPools = ArrayList<VoicePool>(24)
 
     @Volatile private var lastXpPlayNs = 0L
     @Volatile private var lastHitPlayNs = 0L
@@ -139,6 +151,12 @@ class SoundEngine(
             evolutionVoices
             comboVoices
             bossHornVoices
+            bossChargeWarnVoices
+            bossChargeImpactVoices
+            bossShockwaveVoices
+            bossPounceVoices
+            bossPhaseShiftVoices
+            bossDefeatVoices
             stageClearVoices
         }
     }
@@ -172,6 +190,36 @@ class SoundEngine(
     override fun playBossHorn() {
         if (!canPlay()) return
         submitSafe { bossHornVoices.playNext() }
+    }
+
+    override fun playBossChargeWarn() {
+        if (!canPlay()) return
+        submitSafe { bossChargeWarnVoices.playNext() }
+    }
+
+    override fun playBossChargeImpact() {
+        if (!canPlay()) return
+        submitSafe { bossChargeImpactVoices.playNext() }
+    }
+
+    override fun playBossShockwave() {
+        if (!canPlay()) return
+        submitSafe { bossShockwaveVoices.playNext() }
+    }
+
+    override fun playBossPounce() {
+        if (!canPlay()) return
+        submitSafe { bossPounceVoices.playNext() }
+    }
+
+    override fun playBossPhaseShift() {
+        if (!canPlay()) return
+        submitSafe { bossPhaseShiftVoices.playNext() }
+    }
+
+    override fun playBossDefeat() {
+        if (!canPlay()) return
+        submitSafe { bossDefeatVoices.playNext() }
     }
 
     override fun playStageClear() {
@@ -624,6 +672,96 @@ class SoundEngine(
                 sin(2.0 * PI * f * 2.0 * t) * 0.22 +
                 sin(2.0 * PI * f * 3.0 * t) * 0.08
             (kotlin.math.tanh(wave * 1.2).toFloat() * env * Short.MAX_VALUE * 0.72f).toInt().toShort()
+        }
+    }
+
+    private fun generateBossChargeWarn(): ShortArray {
+        // Tense rising metallic wolf snarl / warning sweep
+        val count = (sampleRate * 0.34f).toInt()
+        return ShortArray(count) { i ->
+            val t = i.toDouble() / sampleRate
+            val p = i.toFloat() / count
+            val env = sin(p * PI).toFloat() * (0.75f + 0.25f * p)
+            val freq = 140.0 + 260.0 * p * p
+            val growl = sin(2.0 * PI * freq * t) * 0.52 +
+                sin(2.0 * PI * freq * 0.5 * t) * 0.28 +
+                (Random.nextFloat() * 2f - 1f) * 0.18
+            (kotlin.math.tanh(growl * 1.4).toFloat() * env * Short.MAX_VALUE * 0.65f).toInt().toShort()
+        }
+    }
+
+    private fun generateBossChargeImpact(): ShortArray {
+        // Heavy iron ram thud + clang
+        val count = (sampleRate * 0.22f).toInt()
+        return ShortArray(count) { i ->
+            val t = i.toDouble() / sampleRate
+            val p = i.toFloat() / count
+            val env = exp(-p * 5.2).toFloat()
+            val sub = sin(2.0 * PI * (120.0 - 75.0 * p) * t) * 0.72
+            val clang = (Random.nextFloat() * 2f - 1f) * 0.42 * exp(-p * 9.0)
+            (kotlin.math.tanh((sub + clang) * 1.5).toFloat() * env * Short.MAX_VALUE * 0.78f).toInt().toShort()
+        }
+    }
+
+    private fun generateBossShockwave(): ShortArray {
+        // Deep seismic bass drop ring
+        val count = (sampleRate * 0.42f).toInt()
+        return ShortArray(count) { i ->
+            val t = i.toDouble() / sampleRate
+            val p = i.toFloat() / count
+            val env = exp(-p * 3.4).toFloat()
+            val freq = 150.0 * exp(-p * 1.8) + 42.0
+            val boom = sin(2.0 * PI * freq * t) * 0.75 +
+                sin(2.0 * PI * freq * 2.0 * t) * 0.18 +
+                (Random.nextFloat() * 2f - 1f) * 0.28 * exp(-p * 6.5)
+            (kotlin.math.tanh(boom * 1.4).toFloat() * env * Short.MAX_VALUE * 0.80f).toInt().toShort()
+        }
+    }
+
+    private fun generateBossPounce(): ShortArray {
+        // Quick heavy leaping whoosh
+        val count = (sampleRate * 0.24f).toInt()
+        return ShortArray(count) { i ->
+            val t = i.toDouble() / sampleRate
+            val p = i.toFloat() / count
+            val env = sin(p * PI).toFloat()
+            val freq = 190.0 + 180.0 * sin(p * PI)
+            val whoosh = (Random.nextFloat() * 2f - 1f) * 0.42 +
+                sin(2.0 * PI * freq * t) * 0.46
+            (whoosh.toFloat() * env * Short.MAX_VALUE * 0.64f).toInt().toShort()
+        }
+    }
+
+    private fun generateBossPhaseShift(): ShortArray {
+        // Dramatic ominous ancient wolf roar chord (D2 + F2 + A2 swell)
+        val count = (sampleRate * 0.68f).toInt()
+        return ShortArray(count) { i ->
+            val t = i.toDouble() / sampleRate
+            val p = i.toFloat() / count
+            val env = when {
+                p < 0.12f -> p / 0.12f
+                p > 0.65f -> ((1f - p) / 0.35f).coerceAtLeast(0f)
+                else -> 1f
+            }
+            val chord = sin(2.0 * PI * 73.42 * t) * 0.42 +
+                sin(2.0 * PI * 87.31 * t) * 0.26 +
+                sin(2.0 * PI * 146.83 * t) * 0.24 +
+                sin(2.0 * PI * 220.0 * t) * 0.14
+            (kotlin.math.tanh(chord * 1.55).toFloat() * env * Short.MAX_VALUE * 0.78f).toInt().toShort()
+        }
+    }
+
+    private fun generateBossDefeat(): ShortArray {
+        // Monumental crashing defeat burst
+        val count = (sampleRate * 0.80f).toInt()
+        return ShortArray(count) { i ->
+            val t = i.toDouble() / sampleRate
+            val p = i.toFloat() / count
+            val env = exp(-p * 2.6).toFloat()
+            val drop = sin(2.0 * PI * (180.0 * exp(-p * 2.2) + 38.0) * t) * 0.65
+            val harmonic = sin(2.0 * PI * 293.66 * t) * 0.22 * exp(-p * 4.0)
+            val rumble = (Random.nextFloat() * 2f - 1f) * 0.30 * exp(-p * 3.8)
+            (kotlin.math.tanh((drop + harmonic + rumble) * 1.4).toFloat() * env * Short.MAX_VALUE * 0.82f).toInt().toShort()
         }
     }
 

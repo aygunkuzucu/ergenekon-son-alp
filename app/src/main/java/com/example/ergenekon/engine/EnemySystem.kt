@@ -1,6 +1,7 @@
 package com.example.ergenekon.engine
 
 import com.example.ergenekon.config.GameConfig
+import com.example.ergenekon.engine.boss.DemirKurtConfig
 import com.example.ergenekon.model.EnemyType
 import com.example.ergenekon.model.StageDef
 import kotlin.math.floor
@@ -35,6 +36,7 @@ class EnemyEntity : Poolable {
     // Phase 2: Elite status & weapon status effects
     var isElite: Boolean = false
     var isBoss: Boolean = false
+    var bossSkipContactDamage: Boolean = false
     var slowTimer: Float = 0f
     var slowMultiplier: Float = 1f
     var burnTimer: Float = 0f
@@ -43,7 +45,8 @@ class EnemyEntity : Poolable {
 
     fun applySlow(strength: Float, duration: Float) {
         if (!strength.isFinite() || !duration.isFinite() || duration <= 0f) return
-        val mult = (1f - strength.coerceIn(0f, 0.72f))
+        val effectiveStrength = if (isBoss) strength * DemirKurtConfig.SLOW_RESISTANCE else strength
+        val mult = (1f - effectiveStrength.coerceIn(0f, 0.72f))
         if (slowTimer <= 0f || mult < slowMultiplier) {
             slowMultiplier = mult
         }
@@ -76,6 +79,7 @@ class EnemyEntity : Poolable {
         hitFlashTimer = 0f
         isElite = elite
         isBoss = false
+        bossSkipContactDamage = false
         slowTimer = 0f
         slowMultiplier = 1f
         burnTimer = 0f
@@ -131,6 +135,7 @@ class EnemyEntity : Poolable {
         )
         isBoss = true
         isElite = false
+        bossSkipContactDamage = false
         radius *= GameConfig.BOSS_RADIUS_MULTIPLIER
         maxHp *= stageDef.bossHpMultiplier
         hp = maxHp
@@ -151,6 +156,7 @@ class EnemyEntity : Poolable {
         animTime = 0f
         isElite = false
         isBoss = false
+        bossSkipContactDamage = false
         slowTimer = 0f
         slowMultiplier = 1f
         burnTimer = 0f
@@ -215,11 +221,16 @@ class EnemySystem {
                 if (e.slowTimer <= 0f) e.slowMultiplier = 1f
             }
             val effectiveSpeed = e.speed * e.slowMultiplier
-            e.animTime += dt * when (e.type) {
-                EnemyType.KARABURA -> 9.5f
-                EnemyType.ALKARISI -> 4.2f
-                EnemyType.GULYABANI -> 3.6f
+            e.animTime += dt * when {
+                e.isBoss -> 7.2f
+                e.type == EnemyType.KARABURA -> 9.5f
+                e.type == EnemyType.ALKARISI -> 4.2f
+                else -> 3.6f
             } * e.slowMultiplier
+
+            // Boss movement, attack telegraphs, knockback decay, and bounds clamping
+            // are owned exclusively by BossController so normal AI cannot overwrite them.
+            if (e.isBoss) continue
 
             // Direction toward player
             val dx = safePlayerX - e.x

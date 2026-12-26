@@ -444,6 +444,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 bossHp = engine.activeBossHp,
                 bossMaxHp = engine.activeBossMaxHp,
                 bossBannerTimer = engine.bossBannerTimer,
+                bossPhase = engine.bossPhaseNumber,
+                bossPhaseBannerTimer = engine.bossPhaseBannerTimer,
+                bossRecovering = engine.isBossRecovering,
+                bossIsDemirKurt = engine.isDemirKurtBoss,
             )
         }
     }
