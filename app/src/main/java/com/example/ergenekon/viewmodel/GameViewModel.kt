@@ -132,7 +132,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 val enrichedLoot = if (item != null) {
                     val currentInSlot = GearCatalog.findById(pendingEquippedGear.idFor(item.slot))
                     val isUpgrade = item.isUpgradeOver(currentInSlot)
-                    pendingStageDrops.add(item)
+                    if (pendingStageDrops.none { it.id == item.id }) {
+                        pendingStageDrops.add(item)
+                    }
                     if (isUpgrade) {
                         pendingEquippedGear = pendingEquippedGear.withItem(item)
                         engine.applyLiveGearChange(pendingEquippedGear)
@@ -172,7 +174,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     ownedIds = combinedOwnedBefore,
                     random = Random.Default,
                 )
-                pendingStageDrops.add(bonusDrop)
+                if (pendingStageDrops.none { it.id == bonusDrop.id }) {
+                    pendingStageDrops.add(bonusDrop)
+                }
 
                 // Record region completion, unlock next region, and grant first-clear reward STRICTLY ONCE
                 val replayBonusGold = (regionDef.chestWeights.goldMin + regionDef.chestWeights.goldMax) / 2
@@ -202,7 +206,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 )
                 saveRepository.setEquippedGear(pendingEquippedGear)
                 val savedSnapshot = pendingStageDrops.toList()
-                runCommittedDrops.addAll(savedSnapshot)
+                savedSnapshot.forEach { item ->
+                    if (runCommittedDrops.none { it.id == item.id }) {
+                        runCommittedDrops.add(item)
+                    }
+                }
                 pendingStageDrops.clear()
                 committedOwnedIds = committedRecord.ownedItemIds
                 committedEquippedGear = pendingEquippedGear
