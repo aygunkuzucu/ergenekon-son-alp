@@ -108,6 +108,7 @@ class MapChestSystem(
         soundEngine: SoundPlayer,
         chestWeights: ChestRewardWeights = RegionCatalog.get(RegionId.KARA_ORMAN).chestWeights,
         goldMultiplier: Float = 1f,
+        chestBonusMultiplier: Float = 1f,
         onLootOpened: (MapChestLootSnapshot) -> Unit,
     ) {
         if (!dt.isFinite() || dt <= 0f) return
@@ -144,6 +145,7 @@ class MapChestSystem(
                     ownedItemIds = ownedItemIds,
                     chestWeights = chestWeights,
                     goldMultiplier = goldMultiplier,
+                    chestBonusMultiplier = chestBonusMultiplier,
                 )
                 if (loot != null) {
                     soundEngine.playChestOpen()
@@ -217,6 +219,7 @@ class MapChestSystem(
         ownedItemIds: Set<String>,
         chestWeights: ChestRewardWeights = RegionCatalog.get(RegionId.KARA_ORMAN).chestWeights,
         goldMultiplier: Float = 1f,
+        chestBonusMultiplier: Float = 1f,
     ): MapChestLootSnapshot? {
         if (!chest.active || chest.granted) return null
         chest.granted = true
@@ -230,6 +233,7 @@ class MapChestSystem(
             ownedItemIds = ownedItemIds,
             chestWeights = chestWeights,
             goldMultiplier = goldMultiplier,
+            chestBonusMultiplier = chestBonusMultiplier,
         )
 
         if (loot.healAmount > 0) {
@@ -249,6 +253,7 @@ class MapChestSystem(
         ownedItemIds: Set<String>,
         chestWeights: ChestRewardWeights,
         goldMultiplier: Float = 1f,
+        chestBonusMultiplier: Float = 1f,
     ): MapChestLootSnapshot {
         val combinedOwned = HashSet<String>(ownedItemIds.size + droppedItemIdsThisRun.size).apply {
             addAll(ownedItemIds)
@@ -303,7 +308,12 @@ class MapChestSystem(
                 }
                 else -> null
             }
-            val safeGoldMult = if (goldMultiplier.isFinite()) goldMultiplier.coerceIn(1f, 1.60f) else 1f
+            val safeChestMult = if (chestBonusMultiplier.isFinite()) chestBonusMultiplier.coerceIn(1f, 1.45f) else 1f
+            if (safeChestMult > 1f) {
+                if (healAmount > 0) healAmount = (healAmount * safeChestMult).roundToInt().coerceAtLeast(healAmount)
+                if (xpAmount > 0) xpAmount = (xpAmount * safeChestMult).roundToInt().coerceAtLeast(xpAmount)
+            }
+            val safeGoldMult = if (goldMultiplier.isFinite()) goldMultiplier.coerceIn(1f, 1.95f) else 1f
             if (goldAmount > 0 && safeGoldMult > 1f) {
                 goldAmount = (goldAmount * safeGoldMult).roundToInt().coerceAtLeast(goldAmount)
             }

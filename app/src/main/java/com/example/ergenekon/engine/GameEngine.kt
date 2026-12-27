@@ -12,7 +12,9 @@ import com.example.ergenekon.engine.boss.DemirKurtConfig
 import com.example.ergenekon.engine.curses.RegionCurseSystem
 import com.example.ergenekon.engine.hazards.HazardCallbacks
 import com.example.ergenekon.engine.hazards.HazardSystem
+import com.example.ergenekon.engine.weapons.WeaponId
 import com.example.ergenekon.engine.weapons.WeaponManager
+import com.example.ergenekon.meta.PermanentModifiers
 import com.example.ergenekon.model.ArenaBrazier
 import com.example.ergenekon.model.ArenaObelisk
 import com.example.ergenekon.model.BestiaryStats
@@ -63,6 +65,15 @@ class GameEngine(
         private set
     private var lastOfferedBlessingLevel: Int = 0
     private var currentEquippedGear: EquippedGear = EquippedGear()
+
+    // Phase 8: Strictly separate permanent Hall of Ancestors modifiers (reused in-place)
+    val permanentModifiers = PermanentModifiers()
+    private var permanentRegenRemainder: Float = 0f
+    var runBossesDefeated: Int = 0
+        private set
+    var runRegionsCleared: Int = 0
+        private set
+    val runEvolvedWeaponIds: LinkedHashSet<String> = LinkedHashSet()
 
     val enemyPool = ObjectPool(GameConfig.MAX_ACTIVE_ENEMIES) { EnemyEntity() }
     val gemPool = ObjectPool(GameConfig.MAX_ACTIVE_GEMS) { XpGem() }
@@ -214,8 +225,11 @@ class GameEngine(
         comboDamageMultiplier = { comboDamageMultiplier },
         bossIgnoreDamage = { enemy -> bossController.shouldIgnoreDamage(enemy) },
         bossShieldAbsorb = { enemy, dmg -> bossController.absorbShieldDamage(enemy, dmg) },
-        critChanceBonus = { blessingSystem.modifiers.critChanceBonus },
-        globalDamageMultiplier = { blessingSystem.modifiers.globalDamageMult },
+        critChanceBonus = { blessingSystem.modifiers.critChanceBonus + permanentModifiers.critChanceBonusPct },
+        globalDamageMultiplier = {
+            blessingSystem.modifiers.globalDamageMult *
+                (1f + permanentModifiers.globalDamageBonusPct + permanentModifiers.swordMasteryPct)
+        },
         woundedDamageBonus = { blessingSystem.modifiers.woundedDamageBonus },
         slowedDamageBonus = { blessingSystem.modifiers.slowedDamageBonus },
         enemyContactDamageMultiplier = { regionCurseSystem.enemyDamageMultiplier },
@@ -229,6 +243,10 @@ class GameEngine(
         }
         weaponManager.onBossKilled = { _, _ ->
             markBossDefeated()
+        }
+        weaponManager.onWeaponEvolved = { id: WeaponId ->
+            runEvolvedWeaponIds.add(id.name)
+            syncBlessingModifiers()
         }
         weaponManager.bossIgnoreDamage = { enemy -> bossController.shouldIgnoreDamage(enemy) }
         weaponManager.bossShieldAbsorb = { enemy, dmg -> bossController.absorbShieldDamage(enemy, dmg) }
@@ -538,6 +556,8 @@ class GameEngine(
             }
         }
         stageClearPending = true
+        runBossesDefeated++
+        runRegionsCleared++
         activeBossHp = 0f
         bossBannerTimer = 0f
         triggerImpactFlash(COLOR_GOLD, 0.40f)
@@ -599,6 +619,26 @@ class GameEngine(
         weaponManager.woundedDamageBonus = m.woundedDamageBonus
         weaponManager.slowedDamageBonus = m.slowedDamageBonus
         experienceSystem.xpGainMultiplier = m.xpMult
+    }
+
+    /**
+     * Pushes strictly separate permanent Hall of Ancestors modifiers into the engine
+     * without touching run-scoped Ancient Blessings.
+     */
+    fun setPermanentModifiers(mods: PermanentModifiers) {
+        permanentModifiers.copyFrom(mods)
+        player.permanentArmor = mods.flatArmor
+        player.permanentSpeedBonusPct = mods.moveSpeedBonusPct
+        player.permanentShieldEffectiveness = mods.shieldEfficiencyPct
+        player.lastStandRatio = mods.lastStandRatio
+        experienceSystem.permanentXpBonusPct = mods.xpBonusPct
+        weaponManager.permanentGlobalDamagePct = mods.globalDamageBonusPct
+        weaponManager.permanentEvolvedDamagePct = mods.evolvedDamageBonusPct
+        weaponManager.permanentSwordDamagePct = mods.swordMasteryPct
+        weaponManager.permanentLightningDamagePct = mods.lightningMasteryPct
+        weaponManager.permanentSpiritDamagePct = mods.spiritMasteryPct
+        weaponManager.permanentSpiritDurationPct = mods.spiritDurationBonusPct
+        syncBlessingModifiers()
     }
 
     fun setCursesEnabled(enabled: Boolean) {
@@ -758,6 +798,10 @@ class GameEngine(
         runSteppeRaiderKills = 0
         runShadowWraithKills = 0
         runEliteKills = 0
+        runBossesDefeated = 0
+        runRegionsCleared = 0
+        runEvolvedWeaponIds.clear()
+        permanentRegenRemainder = 0f
         moveInputX = 0f
         moveInputY = 0f
         pendingChoices = emptyList()
@@ -851,14 +895,13 @@ class GameEngine(
 
     private fun applyEquippedGearBonuses() {
         val b = equippedBonuses
-        if (b.isEmpty) return
         if (b.bonusDamage > 0f) {
             weaponSystem.baseDamage += b.bonusDamage
         }
-        if (b.bonusMaxHp > 0f) {
-            player.maxHp += b.bonusMaxHp
-            player.hp = player.maxHp
-        }
+        val hpBase = GameConfig.PLAYER_BASE_MAX_HP + b.bonusMaxHp
+        val hpMult = 1f + permanentModifiers.maxHpBonusPct.coerceIn(0f, 0.28f)
+        player.maxHp = (hpBase * hpMult).coerceAtLeast(GameConfig.PLAYER_BASE_MAX_HP)
+        player.hp = player.maxHp
         if (b.bonusMoveSpeed > 0f) {
             player.moveSpeed = (player.moveSpeed + b.bonusMoveSpeed).coerceAtMost(380f)
         }
@@ -1058,6 +1101,34 @@ class GameEngine(
         hazardSystem.update(dt, currentRegion.hazardConfig, player, stageClearPending)
         regionCurseSystem.update(dt, player, hazardSystem, stageClearPending)
         blessingSystem.update(dt, player, regionCurseSystem.regenMultiplier)
+        // Permanent Eternal Recovery / Eternal Flame regen (respects Cursed Ground)
+        if (permanentModifiers.regenPerSec > 0f && player.isAlive() && player.hp < player.maxHp) {
+            val safeRegenMult = regionCurseSystem.regenMultiplier.coerceIn(0.25f, 1.0f)
+            permanentRegenRemainder += permanentModifiers.regenPerSec * safeRegenMult * dt
+            if (permanentRegenRemainder >= 0.25f) {
+                val heal = permanentRegenRemainder
+                permanentRegenRemainder = 0f
+                player.hp = (player.hp + heal).coerceAtMost(player.maxHp)
+            }
+        } else {
+            permanentRegenRemainder = 0f
+        }
+        // Surface Last Stand activation feedback once
+        if (player.lastStandTriggeredJustNow) {
+            player.lastStandTriggeredJustNow = false
+            triggerImpactFlash(COLOR_GOLD, 0.42f)
+            screenShake = maxOf(screenShake, 10f)
+            impactRingPool.obtain()?.init(player.x, player.y, 16f, 130f, 8f, 0.48f, COLOR_GOLD, true)
+            damageTextPool.obtain()?.init(
+                spawnX = player.x,
+                spawnY = player.y - 36f,
+                valueText = "LAST STAND!",
+                tint = COLOR_GOLD,
+                crit = true,
+                random = random,
+            )
+            soundEngine.playEvolution()
+        }
 
         // 2. Update player movement & bounds
         player.update(dt, moveInputX, moveInputY)
@@ -1070,7 +1141,13 @@ class GameEngine(
         enemySystem.update(dt, enemyPool.active, player.x, player.y, speedMultiplier = regionCurseSystem.enemySpeedMultiplier)
         if (bossSpawned && !stageClearPending) {
             bossController.syncEchoCount(countActiveBossEchoes())
-            bossController.update(dt, player, stageClearPending)
+            bossController.update(
+                rawDt = dt,
+                player = player,
+                stageClearPending = stageClearPending,
+                enemyDamageMultiplier = regionCurseSystem.enemyDamageMultiplier,
+                enemySpeedMultiplier = regionCurseSystem.enemySpeedMultiplier,
+            )
         }
 
         // 4. Update automatic sword slash weapon
@@ -1136,7 +1213,8 @@ class GameEngine(
             impactRingPool = impactRingPool,
             soundEngine = soundEngine,
             chestWeights = currentRegion.chestWeights,
-            goldMultiplier = blessingSystem.modifiers.goldMult,
+            goldMultiplier = (blessingSystem.modifiers.goldMult + permanentModifiers.goldBonusPct).coerceIn(1f, 1.95f),
+            chestBonusMultiplier = (1f + permanentModifiers.chestBonusPct).coerceIn(1f, 1.45f),
             onLootOpened = { loot ->
                 onMapChestLootCallback?.invoke(loot)
             },

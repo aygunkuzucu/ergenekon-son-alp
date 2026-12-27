@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CardGiftcard
 import androidx.compose.material.icons.outlined.Diamond
@@ -109,6 +110,7 @@ fun MainMenuOverlay(
     onOpenGear: () -> Unit,
     onOpenBestiary: () -> Unit,
     onOpenRegions: () -> Unit,
+    onOpenHallOfAncestors: () -> Unit,
 ) {
     val strings = LocalGameStrings.current
     val previewPainter = if (LocalInspectionMode.current) {
@@ -355,6 +357,30 @@ fun MainMenuOverlay(
                         text = "${strings.regionsButton} • ${selectedRegion.displayName(strings.language)}",
                         style = MaterialTheme.typography.labelLarge,
                         color = Color(selectedRegion.palette.runeAccentHex),
+                    )
+                }
+
+                val isTrMenu = strings.language == AppLanguage.TR
+                OutlinedButton(
+                    onClick = onOpenHallOfAncestors,
+                    shape = RoundedCornerShape(6.dp),
+                    border = BorderStroke(1.5.dp, AntiqueGold.copy(alpha = 0.85f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("menu_hall_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.AccountBalance,
+                        contentDescription = null,
+                        tint = AntiqueGold,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.size(8.dp))
+                    Text(
+                        text = if (isTrMenu) "ATALAR SALONU" else "HALL OF ANCESTORS",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = AntiqueGold,
                     )
                 }
 
@@ -1137,6 +1163,10 @@ fun GameOverOverlay(
                     StageDropsCard(items = state.lastDroppedItems)
                 }
 
+                state.runSummary?.let { summary ->
+                    RunSummaryCard(summary = summary)
+                }
+
                 Spacer(modifier = Modifier.height(4.dp))
 
                 Button(
@@ -1272,6 +1302,10 @@ fun StageClearOverlay(
 
                 if (state.clearedStageItems.isNotEmpty()) {
                     StageDropsCard(items = state.clearedStageItems)
+                }
+
+                state.runSummary?.let { summary ->
+                    RunSummaryCard(summary = summary)
                 }
 
                 Spacer(modifier = Modifier.height(4.dp))

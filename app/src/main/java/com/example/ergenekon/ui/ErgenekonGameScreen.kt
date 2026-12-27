@@ -45,6 +45,7 @@ import com.example.ergenekon.ui.components.BlessingSelectOverlay
 import com.example.ergenekon.ui.components.ChestRewardOverlay
 import com.example.ergenekon.ui.components.GameHud
 import com.example.ergenekon.ui.components.GameOverOverlay
+import com.example.ergenekon.ui.components.HallOfAncestorsOverlay
 import com.example.ergenekon.ui.components.HeroGearOverlay
 import com.example.ergenekon.ui.components.LevelUpOverlay
 import com.example.ergenekon.ui.components.MainMenuOverlay
@@ -65,6 +66,7 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
     var showGearOverlay by rememberSaveable { mutableStateOf(false) }
     var showBestiaryOverlay by rememberSaveable { mutableStateOf(false) }
     var showRegionsOverlay by rememberSaveable { mutableStateOf(false) }
+    var showHallOverlay by rememberSaveable { mutableStateOf(false) }
     var frameTick by remember { mutableLongStateOf(0L) }
     val currentPhase by rememberUpdatedState(state.phase)
     val focusRequester = remember { FocusRequester() }
@@ -88,11 +90,18 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
     }
 
     // Back button behavior for sub-screens and overlays
-    BackHandler(enabled = state.phase != GamePhase.MAIN_MENU || showGearOverlay || showBestiaryOverlay || showRegionsOverlay) {
+    BackHandler(
+        enabled = state.phase != GamePhase.MAIN_MENU ||
+            showGearOverlay ||
+            showBestiaryOverlay ||
+            showRegionsOverlay ||
+            showHallOverlay,
+    ) {
         when {
             showGearOverlay -> showGearOverlay = false
             showBestiaryOverlay -> showBestiaryOverlay = false
             showRegionsOverlay -> showRegionsOverlay = false
+            showHallOverlay -> showHallOverlay = false
             state.phase == GamePhase.PLAYING -> viewModel.pauseGame()
             state.phase == GamePhase.PAUSED -> viewModel.resumeGame()
             state.phase == GamePhase.GAME_OVER -> viewModel.returnToMenu()
@@ -206,6 +215,7 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
                         showGearOverlay = false
                         showBestiaryOverlay = false
                         showRegionsOverlay = false
+                        showHallOverlay = false
                         viewModel.startGame(state.selectedRegionId)
                     },
                     onSoundToggle = { viewModel.toggleSound() },
@@ -213,17 +223,26 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
                     onOpenGear = {
                         showBestiaryOverlay = false
                         showRegionsOverlay = false
+                        showHallOverlay = false
                         showGearOverlay = true
                     },
                     onOpenBestiary = {
                         showGearOverlay = false
                         showRegionsOverlay = false
+                        showHallOverlay = false
                         showBestiaryOverlay = true
                     },
                     onOpenRegions = {
                         showGearOverlay = false
                         showBestiaryOverlay = false
+                        showHallOverlay = false
                         showRegionsOverlay = true
+                    },
+                    onOpenHallOfAncestors = {
+                        showGearOverlay = false
+                        showBestiaryOverlay = false
+                        showRegionsOverlay = false
+                        showHallOverlay = true
                     },
                 )
                 if (showGearOverlay) {
@@ -258,6 +277,17 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
                             viewModel.startGame(regionId)
                         },
                         onClose = { showRegionsOverlay = false },
+                    )
+                }
+                if (showHallOverlay) {
+                    HallOfAncestorsOverlay(
+                        meta = state.meta,
+                        gold = state.gold,
+                        completedRegionIds = state.completedRegionIds,
+                        onPurchaseTalent = { viewModel.purchaseTalent(it) },
+                        onToggleRelicEquip = { viewModel.toggleRelicEquip(it) },
+                        onClaimAchievement = { viewModel.claimAchievement(it) },
+                        onClose = { showHallOverlay = false },
                     )
                 }
             }

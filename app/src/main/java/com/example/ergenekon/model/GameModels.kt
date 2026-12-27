@@ -6,6 +6,8 @@ import com.example.ergenekon.engine.blessings.BlessingOption
 import com.example.ergenekon.engine.blessings.SynergySnapshot
 import com.example.ergenekon.engine.curses.CursePhase
 import com.example.ergenekon.engine.curses.RegionCurseDef
+import com.example.ergenekon.meta.MetaProgressionState
+import com.example.ergenekon.meta.RunSummarySnapshot
 
 enum class AppLanguage(val code: String) {
     TR("tr"),
@@ -147,6 +149,7 @@ data class SaveRecord(
     val completedRegionIds: Set<String> = emptySet(),
     val claimedFirstClearIds: Set<String> = emptySet(),
     val gold: Int = 0,
+    val meta: MetaProgressionState = MetaProgressionState(),
 )
 
 @Immutable
@@ -228,6 +231,10 @@ data class GameUiState(
     val activeCurse: RegionCurseDef? = null,
     val cursePhase: CursePhase = CursePhase.INACTIVE,
     val curseWarningTimer: Float = 0f,
+    // Phase 8: Permanent Hall of Ancestors & Run Summary state
+    val meta: MetaProgressionState = MetaProgressionState(),
+    val runSummary: RunSummarySnapshot? = null,
+    val lastStandUsed: Boolean = false,
 )
 
 data class ArenaBrazier(

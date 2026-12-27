@@ -85,6 +85,10 @@ class BossController(
     val projectiles: Array<BossProjectile> = Array(MAX_BOSS_PROJECTILES) { BossProjectile() }
     val zones: Array<BossZone> = Array(MAX_BOSS_ZONES) { BossZone() }
 
+    // Phase 8 fix: region curse multipliers applied cleanly without double-stacking or mutating timing
+    private var activeDamageMultiplier: Float = 1f
+    private var activeSpeedMultiplier: Float = 1f
+
     // Reusable zero-allocation attack telegraph / active hitbox snapshot
     val attack: BossAttackSnapshot = BossAttackSnapshot()
 
@@ -127,6 +131,8 @@ class BossController(
         invulnerableTimer = 0f
         isInvulnerable = false
         wasEchoInvulnerable = false
+        activeDamageMultiplier = 1f
+        activeSpeedMultiplier = 1f
         for (i in projectiles.indices) projectiles[i].clear()
         for (i in zones.indices) zones[i].clear()
         attack.clear()
@@ -262,9 +268,13 @@ class BossController(
         rawDt: Float,
         player: PlayerEntity,
         stageClearPending: Boolean,
+        enemyDamageMultiplier: Float = 1f,
+        enemySpeedMultiplier: Float = 1f,
     ) {
         if (!rawDt.isFinite() || rawDt <= 0f) return
         val dt = rawDt.coerceIn(0f, GameConfig.MAX_DELTA_SECONDS)
+        activeDamageMultiplier = if (enemyDamageMultiplier.isFinite()) enemyDamageMultiplier.coerceIn(0.5f, 1.5f) else 1f
+        activeSpeedMultiplier = if (enemySpeedMultiplier.isFinite()) enemySpeedMultiplier.coerceIn(0.6f, 1.4f) else 1f
 
         if (phaseBannerTimer > 0f) {
             phaseBannerTimer = (phaseBannerTimer - dt).coerceAtLeast(0f)
@@ -386,7 +396,7 @@ class BossController(
             BossProfile.ERLIK_GOLGESI -> ErlikGolgesiConfig.BASE_MOVE_SPEED
             BossProfile.STANDARD_STAGE_BOSS -> DemirKurtConfig.BASE_MOVE_SPEED
         }
-        val moveSpeed = baseSpd * phaseSpeedMult * boss.slowMultiplier
+        val moveSpeed = baseSpd * phaseSpeedMult * boss.slowMultiplier * activeSpeedMultiplier
 
         if (profile == BossProfile.BUZUL_CADISI && dist > 1f) {
             // Frost Witch kites politely at mid-range to highlight her projectile identity
@@ -1137,8 +1147,9 @@ class BossController(
             if (player.isAlive() && player.invulnTimer <= 0f) {
                 val dist = hypot(player.x - proj.x, player.y - proj.y)
                 if (dist <= proj.radius + player.radius - 2f) {
-                    if (player.takeDamage(proj.damage)) {
-                        callbacks?.onBossHitPlayer(proj.damage, proj.x, proj.y)
+                    val scaledDamage = proj.damage * activeDamageMultiplier
+                    if (player.takeDamage(scaledDamage)) {
+                        callbacks?.onBossHitPlayer(scaledDamage, proj.x, proj.y)
                         callbacks?.onScreenShake(5.5f)
                     }
                     proj.clear()
@@ -1170,9 +1181,10 @@ class BossController(
                         player.terrainSlowMultiplier = z.slowMultiplier
                     }
                     if (!z.hasHitPlayer && z.damage > 0f && player.isAlive() && player.invulnTimer <= 0f) {
-                        if (player.takeDamage(z.damage)) {
+                        val scaledDamage = z.damage * activeDamageMultiplier
+                        if (player.takeDamage(scaledDamage)) {
                             z.hasHitPlayer = true
-                            callbacks?.onBossHitPlayer(z.damage, z.x, z.y)
+                            callbacks?.onBossHitPlayer(scaledDamage, z.x, z.y)
                         }
                     }
                 }
@@ -1239,9 +1251,10 @@ class BossController(
 
     private fun dealAttackDamage(player: PlayerEntity, damage: Float, hitX: Float, hitY: Float) {
         if (attack.hasHitPlayer || !player.isAlive() || player.invulnTimer > 0f) return
-        if (player.takeDamage(damage)) {
+        val scaledDamage = damage * activeDamageMultiplier
+        if (player.takeDamage(scaledDamage)) {
             attack.hasHitPlayer = true
-            callbacks?.onBossHitPlayer(damage, hitX, hitY)
+            callbacks?.onBossHitPlayer(scaledDamage, hitX, hitY)
         }
     }
 

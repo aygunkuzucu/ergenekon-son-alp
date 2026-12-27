@@ -51,6 +51,7 @@ class WeaponManager(
     var onBossKilled: ((Float, Float) -> Unit)? = null
     var bossIgnoreDamage: ((EnemyEntity) -> Boolean)? = null
     var bossShieldAbsorb: ((EnemyEntity, Float) -> Float)? = null
+    var onWeaponEvolved: ((WeaponId) -> Unit)? = null
 
     // Phase 7: Blessing & synergy multipliers (mutated on discrete events, never allocated per frame)
     var globalDamageMultiplier: Float = 1f
@@ -59,6 +60,14 @@ class WeaponManager(
     var chainRangeMultiplier: Float = 1f
     var woundedDamageBonus: Float = 0f
     var slowedDamageBonus: Float = 0f
+
+    // Phase 8: Permanent Hall of Ancestors modifiers (strictly separate from temporary blessings; NOT cleared in reset())
+    var permanentGlobalDamagePct: Float = 0f
+    var permanentEvolvedDamagePct: Float = 0f
+    var permanentSwordDamagePct: Float = 0f
+    var permanentLightningDamagePct: Float = 0f
+    var permanentSpiritDamagePct: Float = 0f
+    var permanentSpiritDurationPct: Float = 0f
 
     // Reusable output slot set by update() when a chest is opened (avoids per-frame Pair allocation)
     var lastClaimedChestReward: ChestRewardSnapshot? = null
@@ -187,6 +196,7 @@ class WeaponManager(
             val baseName = chosen.definition.displayName
             val passiveName = WeaponCatalog.getPassive(chosen.definition.evolution.requiredPassiveId).displayName
             chosen.evolve()
+            onWeaponEvolved?.invoke(chosen.definition.id)
             soundEngine.playEvolution()
             return ChestRewardSnapshot(
                 isEvolution = true,
@@ -336,7 +346,8 @@ class WeaponManager(
             }
         }
 
-        val dmg = stats.damage * passives.skyBladeDamageMult()
+        val evolvedMult = if (slot.isEvolved) 1f + permanentEvolvedDamagePct.coerceIn(0f, 0.26f) else 1f
+        val dmg = stats.damage * passives.skyBladeDamageMult() * (1f + permanentSwordDamagePct.coerceIn(0f, 0.16f)) * evolvedMult
         val bladeCount = stats.count
         val orbitR = stats.range
         val hitRadiusSq = (if (slot.isEvolved) 32f else 25f).let { it * it }
@@ -432,6 +443,7 @@ class WeaponManager(
         val burnDur = stats.effectDuration
         val burnDps = if (slot.isEvolved) stats.damage * 0.36f else stats.damage * 0.2f
 
+        val evolvedMult = if (slot.isEvolved) 1f + permanentEvolvedDamagePct.coerceIn(0f, 0.26f) else 1f
         for (k in 0 until count) {
             val proj = projectilePool.obtain() ?: break
             val offset = (k - (count - 1) * 0.5f) * spreadStep
@@ -444,7 +456,7 @@ class WeaponManager(
                 velY = sin(angle) * projSpeed,
                 dirAngle = angle,
                 projRadius = if (slot.isEvolved) 12f else 9f,
-                projDamage = stats.damage,
+                projDamage = stats.damage * evolvedMult,
                 maxDist = stats.range,
                 pierce = pierce,
                 burnDur = burnDur,
@@ -485,7 +497,9 @@ class WeaponManager(
 
         val chainLimit = stats.count
         val jumpRange = stats.areaRadius * passives.lightningRangeMult() * chainRangeMultiplier
-        val dmg = stats.damage * passives.lightningDamageMult() * chainDamageMultiplier
+        val evolvedMult = if (slot.isEvolved) 1f + permanentEvolvedDamagePct.coerceIn(0f, 0.26f) else 1f
+        val dmg = stats.damage * passives.lightningDamageMult() * chainDamageMultiplier *
+            (1f + permanentLightningDamagePct.coerceIn(0f, 0.24f)) * evolvedMult
         val bolt = lightningPool.obtain()
         bolt?.start(evolved = slot.isEvolved, life = if (slot.isEvolved) 0.34f else 0.26f)
         bolt?.addPoint(player.x, player.y - 18f)
@@ -551,8 +565,9 @@ class WeaponManager(
         val stats = slot.currentStats
         val activeEnemies = enemyPool.active
         val range = stats.range
-        val dmg = stats.damage * passives.spectralDamageMult()
-        val slowDur = stats.effectDuration * passives.spectralDurationMult()
+        val evolvedMult = if (slot.isEvolved) 1f + permanentEvolvedDamagePct.coerceIn(0f, 0.26f) else 1f
+        val dmg = stats.damage * passives.spectralDamageMult() * (1f + permanentSpiritDamagePct.coerceIn(0f, 0.16f)) * evolvedMult
+        val slowDur = stats.effectDuration * passives.spectralDurationMult() * (1f + permanentSpiritDurationPct.coerceIn(0f, 0.20f))
         val slowStr = (stats.slowStrength * (1f + passives.getLevel(PassiveItemId.RUH_MUSKASI) * 0.06f))
             .coerceAtMost(0.72f)
 
@@ -620,7 +635,8 @@ class WeaponManager(
         }
 
         val projSpeed = stats.projectileSpeed * passives.projectileSpeedMult()
-        val dmg = stats.damage * passives.heavyDamageMult()
+        val evolvedMult = if (slot.isEvolved) 1f + permanentEvolvedDamagePct.coerceIn(0f, 0.26f) else 1f
+        val dmg = stats.damage * passives.heavyDamageMult() * evolvedMult
         val areaR = stats.areaRadius * passives.heavyAreaMult()
         val count = stats.count
         val spreadStep = 0.34f
@@ -895,7 +911,8 @@ class WeaponManager(
         val isWounded = enemy.maxHp > 0f && (enemy.hp / enemy.maxHp) <= 0.50f
         val woundedMult = if (isWounded) 1f + woundedDamageBonus.coerceIn(0f, 0.65f) else 1f
         val slowedMult = if (enemy.slowTimer > 0f) 1f + slowedDamageBonus.coerceIn(0f, 0.30f) else 1f
-        val scaledDamage = damage * globalDamageMultiplier.coerceIn(0.5f, 2.0f) * woundedMult * slowedMult
+        val permGlobalMult = 1f + permanentGlobalDamagePct.coerceIn(0f, 0.22f)
+        val scaledDamage = damage * globalDamageMultiplier.coerceIn(0.5f, 2.0f) * permGlobalMult * woundedMult * slowedMult
         val hpDamage = if (enemy.isBoss) {
             bossShieldAbsorb?.invoke(enemy, scaledDamage) ?: scaledDamage
         } else {

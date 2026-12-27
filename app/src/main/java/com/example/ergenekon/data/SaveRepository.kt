@@ -3,6 +3,12 @@ package com.example.ergenekon.data
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import com.example.ergenekon.meta.AchievementId
+import com.example.ergenekon.meta.MetaProgressionEngine
+import com.example.ergenekon.meta.MetaProgressionState
+import com.example.ergenekon.meta.PermanentCaps
+import com.example.ergenekon.meta.RelicId
+import com.example.ergenekon.meta.TalentId
 import com.example.ergenekon.model.AppLanguage
 import com.example.ergenekon.model.BestiaryStats
 import com.example.ergenekon.model.EquippedGear
@@ -182,12 +188,16 @@ class SaveRepository(context: Context) {
             }
         }
 
+        val updatedMeta = prev.meta.copy(
+            totalGoldEarned = (prev.meta.totalGoldEarned + grantedGold).coerceAtLeast(prev.meta.totalGoldEarned),
+        )
         val updated = prev.copy(
             ownedItemIds = updatedOwned,
             unlockedRegionIds = updatedUnlocked,
             completedRegionIds = updatedCompleted,
             claimedFirstClearIds = updatedClaimed,
             gold = (prev.gold + grantedGold).coerceAtLeast(0),
+            meta = updatedMeta,
         )
         cachedRecord = updated
         runCatching {
@@ -197,6 +207,7 @@ class SaveRepository(context: Context) {
                 putString(KEY_COMPLETED_REGIONS, updated.completedRegionIds.joinToString(","))
                 putString(KEY_CLAIMED_FIRST_CLEARS, updated.claimedFirstClearIds.joinToString(","))
                 putInt(KEY_GOLD, updated.gold)
+                putInt(KEY_META_GOLD_EARNED, updated.meta.totalGoldEarned)
             }
         }
         return RegionClearOutcome(
@@ -206,6 +217,163 @@ class SaveRepository(context: Context) {
             firstClearItemId = firstClearItemId,
             unlockedNextRegion = regionId.next,
         )
+    }
+
+    /**
+     * Atomically purchases the next rank of a permanent Ancestral Talent if Gold is
+     * sufficient and the talent is below max rank. Never allows negative Gold or over-max ranks.
+     */
+    fun purchaseTalent(id: TalentId): TalentPurchaseOutcome = synchronized(lock) {
+        val prev = cachedRecord ?: readFromPrefsSafely()
+        val currentRank = prev.meta.rankOf(id)
+        val cost = id.costForNextRank(currentRank)
+            ?: return TalentPurchaseOutcome(prev, purchased = false, reason = TalentPurchaseError.MAX_RANK)
+        if (prev.gold < cost) {
+            return TalentPurchaseOutcome(prev, purchased = false, reason = TalentPurchaseError.INSUFFICIENT_GOLD)
+        }
+        val nextRanks = LinkedHashMap<TalentId, Int>(prev.meta.talentRanks).apply {
+            put(id, (currentRank + 1).coerceAtMost(id.maxRank))
+        }
+        val nextGold = (prev.gold - cost).coerceAtLeast(0)
+        val nextMeta = prev.meta.copy(
+            talentRanks = nextRanks,
+            totalGoldSpent = (prev.meta.totalGoldSpent + cost).coerceAtLeast(prev.meta.totalGoldSpent),
+        )
+        val updated = prev.copy(gold = nextGold, meta = nextMeta)
+        cachedRecord = updated
+        runCatching {
+            prefs.edit {
+                putInt(KEY_GOLD, updated.gold)
+                putString(KEY_META_TALENT_RANKS, encodeTalentRanks(updated.meta.talentRanks))
+                putInt(KEY_META_GOLD_SPENT, updated.meta.totalGoldSpent)
+            }
+        }
+        return TalentPurchaseOutcome(updated, purchased = true, spentGold = cost)
+    }
+
+    /**
+     * Equips or unequips an unlocked Ancient Relic respecting the current max slot limit.
+     */
+    fun toggleRelicEquip(id: RelicId): RelicEquipOutcome = synchronized(lock) {
+        val prev = cachedRecord ?: readFromPrefsSafely()
+        if (!prev.meta.unlockedRelicIds.contains(id)) {
+            return RelicEquipOutcome(prev, changed = false, isEquipped = false, slotsFull = false)
+        }
+        val currentEquipped = prev.meta.equippedRelicIds
+        val nextEquipped: List<RelicId>
+        val nowEquipped: Boolean
+        if (currentEquipped.contains(id)) {
+            nextEquipped = currentEquipped.filterNot { it == id }
+            nowEquipped = false
+        } else {
+            if (currentEquipped.size >= prev.meta.maxRelicSlots) {
+                return RelicEquipOutcome(prev, changed = false, isEquipped = false, slotsFull = true)
+            }
+            nextEquipped = ArrayList<RelicId>(currentEquipped.size + 1).apply {
+                addAll(currentEquipped)
+                add(id)
+            }
+            nowEquipped = true
+        }
+        val sanitized = MetaProgressionEngine.sanitizeEquippedRelics(
+            rawEquipped = nextEquipped,
+            unlocked = prev.meta.unlockedRelicIds,
+            maxSlots = prev.meta.maxRelicSlots,
+        )
+        val updated = prev.copy(meta = prev.meta.copy(equippedRelicIds = sanitized))
+        cachedRecord = updated
+        runCatching {
+            prefs.edit {
+                putString(KEY_META_EQUIPPED_RELICS, sanitized.joinToString(",") { it.name })
+            }
+        }
+        return RelicEquipOutcome(updated, changed = true, isEquipped = nowEquipped, slotsFull = false)
+    }
+
+    /**
+     * Records permanent run statistics (kills, combo, bosses, evolved weapons, victories)
+     * and unlocks any newly qualified Ancient Relics atomically with no duplicates.
+     */
+    fun recordRunMetaProgress(
+        killsDelta: Int,
+        maxCombo: Int,
+        bossesDefeatedDelta: Int,
+        evolvedWeaponIds: Collection<String>,
+        isRegionVictory: Boolean = false,
+        wasCursedVictory: Boolean = false,
+        goldEarnedDelta: Int = 0,
+    ): MetaRunUpdateOutcome = synchronized(lock) {
+        val prev = cachedRecord ?: readFromPrefsSafely()
+        val prevMeta = prev.meta
+        val safeKillsDelta = killsDelta.coerceAtLeast(0)
+        val safeBossDelta = bossesDefeatedDelta.coerceAtLeast(0)
+        val safeGoldDelta = goldEarnedDelta.coerceAtLeast(0)
+        val mergedEvolved = LinkedHashSet<String>(prevMeta.evolvedWeaponIds).apply {
+            evolvedWeaponIds.forEach { if (it.isNotBlank()) add(it) }
+        }
+        val intermediate = prevMeta.copy(
+            totalVictories = (prevMeta.totalVictories + if (isRegionVictory) 1 else 0).coerceAtLeast(0),
+            bossVictories = (prevMeta.bossVictories + safeBossDelta).coerceAtLeast(0),
+            cursedVictories = (prevMeta.cursedVictories + if (isRegionVictory && wasCursedVictory) 1 else 0).coerceAtLeast(0),
+            lifetimeKills = (prevMeta.lifetimeKills + safeKillsDelta).coerceAtLeast(prevMeta.lifetimeKills),
+            highestCombo = maxOf(prevMeta.highestCombo, maxCombo.coerceAtLeast(0)),
+            evolvedWeaponIds = mergedEvolved,
+            totalGoldEarned = (prevMeta.totalGoldEarned + safeGoldDelta).coerceAtLeast(prevMeta.totalGoldEarned),
+        )
+        val allUnlocked = MetaProgressionEngine.computeUnlockedRelics(intermediate, prev.completedRegionIds)
+        val newlyUnlocked = allUnlocked.filter { !prevMeta.unlockedRelicIds.contains(it) }
+        val finalMeta = intermediate.copy(unlockedRelicIds = allUnlocked)
+        val updated = prev.copy(meta = finalMeta)
+        cachedRecord = updated
+        runCatching {
+            prefs.edit {
+                putInt(KEY_META_TOTAL_VICTORIES, finalMeta.totalVictories)
+                putInt(KEY_META_BOSS_VICTORIES, finalMeta.bossVictories)
+                putInt(KEY_META_CURSED_VICTORIES, finalMeta.cursedVictories)
+                putInt(KEY_META_LIFETIME_KILLS, finalMeta.lifetimeKills)
+                putInt(KEY_META_HIGHEST_COMBO, finalMeta.highestCombo)
+                putString(KEY_META_EVOLVED_WEAPONS, finalMeta.evolvedWeaponIds.joinToString(","))
+                putString(KEY_META_UNLOCKED_RELICS, finalMeta.unlockedRelicIds.joinToString(",") { it.name })
+                putInt(KEY_META_GOLD_EARNED, finalMeta.totalGoldEarned)
+            }
+        }
+        return MetaRunUpdateOutcome(record = updated, newlyUnlockedRelicIds = newlyUnlocked)
+    }
+
+    /**
+     * Claims a completed achievement's Gold reward strictly ONCE.
+     */
+    fun claimAchievementReward(id: AchievementId): AchievementClaimOutcome = synchronized(lock) {
+        val prev = cachedRecord ?: readFromPrefsSafely()
+        if (prev.meta.claimedAchievementIds.contains(id)) {
+            return AchievementClaimOutcome(prev, claimed = false, grantedGold = 0)
+        }
+        val snapshots = MetaProgressionEngine.evaluateAchievements(prev.meta, prev.completedRegionIds)
+        val target = snapshots.firstOrNull { it.definition.id == id }
+        if (target == null || target.current < target.target) {
+            return AchievementClaimOutcome(prev, claimed = false, grantedGold = 0)
+        }
+        val reward = id.goldReward.coerceAtLeast(0)
+        val nextClaimed = LinkedHashSet<AchievementId>(prev.meta.claimedAchievementIds).apply { add(id) }
+        val nextMeta = prev.meta.copy(
+            claimedAchievementIds = nextClaimed,
+            achievementGoldClaimed = (prev.meta.achievementGoldClaimed + reward).coerceAtLeast(prev.meta.achievementGoldClaimed),
+            totalGoldEarned = (prev.meta.totalGoldEarned + reward).coerceAtLeast(prev.meta.totalGoldEarned),
+        )
+        val updated = prev.copy(
+            gold = (prev.gold + reward).coerceAtLeast(0),
+            meta = nextMeta,
+        )
+        cachedRecord = updated
+        runCatching {
+            prefs.edit {
+                putInt(KEY_GOLD, updated.gold)
+                putString(KEY_META_CLAIMED_ACHIEVEMENTS, nextClaimed.joinToString(",") { it.name })
+                putInt(KEY_META_ACHIEVEMENT_GOLD_CLAIMED, nextMeta.achievementGoldClaimed)
+                putInt(KEY_META_GOLD_EARNED, nextMeta.totalGoldEarned)
+            }
+        }
+        return AchievementClaimOutcome(updated, claimed = true, grantedGold = reward)
     }
 
     private fun readFromPrefsSafely(): SaveRecord {
@@ -264,6 +432,79 @@ class SaveRepository(context: Context) {
                 .toSet()
         }
 
+        val talentRanksRaw = runCatching { prefs.getString(KEY_META_TALENT_RANKS, null) }.getOrNull()
+        val talentRanks = decodeTalentRanks(talentRanksRaw)
+
+        val unlockedRelicsRaw = runCatching { prefs.getString(KEY_META_UNLOCKED_RELICS, null) }.getOrNull()
+        val unlockedRelics = if (unlockedRelicsRaw.isNullOrBlank()) {
+            emptySet()
+        } else {
+            unlockedRelicsRaw.split(",").mapNotNull { RelicId.fromName(it) }.toCollection(LinkedHashSet())
+        }
+
+        val evolvedRaw = runCatching { prefs.getString(KEY_META_EVOLVED_WEAPONS, null) }.getOrNull()
+        val evolvedSet = if (evolvedRaw.isNullOrBlank()) {
+            emptySet()
+        } else {
+            evolvedRaw.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toCollection(LinkedHashSet())
+        }
+
+        val claimedAchRaw = runCatching { prefs.getString(KEY_META_CLAIMED_ACHIEVEMENTS, null) }.getOrNull()
+        val claimedAchSet = if (claimedAchRaw.isNullOrBlank()) {
+            emptySet()
+        } else {
+            claimedAchRaw.split(",").mapNotNull { AchievementId.fromName(it) }.toCollection(LinkedHashSet())
+        }
+
+        val bestiaryStats = BestiaryStats(
+            karaburaKills = readIntSafely(KEY_BESTIARY_KARABURA, defaultValue = 0, minValue = 0),
+            alkarisiKills = readIntSafely(KEY_BESTIARY_ALKARISI, defaultValue = 0, minValue = 0),
+            gulyabaniKills = readIntSafely(KEY_BESTIARY_GULYABANI, defaultValue = 0, minValue = 0),
+            eliteKills = readIntSafely(KEY_BESTIARY_ELITE, defaultValue = 0, minValue = 0),
+            rootStalkerKills = readIntSafely(KEY_BESTIARY_ROOT_STALKER, defaultValue = 0, minValue = 0),
+            frostHoundKills = readIntSafely(KEY_BESTIARY_FROST_HOUND, defaultValue = 0, minValue = 0),
+            steppeRaiderKills = readIntSafely(KEY_BESTIARY_STEPPE_RAIDER, defaultValue = 0, minValue = 0),
+            shadowWraithKills = readIntSafely(KEY_BESTIARY_SHADOW_WRAITH, defaultValue = 0, minValue = 0),
+        )
+
+        val baseMeta = MetaProgressionState(
+            talentRanks = talentRanks,
+            unlockedRelicIds = unlockedRelics,
+            equippedRelicIds = emptyList(),
+            claimedAchievementIds = claimedAchSet,
+            totalVictories = readIntSafely(KEY_META_TOTAL_VICTORIES, defaultValue = 0, minValue = 0),
+            bossVictories = readIntSafely(KEY_META_BOSS_VICTORIES, defaultValue = 0, minValue = 0),
+            cursedVictories = readIntSafely(KEY_META_CURSED_VICTORIES, defaultValue = 0, minValue = 0),
+            lifetimeKills = maxOf(
+                readIntSafely(KEY_META_LIFETIME_KILLS, defaultValue = 0, minValue = 0),
+                bestiaryStats.totalKills,
+            ),
+            highestCombo = readIntSafely(KEY_META_HIGHEST_COMBO, defaultValue = 0, minValue = 0),
+            evolvedWeaponIds = evolvedSet,
+            totalGoldEarned = readIntSafely(KEY_META_GOLD_EARNED, defaultValue = 0, minValue = 0),
+            totalGoldSpent = readIntSafely(KEY_META_GOLD_SPENT, defaultValue = 0, minValue = 0),
+            achievementGoldClaimed = readIntSafely(KEY_META_ACHIEVEMENT_GOLD_CLAIMED, defaultValue = 0, minValue = 0),
+        )
+        // Reconcile relic unlocks for migrated older saves (e.g., already cleared regions)
+        val reconciledRelics = MetaProgressionEngine.computeUnlockedRelics(baseMeta, completedSet)
+        val equippedRelicsRaw = runCatching { prefs.getString(KEY_META_EQUIPPED_RELICS, null) }.getOrNull()
+        val parsedEquippedRelics = if (equippedRelicsRaw.isNullOrBlank()) {
+            emptyList()
+        } else {
+            equippedRelicsRaw.split(",").mapNotNull { RelicId.fromName(it) }
+        }
+        val maxSlots = (PermanentCaps.BASE_RELIC_SLOTS + (talentRanks[TalentId.RELIC_SLOTS] ?: 0))
+            .coerceIn(PermanentCaps.BASE_RELIC_SLOTS, PermanentCaps.MAX_RELIC_SLOTS)
+        val sanitizedEquippedRelics = MetaProgressionEngine.sanitizeEquippedRelics(
+            rawEquipped = parsedEquippedRelics,
+            unlocked = reconciledRelics,
+            maxSlots = maxSlots,
+        )
+        val finalMeta = baseMeta.copy(
+            unlockedRelicIds = reconciledRelics,
+            equippedRelicIds = sanitizedEquippedRelics,
+        )
+
         return SaveRecord(
             bestTimeSeconds = readIntSafely(KEY_BEST_TIME, defaultValue = 0, minValue = 0),
             bestKills = readIntSafely(KEY_BEST_KILLS, defaultValue = 0, minValue = 0),
@@ -274,21 +515,30 @@ class SaveRepository(context: Context) {
             language = AppLanguage.fromCode(langRaw),
             ownedItemIds = ownedSet,
             equippedGear = equipped,
-            bestiaryStats = BestiaryStats(
-                karaburaKills = readIntSafely(KEY_BESTIARY_KARABURA, defaultValue = 0, minValue = 0),
-                alkarisiKills = readIntSafely(KEY_BESTIARY_ALKARISI, defaultValue = 0, minValue = 0),
-                gulyabaniKills = readIntSafely(KEY_BESTIARY_GULYABANI, defaultValue = 0, minValue = 0),
-                eliteKills = readIntSafely(KEY_BESTIARY_ELITE, defaultValue = 0, minValue = 0),
-                rootStalkerKills = readIntSafely(KEY_BESTIARY_ROOT_STALKER, defaultValue = 0, minValue = 0),
-                frostHoundKills = readIntSafely(KEY_BESTIARY_FROST_HOUND, defaultValue = 0, minValue = 0),
-                steppeRaiderKills = readIntSafely(KEY_BESTIARY_STEPPE_RAIDER, defaultValue = 0, minValue = 0),
-                shadowWraithKills = readIntSafely(KEY_BESTIARY_SHADOW_WRAITH, defaultValue = 0, minValue = 0),
-            ),
+            bestiaryStats = bestiaryStats,
             unlockedRegionIds = unlockedSet,
             completedRegionIds = completedSet,
             claimedFirstClearIds = claimedSet,
             gold = readIntSafely(KEY_GOLD, defaultValue = 0, minValue = 0),
+            meta = finalMeta,
         )
+    }
+
+    private fun encodeTalentRanks(ranks: Map<TalentId, Int>): String =
+        ranks.entries.filter { it.value > 0 }.joinToString(",") { "${it.key.name}:${it.value.coerceIn(0, it.key.maxRank)}" }
+
+    private fun decodeTalentRanks(raw: String?): Map<TalentId, Int> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        val parsed = LinkedHashMap<TalentId, Int>()
+        for (entry in raw.split(",")) {
+            val parts = entry.split(":")
+            if (parts.size != 2) continue
+            val id = TalentId.entries.firstOrNull { it.name.equals(parts[0].trim(), ignoreCase = true) } ?: continue
+            val rank = parts[1].trim().toIntOrNull() ?: continue
+            val clamped = rank.coerceIn(0, id.maxRank)
+            if (clamped > 0) parsed[id] = clamped
+        }
+        return MetaProgressionEngine.sanitizeTalentRanks(parsed)
     }
 
     private fun readIntSafely(key: String, defaultValue: Int, minValue: Int): Int {
@@ -338,6 +588,37 @@ class SaveRepository(context: Context) {
         val unlockedNextRegion: RegionId?,
     )
 
+    enum class TalentPurchaseError {
+        NONE,
+        INSUFFICIENT_GOLD,
+        MAX_RANK,
+    }
+
+    data class TalentPurchaseOutcome(
+        val record: SaveRecord,
+        val purchased: Boolean,
+        val spentGold: Int = 0,
+        val reason: TalentPurchaseError = TalentPurchaseError.NONE,
+    )
+
+    data class RelicEquipOutcome(
+        val record: SaveRecord,
+        val changed: Boolean,
+        val isEquipped: Boolean,
+        val slotsFull: Boolean,
+    )
+
+    data class MetaRunUpdateOutcome(
+        val record: SaveRecord,
+        val newlyUnlockedRelicIds: List<RelicId>,
+    )
+
+    data class AchievementClaimOutcome(
+        val record: SaveRecord,
+        val claimed: Boolean,
+        val grantedGold: Int,
+    )
+
     companion object {
         internal const val PREFS_NAME = "ergenekon_son_alp_save"
         internal const val KEY_BEST_TIME = "best_time_seconds"
@@ -363,5 +644,19 @@ class SaveRepository(context: Context) {
         internal const val KEY_COMPLETED_REGIONS = "completed_region_ids"
         internal const val KEY_CLAIMED_FIRST_CLEARS = "claimed_first_clear_ids"
         internal const val KEY_GOLD = "player_gold"
+        // Phase 8 permanent meta-progression keys
+        internal const val KEY_META_TALENT_RANKS = "meta_talent_ranks"
+        internal const val KEY_META_UNLOCKED_RELICS = "meta_unlocked_relics"
+        internal const val KEY_META_EQUIPPED_RELICS = "meta_equipped_relics"
+        internal const val KEY_META_CLAIMED_ACHIEVEMENTS = "meta_claimed_achievements"
+        internal const val KEY_META_TOTAL_VICTORIES = "meta_total_victories"
+        internal const val KEY_META_BOSS_VICTORIES = "meta_boss_victories"
+        internal const val KEY_META_CURSED_VICTORIES = "meta_cursed_victories"
+        internal const val KEY_META_LIFETIME_KILLS = "meta_lifetime_kills"
+        internal const val KEY_META_HIGHEST_COMBO = "meta_highest_combo"
+        internal const val KEY_META_EVOLVED_WEAPONS = "meta_evolved_weapons"
+        internal const val KEY_META_GOLD_EARNED = "meta_total_gold_earned"
+        internal const val KEY_META_GOLD_SPENT = "meta_total_gold_spent"
+        internal const val KEY_META_ACHIEVEMENT_GOLD_CLAIMED = "meta_achievement_gold_claimed"
     }
 }

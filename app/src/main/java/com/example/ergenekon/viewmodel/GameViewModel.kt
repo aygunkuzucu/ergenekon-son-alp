@@ -6,6 +6,13 @@ import com.example.ergenekon.audio.SoundEngine
 import com.example.ergenekon.config.GameConfig
 import com.example.ergenekon.data.SaveRepository
 import com.example.ergenekon.engine.GameEngine
+import com.example.ergenekon.meta.AchievementId
+import com.example.ergenekon.meta.AchievementStatus
+import com.example.ergenekon.meta.MetaProgressionEngine
+import com.example.ergenekon.meta.PermanentModifiers
+import com.example.ergenekon.meta.RelicId
+import com.example.ergenekon.meta.RunSummarySnapshot
+import com.example.ergenekon.meta.TalentId
 import com.example.ergenekon.model.AppLanguage
 import com.example.ergenekon.model.BestiaryStats
 import com.example.ergenekon.model.ChestRewardSnapshot
@@ -53,34 +60,86 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             unlockedRegionIds = initialRecord.unlockedRegionIds,
             completedRegionIds = initialRecord.completedRegionIds,
             gold = initialRecord.gold,
+            meta = initialRecord.meta,
         )
     )
     val uiState: StateFlow<GameUiState> = _uiState.asStateFlow()
 
     private var hudSyncAccumulator = 0f
     private var mapChestToastTimer = 0f
+    private val permanentModifiersScratch = PermanentModifiers()
 
     // Pending items & auto-equipped loadout earned inside the CURRENT un-cleared stage.
     // Permanently saved to SaveRepository ONLY when the player defeats the stage boss!
     private val pendingStageDrops = ArrayList<GearItemDef>()
     private val runCommittedDrops = ArrayList<GearItemDef>()
     private var pendingStageGold: Int = 0
+    private var runTotalGoldEarned: Int = 0
+    private var runKillsCommittedToMeta: Int = 0
+    private var runBossesCommittedToMeta: Int = 0
+    private var runAlreadyFinalized: Boolean = false
+    private val runNewlyUnlockedRelics = LinkedHashSet<RelicId>()
     private var pendingEquippedGear: EquippedGear = initialRecord.equippedGear
     private var committedOwnedIds: Set<String> = initialRecord.ownedItemIds
     private var committedEquippedGear: EquippedGear = initialRecord.equippedGear
 
     init {
+        syncPermanentModifiers(initialRecord.meta)
         engine.setEquippedGear(initialRecord.equippedGear)
         engine.setOwnedItemIds(initialRecord.ownedItemIds)
         engine.setCallbacks(
             onGameOver = { timeSec, kills, level ->
+                if (runAlreadyFinalized) return@setCallbacks
+                runAlreadyFinalized = true
+
                 val outcome = saveRepository.saveRunResult(timeSec, kills, level)
                 val bestiaryDelta = engine.buildRunBestiaryDelta()
                 val waveReached = engine.enemySpawner.currentWave(timeSec.toFloat())
                 // Save bestiary kills permanently, but DO NOT commit un-cleared stage items!
-                val updatedRecord = saveRepository.grantItemsAndBestiary(
+                val afterBestiary = saveRepository.grantItemsAndBestiary(
                     newItemIds = emptyList(),
                     bestiaryDelta = bestiaryDelta,
+                )
+                val remainingKills = (kills - runKillsCommittedToMeta).coerceAtLeast(0)
+                val remainingBosses = (engine.runBossesDefeated - runBossesCommittedToMeta).coerceAtLeast(0)
+                runKillsCommittedToMeta = kills
+                runBossesCommittedToMeta = engine.runBossesDefeated
+                val metaOutcome = saveRepository.recordRunMetaProgress(
+                    killsDelta = remainingKills,
+                    maxCombo = engine.maxCombo,
+                    bossesDefeatedDelta = remainingBosses,
+                    evolvedWeaponIds = engine.runEvolvedWeaponIds,
+                    isRegionVictory = false,
+                    wasCursedVictory = false,
+                )
+                runNewlyUnlockedRelics.addAll(metaOutcome.newlyUnlockedRelicIds)
+                val updatedRecord = metaOutcome.record.copy(
+                    ownedItemIds = afterBestiary.ownedItemIds,
+                    bestiaryStats = afterBestiary.bestiaryStats,
+                )
+                val achSnapshots = MetaProgressionEngine.evaluateAchievements(
+                    updatedRecord.meta,
+                    updatedRecord.completedRegionIds,
+                )
+                val progressedCount = achSnapshots.count {
+                    it.status == AchievementStatus.IN_PROGRESS || it.status == AchievementStatus.COMPLETED_UNCLAIMED
+                }
+                val unclaimedAchGold = achSnapshots
+                    .filter { it.status == AchievementStatus.COMPLETED_UNCLAIMED }
+                    .sumOf { it.goldReward }
+                val summary = RunSummarySnapshot(
+                    survivalSeconds = timeSec,
+                    totalKills = kills,
+                    highestLevel = level,
+                    bossesDefeated = engine.runBossesDefeated,
+                    weaponsEvolved = engine.runEvolvedWeaponIds.size,
+                    regionsCleared = engine.runRegionsCleared,
+                    runGoldEarned = runTotalGoldEarned,
+                    achievementGoldAvailableOrClaimed = updatedRecord.meta.achievementGoldClaimed + unclaimedAchGold,
+                    totalGoldSpentOnUpgrades = updatedRecord.meta.totalGoldSpent,
+                    achievementsProgressedCount = progressedCount,
+                    newlyUnlockedRelicIds = runNewlyUnlockedRelics.toList(),
+                    isVictory = false,
                 )
                 // Roll back uncommitted stage drops, pending chest gold & gear back to last cleared-stage snapshot
                 pendingStageDrops.clear()
@@ -88,12 +147,14 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 committedOwnedIds = updatedRecord.ownedItemIds
                 committedEquippedGear = updatedRecord.equippedGear
                 pendingEquippedGear = updatedRecord.equippedGear
-                engine.setOwnedItemIds(updatedRecord.ownedItemIds)
                 engine.setEquippedGear(updatedRecord.equippedGear)
+                engine.setOwnedItemIds(updatedRecord.ownedItemIds)
                 _uiState.update { state ->
                     state.copy(
                         phase = GamePhase.GAME_OVER,
                         saveRecord = updatedRecord,
+                        meta = updatedRecord.meta,
+                        gold = updatedRecord.gold,
                         isNewBestTime = outcome.isNewBestTime,
                         isNewBestKills = outcome.isNewBestKills,
                         hp = 0f,
@@ -121,6 +182,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                         activeCurse = null,
                         cursePhase = engine.regionCurseSystem.phase,
                         curseWarningTimer = 0f,
+                        runSummary = summary,
+                        lastStandUsed = engine.player.lastStandUsedThisRun,
                     )
                 }
             },
@@ -189,13 +252,30 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
                 // Record region completion, unlock next region, and grant first-clear reward STRICTLY ONCE
                 val baseReplayGold = (regionDef.chestWeights.goldMin + regionDef.chestWeights.goldMax) / 2
-                val goldMult = engine.blessingSystem.modifiers.goldMult.coerceIn(1f, 1.60f)
+                val goldMult = (engine.blessingSystem.modifiers.goldMult + engine.permanentModifiers.goldBonusPct)
+                    .coerceIn(1f, 1.95f)
                 val replayBonusGold = kotlin.math.round(baseReplayGold * goldMult).toInt()
                 val clearOutcome = saveRepository.recordRegionCleared(
                     regionId = clearedRegionId,
                     bonusGold = replayBonusGold + pendingStageGold,
                 )
+                runTotalGoldEarned += clearOutcome.grantedGold
                 pendingStageGold = 0
+
+                val killsDelta = (engine.kills - runKillsCommittedToMeta).coerceAtLeast(0)
+                val bossesDelta = (engine.runBossesDefeated - runBossesCommittedToMeta).coerceAtLeast(0)
+                runKillsCommittedToMeta = engine.kills
+                runBossesCommittedToMeta = engine.runBossesDefeated
+                val metaOutcome = saveRepository.recordRunMetaProgress(
+                    killsDelta = killsDelta,
+                    maxCombo = engine.maxCombo,
+                    bossesDefeatedDelta = bossesDelta,
+                    evolvedWeaponIds = engine.runEvolvedWeaponIds,
+                    isRegionVictory = true,
+                    wasCursedVictory = engine.cursesEnabled,
+                )
+                runNewlyUnlockedRelics.addAll(metaOutcome.newlyUnlockedRelicIds)
+
                 val firstClearItem = clearOutcome.firstClearItemId?.let { GearCatalog.findById(it) }
                 if (firstClearItem != null && pendingStageDrops.none { it.id == firstClearItem.id }) {
                     pendingStageDrops.add(firstClearItem)
@@ -233,11 +313,37 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     completedRegionIds = clearOutcome.record.completedRegionIds,
                     claimedFirstClearIds = clearOutcome.record.claimedFirstClearIds,
                     gold = clearOutcome.record.gold,
+                    meta = metaOutcome.record.meta,
+                )
+                val achSnapshots = MetaProgressionEngine.evaluateAchievements(
+                    finalRecord.meta,
+                    finalRecord.completedRegionIds,
+                )
+                val progressedCount = achSnapshots.count {
+                    it.status == AchievementStatus.IN_PROGRESS || it.status == AchievementStatus.COMPLETED_UNCLAIMED
+                }
+                val unclaimedAchGold = achSnapshots
+                    .filter { it.status == AchievementStatus.COMPLETED_UNCLAIMED }
+                    .sumOf { it.goldReward }
+                val summary = RunSummarySnapshot(
+                    survivalSeconds = engine.elapsedSeconds.toInt(),
+                    totalKills = engine.kills,
+                    highestLevel = engine.experienceSystem.level,
+                    bossesDefeated = engine.runBossesDefeated,
+                    weaponsEvolved = engine.runEvolvedWeaponIds.size,
+                    regionsCleared = engine.runRegionsCleared,
+                    runGoldEarned = runTotalGoldEarned,
+                    achievementGoldAvailableOrClaimed = finalRecord.meta.achievementGoldClaimed + unclaimedAchGold,
+                    totalGoldSpentOnUpgrades = finalRecord.meta.totalGoldSpent,
+                    achievementsProgressedCount = progressedCount,
+                    newlyUnlockedRelicIds = runNewlyUnlockedRelics.toList(),
+                    isVictory = true,
                 )
                 _uiState.update { state ->
                     state.copy(
                         phase = GamePhase.STAGE_CLEAR,
                         saveRecord = finalRecord,
+                        meta = finalRecord.meta,
                         ownedItemIds = finalRecord.ownedItemIds,
                         equippedGear = pendingEquippedGear,
                         unlockedRegionIds = finalRecord.unlockedRegionIds,
@@ -248,6 +354,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                         clearedStageWasFirstClear = clearOutcome.isFirstClear,
                         pendingStageItemCount = 0,
                         mapChestToast = null,
+                        runSummary = summary,
                     )
                 }
                 hudSyncAccumulator = 0f
@@ -285,9 +392,15 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         pendingStageDrops.clear()
         runCommittedDrops.clear()
         pendingStageGold = 0
+        runTotalGoldEarned = 0
+        runKillsCommittedToMeta = 0
+        runBossesCommittedToMeta = 0
+        runAlreadyFinalized = false
+        runNewlyUnlockedRelics.clear()
         committedOwnedIds = _uiState.value.saveRecord.ownedItemIds
         committedEquippedGear = _uiState.value.saveRecord.equippedGear
         pendingEquippedGear = committedEquippedGear
+        syncPermanentModifiers(_uiState.value.saveRecord.meta)
         engine.setEquippedGear(committedEquippedGear)
         engine.setOwnedItemIds(committedOwnedIds)
         engine.startNewRun(startRegion = safeRegion, enableCurses = _uiState.value.cursesEnabled)
@@ -310,6 +423,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 unlockedRegionIds = unlocked,
                 completedRegionIds = it.saveRecord.completedRegionIds,
                 gold = it.saveRecord.gold,
+                meta = it.saveRecord.meta,
+                runSummary = null,
+                lastStandUsed = false,
             )
         }
         syncHudNow()
@@ -402,7 +518,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         pendingStageDrops.clear()
         runCommittedDrops.clear()
         pendingStageGold = 0
+        runNewlyUnlockedRelics.clear()
         pendingEquippedGear = committedEquippedGear
+        syncPermanentModifiers(_uiState.value.saveRecord.meta)
         engine.setEquippedGear(committedEquippedGear)
         engine.setOwnedItemIds(committedOwnedIds)
         engine.returnToMenu()
@@ -413,9 +531,60 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 pendingStageItemCount = 0,
                 ownedItemIds = committedOwnedIds,
                 equippedGear = committedEquippedGear,
+                runSummary = null,
             )
         }
         syncHudNow()
+    }
+
+    // --- Phase 8: Hall of Ancestors actions ---
+
+    private fun syncPermanentModifiers(meta: com.example.ergenekon.meta.MetaProgressionState) {
+        MetaProgressionEngine.computeModifiers(meta, permanentModifiersScratch)
+        engine.setPermanentModifiers(permanentModifiersScratch)
+    }
+
+    fun purchaseTalent(id: TalentId): Boolean {
+        val outcome = saveRepository.purchaseTalent(id)
+        if (!outcome.purchased) return false
+        soundEngine.playButton()
+        syncPermanentModifiers(outcome.record.meta)
+        _uiState.update { state ->
+            state.copy(
+                saveRecord = outcome.record,
+                meta = outcome.record.meta,
+                gold = outcome.record.gold,
+            )
+        }
+        return true
+    }
+
+    fun toggleRelicEquip(id: RelicId): Boolean {
+        val outcome = saveRepository.toggleRelicEquip(id)
+        if (!outcome.changed) return false
+        soundEngine.playButton()
+        syncPermanentModifiers(outcome.record.meta)
+        _uiState.update { state ->
+            state.copy(
+                saveRecord = outcome.record,
+                meta = outcome.record.meta,
+            )
+        }
+        return true
+    }
+
+    fun claimAchievement(id: AchievementId): Int {
+        val outcome = saveRepository.claimAchievementReward(id)
+        if (!outcome.claimed) return 0
+        soundEngine.playChestOpen()
+        _uiState.update { state ->
+            state.copy(
+                saveRecord = outcome.record,
+                meta = outcome.record.meta,
+                gold = outcome.record.gold,
+            )
+        }
+        return outcome.grantedGold
     }
 
     fun selectUpgrade(option: UpgradeOption) {
@@ -577,6 +746,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 activeCurse = engine.regionCurseSystem.activeCurse,
                 cursePhase = engine.regionCurseSystem.phase,
                 curseWarningTimer = engine.regionCurseSystem.warningTimer,
+                meta = state.saveRecord.meta,
+                lastStandUsed = engine.player.lastStandUsedThisRun,
             )
         }
     }

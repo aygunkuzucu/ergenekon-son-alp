@@ -66,6 +66,7 @@ class ExperienceSystem(
     var xpToNextLevel: Int = GameConfig.XP_BASE_TO_LEVEL
     var pendingLevelUps: Int = 0
     var xpGainMultiplier: Float = 1f
+    var permanentXpBonusPct: Float = 0f
 
     fun reset() {
         level = 1
@@ -146,7 +147,9 @@ class ExperienceSystem(
 
     private fun addXp(amount: Int) {
         if (amount <= 0) return
-        val safeMult = if (xpGainMultiplier.isFinite()) xpGainMultiplier.coerceIn(1f, 1.50f) else 1f
+        val safeTempMult = if (xpGainMultiplier.isFinite()) xpGainMultiplier.coerceIn(1f, 1.50f) else 1f
+        val safePermPct = if (permanentXpBonusPct.isFinite()) permanentXpBonusPct.coerceIn(0f, 0.21f) else 0f
+        val safeMult = (safeTempMult + safePermPct).coerceIn(1f, 1.75f)
         val scaledAmount = if (safeMult > 1f) (amount * safeMult).roundToInt().coerceAtLeast(amount) else amount
         currentXp += scaledAmount
         while (currentXp >= xpToNextLevel) {

@@ -38,6 +38,14 @@ class PlayerEntity {
     var spiritShieldHp: Float = 0f
     var spiritShieldMaxHp: Float = 0f
 
+    // Phase 8: Permanent Hall of Ancestors modifiers (strictly separate from temporary blessings)
+    var permanentArmor: Float = 0f
+    var permanentSpeedBonusPct: Float = 0f
+    var permanentShieldEffectiveness: Float = 0f
+    var lastStandRatio: Float = 0f
+    var lastStandUsedThisRun: Boolean = false
+    var lastStandTriggeredJustNow: Boolean = false
+
     // Upgrade levels
     var damageRank: Int = 1
     var speedRank: Int = 1
@@ -70,6 +78,8 @@ class PlayerEntity {
         damageMitigationPct = 0f
         spiritShieldHp = 0f
         spiritShieldMaxHp = 0f
+        lastStandUsedThisRun = false
+        lastStandTriggeredJustNow = false
         damageRank = 1
         speedRank = 1
         attackSpeedRank = 1
@@ -95,8 +105,9 @@ class PlayerEntity {
             val slowMult = if (terrainSlowMultiplier.isFinite()) terrainSlowMultiplier.coerceIn(0.35f, 1.0f) else 1f
             val curseMult = if (curseSpeedMultiplier.isFinite()) curseSpeedMultiplier.coerceIn(0.55f, 1.0f) else 1f
             val blessMult = if (blessingSpeedMultiplier.isFinite()) blessingSpeedMultiplier.coerceIn(1.0f, 1.40f) else 1f
+            val permSpdMult = 1f + (if (permanentSpeedBonusPct.isFinite()) permanentSpeedBonusPct.coerceIn(0f, 0.14f) else 0f)
             val wolfMult = 1f + (if (wolfInstinctSpeedBonus.isFinite()) wolfInstinctSpeedBonus.coerceIn(0f, 0.30f) else 0f)
-            val effectiveSpeed = (moveSpeed * blessMult * wolfMult * slowMult * curseMult).coerceIn(85f, 440f)
+            val effectiveSpeed = (moveSpeed * permSpdMult * blessMult * wolfMult * slowMult * curseMult).coerceIn(85f, 440f)
             vx = nx * effectiveSpeed * clamped
             vy = ny * effectiveSpeed * clamped
             facingX = nx
@@ -128,7 +139,9 @@ class PlayerEntity {
         if (!amount.isFinite() || amount <= 0f) return false
         if (invulnTimer > 0f || hp <= 0f) return false
 
-        val safeArmor = if (flatArmor.isFinite()) flatArmor.coerceAtLeast(0f) else 0f
+        val safeTempArmor = if (flatArmor.isFinite()) flatArmor.coerceAtLeast(0f) else 0f
+        val safePermArmor = if (permanentArmor.isFinite()) permanentArmor.coerceIn(0f, 5f) else 0f
+        val safeArmor = safeTempArmor + safePermArmor
         val safeMitigation = if (damageMitigationPct.isFinite()) damageMitigationPct.coerceIn(0f, 0.45f) else 0f
         val mitigated = if (safeArmor > 0f || safeMitigation > 0f) {
             ((amount - safeArmor) * (1f - safeMitigation)).coerceAtLeast(1f)
@@ -144,7 +157,17 @@ class PlayerEntity {
             mitigated
         }
 
-        hp = (hp - remainingAfterShield).coerceIn(0f, maxHp)
+        val nextHp = hp - remainingAfterShield
+        if (nextHp <= 0f && lastStandRatio > 0f && !lastStandUsedThisRun) {
+            lastStandUsedThisRun = true
+            lastStandTriggeredJustNow = true
+            hp = (maxHp * lastStandRatio.coerceIn(0.05f, 0.30f)).coerceAtLeast(1f).coerceAtMost(maxHp)
+            invulnTimer = 1.6f
+            hurtFlashTimer = 0.30f
+            return true
+        }
+
+        hp = nextHp.coerceIn(0f, maxHp)
         invulnTimer = GameConfig.PLAYER_INVULN_DURATION
         hurtFlashTimer = 0.22f
         return true

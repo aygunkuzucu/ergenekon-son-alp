@@ -315,7 +315,12 @@ class BlessingSystem(
             .coerceIn(0f, BlessingCaps.MAX_GOLD_BONUS)
         m.xpMult = 1f + (xpRank * BlessingCaps.ANCIENT_KNOWLEDGE_XP_PER_RANK)
             .coerceIn(0f, BlessingCaps.MAX_XP_BONUS)
-        m.spiritShieldMax = shieldMax.coerceIn(0f, BlessingCaps.SPIRIT_SHIELD_MAX_CAP)
+        val shieldEffMult = 1f + (if (player.permanentShieldEffectiveness.isFinite()) player.permanentShieldEffectiveness.coerceIn(0f, 0.38f) else 0f)
+        m.spiritShieldMax = if (shieldMax > 0f) {
+            (shieldMax.coerceIn(0f, BlessingCaps.SPIRIT_SHIELD_MAX_CAP) * shieldEffMult).coerceAtMost(75f)
+        } else {
+            0f
+        }
         m.spiritShieldRechargeSec = shieldRecharge
         m.wolfInstinctSpeedBonus = if (wolfRank > 0) {
             (BlessingCaps.WOLFS_INSTINCT_SPEED_BASE + (wolfRank - 1) * BlessingCaps.WOLFS_INSTINCT_SPEED_STEP)
