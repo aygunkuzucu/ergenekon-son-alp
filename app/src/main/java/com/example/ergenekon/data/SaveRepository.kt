@@ -88,6 +88,35 @@ class SaveRepository(context: Context) {
         )
     }
 
+    /**
+     * Updates best time/kills/level records without incrementing totalRuns (used on stage clear / victory).
+     */
+    fun saveBestRecordsOnly(
+        timeSeconds: Int,
+        kills: Int,
+        level: Int,
+    ): SaveRecord = synchronized(lock) {
+        val safeTime = timeSeconds.coerceAtLeast(0)
+        val safeKills = kills.coerceAtLeast(0)
+        val safeLevel = level.coerceAtLeast(1)
+
+        val prev = cachedRecord ?: readFromPrefsSafely()
+        val updated = prev.copy(
+            bestTimeSeconds = maxOf(prev.bestTimeSeconds, safeTime),
+            bestKills = maxOf(prev.bestKills, safeKills),
+            highestLevel = maxOf(prev.highestLevel, safeLevel),
+        )
+        cachedRecord = updated
+        runCatching {
+            prefs.edit {
+                putInt(KEY_BEST_TIME, updated.bestTimeSeconds)
+                putInt(KEY_BEST_KILLS, updated.bestKills)
+                putInt(KEY_HIGHEST_LEVEL, updated.highestLevel)
+            }
+        }
+        return updated
+    }
+
     fun setSoundEnabled(enabled: Boolean) = synchronized(lock) {
         val prev = cachedRecord ?: readFromPrefsSafely()
         cachedRecord = prev.copy(soundEnabled = enabled)
@@ -202,7 +231,7 @@ class SaveRepository(context: Context) {
 
         val achievedCampaignVictory = prev.meta.campaignVictoryAchieved || regionId == RegionId.ERLIKIN_TAHTI
         val updatedMeta = prev.meta.copy(
-            totalGoldEarned = (prev.meta.totalGoldEarned + grantedGold).coerceAtLeast(prev.meta.totalGoldEarned),
+            totalGoldEarned = safeAddNonNegative(prev.meta.totalGoldEarned, grantedGold),
             campaignVictoryAchieved = achievedCampaignVictory,
         )
         val reconciledRelics = MetaProgressionEngine.computeUnlockedRelics(updatedMeta, updatedCompleted)
@@ -212,7 +241,7 @@ class SaveRepository(context: Context) {
             unlockedRegionIds = updatedUnlocked,
             completedRegionIds = updatedCompleted,
             claimedFirstClearIds = updatedClaimed,
-            gold = (prev.gold + grantedGold).coerceAtLeast(0),
+            gold = safeAddNonNegative(prev.gold, grantedGold),
             meta = finalMeta,
         )
         cachedRecord = updated
@@ -255,7 +284,7 @@ class SaveRepository(context: Context) {
         val nextGold = (prev.gold - cost).coerceAtLeast(0)
         val nextMeta = prev.meta.copy(
             talentRanks = nextRanks,
-            totalGoldSpent = (prev.meta.totalGoldSpent + cost).coerceAtLeast(prev.meta.totalGoldSpent),
+            totalGoldSpent = safeAddNonNegative(prev.meta.totalGoldSpent, cost),
         )
         val updated = prev.copy(gold = nextGold, meta = nextMeta)
         cachedRecord = updated
@@ -330,13 +359,13 @@ class SaveRepository(context: Context) {
             evolvedWeaponIds.forEach { if (it.isNotBlank()) add(it) }
         }
         val intermediate = prevMeta.copy(
-            totalVictories = (prevMeta.totalVictories + if (isRegionVictory) 1 else 0).coerceAtLeast(0),
-            bossVictories = (prevMeta.bossVictories + safeBossDelta).coerceAtLeast(0),
-            cursedVictories = (prevMeta.cursedVictories + if (isRegionVictory && wasCursedVictory) 1 else 0).coerceAtLeast(0),
-            lifetimeKills = (prevMeta.lifetimeKills + safeKillsDelta).coerceAtLeast(prevMeta.lifetimeKills),
+            totalVictories = safeAddNonNegative(prevMeta.totalVictories, if (isRegionVictory) 1 else 0),
+            bossVictories = safeAddNonNegative(prevMeta.bossVictories, safeBossDelta),
+            cursedVictories = safeAddNonNegative(prevMeta.cursedVictories, if (isRegionVictory && wasCursedVictory) 1 else 0),
+            lifetimeKills = safeAddNonNegative(prevMeta.lifetimeKills, safeKillsDelta),
             highestCombo = maxOf(prevMeta.highestCombo, maxCombo.coerceAtLeast(0)),
             evolvedWeaponIds = mergedEvolved,
-            totalGoldEarned = (prevMeta.totalGoldEarned + safeGoldDelta).coerceAtLeast(prevMeta.totalGoldEarned),
+            totalGoldEarned = safeAddNonNegative(prevMeta.totalGoldEarned, safeGoldDelta),
         )
         val allUnlocked = MetaProgressionEngine.computeUnlockedRelics(intermediate, prev.completedRegionIds)
         val newlyUnlocked = allUnlocked.filter { !prevMeta.unlockedRelicIds.contains(it) }
@@ -375,11 +404,11 @@ class SaveRepository(context: Context) {
         val nextClaimed = LinkedHashSet<AchievementId>(prev.meta.claimedAchievementIds).apply { add(id) }
         val nextMeta = prev.meta.copy(
             claimedAchievementIds = nextClaimed,
-            achievementGoldClaimed = (prev.meta.achievementGoldClaimed + reward).coerceAtLeast(prev.meta.achievementGoldClaimed),
-            totalGoldEarned = (prev.meta.totalGoldEarned + reward).coerceAtLeast(prev.meta.totalGoldEarned),
+            achievementGoldClaimed = safeAddNonNegative(prev.meta.achievementGoldClaimed, reward),
+            totalGoldEarned = safeAddNonNegative(prev.meta.totalGoldEarned, reward),
         )
         val updated = prev.copy(
-            gold = (prev.gold + reward).coerceAtLeast(0),
+            gold = safeAddNonNegative(prev.gold, reward),
             meta = nextMeta,
         )
         cachedRecord = updated
@@ -423,7 +452,7 @@ class SaveRepository(context: Context) {
 
         val unlockedRaw = runCatching { prefs.getString(KEY_UNLOCKED_REGIONS, null) }.getOrNull()
         val unlockedSet = if (unlockedRaw.isNullOrBlank()) {
-            RegionCatalog.defaultUnlockedIds()
+            RegionCatalog.defaultUnlockedIds().toMutableSet()
         } else {
             val parsed = unlockedRaw.split(",")
                 .mapNotNull { RegionId.fromCode(it)?.code }
@@ -439,6 +468,11 @@ class SaveRepository(context: Context) {
             completedRaw.split(",")
                 .mapNotNull { RegionId.fromCode(it)?.code }
                 .toSet()
+        }
+        // Reconcile migrated/partial saves so every completed region & its successor are unlocked
+        completedSet.forEach { code ->
+            unlockedSet.add(code)
+            RegionId.fromCode(code)?.next?.let { unlockedSet.add(it.code) }
         }
 
         val claimedRaw = runCatching { prefs.getString(KEY_CLAIMED_FIRST_CLEARS, null) }.getOrNull()
@@ -606,6 +640,11 @@ class SaveRepository(context: Context) {
             runCatching { prefs.edit { putBoolean(key, safe) } }
             safe
         }
+    }
+
+    private fun safeAddNonNegative(a: Int, b: Int): Int {
+        val sum = a.toLong().coerceAtLeast(0L) + b.toLong().coerceAtLeast(0L)
+        return sum.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
     }
 
     data class SaveOutcome(

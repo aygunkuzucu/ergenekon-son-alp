@@ -261,6 +261,29 @@ data class BestiaryStats(
         soulDevourerKills = soulDevourerKills + other.soulDevourerKills,
         erliksChosenKills = erliksChosenKills + other.erliksChosenKills,
     )
+
+    fun deltaSince(previous: BestiaryStats): BestiaryStats = BestiaryStats(
+        karaburaKills = (karaburaKills - previous.karaburaKills).coerceAtLeast(0),
+        alkarisiKills = (alkarisiKills - previous.alkarisiKills).coerceAtLeast(0),
+        gulyabaniKills = (gulyabaniKills - previous.gulyabaniKills).coerceAtLeast(0),
+        eliteKills = (eliteKills - previous.eliteKills).coerceAtLeast(0),
+        rootStalkerKills = (rootStalkerKills - previous.rootStalkerKills).coerceAtLeast(0),
+        frostHoundKills = (frostHoundKills - previous.frostHoundKills).coerceAtLeast(0),
+        steppeRaiderKills = (steppeRaiderKills - previous.steppeRaiderKills).coerceAtLeast(0),
+        shadowWraithKills = (shadowWraithKills - previous.shadowWraithKills).coerceAtLeast(0),
+        ashStalkerKills = (ashStalkerKills - previous.ashStalkerKills).coerceAtLeast(0),
+        magmaBruteKills = (magmaBruteKills - previous.magmaBruteKills).coerceAtLeast(0),
+        emberWraithKills = (emberWraithKills - previous.emberWraithKills).coerceAtLeast(0),
+        mireLurkerKills = (mireLurkerKills - previous.mireLurkerKills).coerceAtLeast(0),
+        bogStalkerKills = (bogStalkerKills - previous.bogStalkerKills).coerceAtLeast(0),
+        plagueWraithKills = (plagueWraithKills - previous.plagueWraithKills).coerceAtLeast(0),
+        stormSentinelKills = (stormSentinelKills - previous.stormSentinelKills).coerceAtLeast(0),
+        skyRaiderKills = (skyRaiderKills - previous.skyRaiderKills).coerceAtLeast(0),
+        thunderSpiritKills = (thunderSpiritKills - previous.thunderSpiritKills).coerceAtLeast(0),
+        abyssGuardKills = (abyssGuardKills - previous.abyssGuardKills).coerceAtLeast(0),
+        soulDevourerKills = (soulDevourerKills - previous.soulDevourerKills).coerceAtLeast(0),
+        erliksChosenKills = (erliksChosenKills - previous.erliksChosenKills).coerceAtLeast(0),
+    )
 }
 
 /**

@@ -78,6 +78,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private var runKillsCommittedToMeta: Int = 0
     private var runBossesCommittedToMeta: Int = 0
     private var runAlreadyFinalized: Boolean = false
+    private var lastClearedStageInRun: Int = -1
+    private var committedBestiaryInRun: BestiaryStats = BestiaryStats()
     private val runNewlyUnlockedRelics = LinkedHashSet<RelicId>()
     private var pendingEquippedGear: EquippedGear = initialRecord.equippedGear
     private var committedOwnedIds: Set<String> = initialRecord.ownedItemIds
@@ -93,7 +95,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 runAlreadyFinalized = true
 
                 val outcome = saveRepository.saveRunResult(timeSec, kills, level)
-                val bestiaryDelta = engine.buildRunBestiaryDelta()
+                val fullBestiary = engine.buildRunBestiaryDelta()
+                val bestiaryDelta = fullBestiary.deltaSince(committedBestiaryInRun)
+                committedBestiaryInRun = fullBestiary
                 val waveReached = engine.enemySpawner.currentWave(timeSec.toFloat())
                 // Save bestiary kills permanently, but DO NOT commit un-cleared stage items!
                 val afterBestiary = saveRepository.grantItemsAndBestiary(
@@ -235,6 +239,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 syncHudNow()
             },
             onStageClear = { clearedStage ->
+                if (clearedStage <= lastClearedStageInRun || runAlreadyFinalized) return@setCallbacks
+                lastClearedStageInRun = clearedStage
                 val clearedRegionId = RegionId.fromStage(clearedStage)
                 val regionDef = RegionCatalog.get(clearedRegionId)
                 // Roll guaranteed boss/stage-clear bonus item and auto-equip if stronger
@@ -296,10 +302,18 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
 
-                // PERMANENTLY commit all items & auto-equipped gear earned in this cleared stage!
+                // PERMANENTLY commit all items, bestiary kills, records & auto-equipped gear earned in this cleared stage!
+                val fullBestiary = engine.buildRunBestiaryDelta()
+                val bestiaryDelta = fullBestiary.deltaSince(committedBestiaryInRun)
+                committedBestiaryInRun = fullBestiary
+                val savedBestRecords = saveRepository.saveBestRecordsOnly(
+                    timeSeconds = engine.elapsedSeconds.toInt(),
+                    kills = engine.kills,
+                    level = engine.experienceSystem.level,
+                )
                 val committedRecord = saveRepository.grantItemsAndBestiary(
                     newItemIds = pendingStageDrops.map { it.id },
-                    bestiaryDelta = BestiaryStats(),
+                    bestiaryDelta = bestiaryDelta,
                 )
                 saveRepository.setEquippedGear(pendingEquippedGear)
                 val savedSnapshot = pendingStageDrops.toList()
@@ -314,6 +328,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 engine.setOwnedItemIds(committedOwnedIds)
 
                 val finalRecord = committedRecord.copy(
+                    bestTimeSeconds = savedBestRecords.bestTimeSeconds,
+                    bestKills = savedBestRecords.bestKills,
+                    highestLevel = savedBestRecords.highestLevel,
                     equippedGear = pendingEquippedGear,
                     unlockedRegionIds = clearOutcome.record.unlockedRegionIds,
                     completedRegionIds = clearOutcome.record.completedRegionIds,
@@ -403,6 +420,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         runKillsCommittedToMeta = 0
         runBossesCommittedToMeta = 0
         runAlreadyFinalized = false
+        lastClearedStageInRun = -1
+        committedBestiaryInRun = BestiaryStats()
         runNewlyUnlockedRelics.clear()
         committedOwnedIds = _uiState.value.saveRecord.ownedItemIds
         committedEquippedGear = _uiState.value.saveRecord.equippedGear
@@ -531,6 +550,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         pendingStageDrops.clear()
         runCommittedDrops.clear()
         pendingStageGold = 0
+        lastClearedStageInRun = -1
+        committedBestiaryInRun = BestiaryStats()
         runNewlyUnlockedRelics.clear()
         pendingEquippedGear = committedEquippedGear
         syncPermanentModifiers(_uiState.value.saveRecord.meta)

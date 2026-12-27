@@ -1061,10 +1061,16 @@ class GameEngine(
         syncBlessingModifiers() // Evolution may activate Relic Resonance or weapon synergies
         if (experienceSystem.pendingLevelUps > 0) {
             experienceSystem.pendingLevelUps--
-            pendingChoices = experienceSystem.rollUpgradeChoices(player, weaponSystem, weaponManager)
-            phase = GamePhase.LEVEL_UP
-            soundEngine.playLevelUp()
-            onLevelUpCallback?.invoke(pendingChoices)
+            val rolled = experienceSystem.rollUpgradeChoices(player, weaponSystem, weaponManager)
+            if (rolled.isNotEmpty()) {
+                pendingChoices = rolled
+                phase = GamePhase.LEVEL_UP
+                soundEngine.playLevelUp()
+                onLevelUpCallback?.invoke(pendingChoices)
+            } else {
+                pendingChoices = emptyList()
+                phase = GamePhase.PLAYING
+            }
         } else {
             phase = GamePhase.PLAYING
         }
@@ -1079,8 +1085,14 @@ class GameEngine(
         soundEngine.playButton()
         if (experienceSystem.pendingLevelUps > 0) {
             experienceSystem.pendingLevelUps--
-            pendingChoices = experienceSystem.rollUpgradeChoices(player, weaponSystem, weaponManager)
-            onLevelUpCallback?.invoke(pendingChoices)
+            val rolled = experienceSystem.rollUpgradeChoices(player, weaponSystem, weaponManager)
+            if (rolled.isNotEmpty()) {
+                pendingChoices = rolled
+                onLevelUpCallback?.invoke(pendingChoices)
+            } else {
+                pendingChoices = emptyList()
+                phase = GamePhase.PLAYING
+            }
         } else if (
             blessingMilestonesEnabled &&
             experienceSystem.level >= BLESSING_MILESTONE_INTERVAL &&

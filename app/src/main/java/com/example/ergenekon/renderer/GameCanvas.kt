@@ -1575,11 +1575,14 @@ private fun DrawScope.drawEnemies(
                 )
             }
         }
-        // Spectral echo tether line back to Erlik Gölgesi
+        // Spectral echo / shadow clone tether line back to real boss
         if (e.isBossEcho) {
             val echoPulse = 0.65f + 0.35f * sin(engine.worldTime * 9f + e.id)
+            val isFinalClone = activeBossProfile == BossProfile.ERLIK_HAN
+            val echoRingColor = if (isFinalClone) Color(0xFFFB7185) else Color(0xFFD8B4FE)
+            val tetherColor = if (isFinalClone) Color(0x99E11D48) else Color(0x99C084FC)
             drawCircle(
-                color = Color(0xFFD8B4FE).copy(alpha = 0.72f * echoPulse),
+                color = echoRingColor.copy(alpha = 0.74f * echoPulse),
                 radius = e.radius * 1.4f,
                 center = Offset(e.x, e.y + floatOffset),
                 style = cache.stroke3,
@@ -1587,7 +1590,7 @@ private fun DrawScope.drawEnemies(
             val bossRef = engine.bossController.activeBoss
             if (bossRef != null && bossRef.active && bossRef.hp > 0f) {
                 drawLine(
-                    color = Color(0x99C084FC),
+                    color = tetherColor,
                     start = Offset(e.x, e.y),
                     end = Offset(bossRef.x, bossRef.y),
                     strokeWidth = 3f,
@@ -1598,7 +1601,11 @@ private fun DrawScope.drawEnemies(
 
         val dstX = (e.x - sizePxW * 0.5f).roundToInt()
         val dstY = (e.y + renderOffsetY - sizePxH * 0.5f).roundToInt()
-        val alpha = if (e.hitFlashTimer > 0f && !isDemirKurt) 0.65f else 1f
+        val alpha = when {
+            e.hitFlashTimer > 0f && !isDemirKurt -> 0.65f
+            e.isBossEcho -> 0.72f
+            else -> 1f
+        }
 
         if (e.facingRight) {
             drawImage(

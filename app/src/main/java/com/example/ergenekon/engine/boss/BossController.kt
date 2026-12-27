@@ -80,6 +80,7 @@ class BossController(
     var isInvulnerable: Boolean = false
         private set
     private var wasEchoInvulnerable: Boolean = false
+    private var echoSyncReceivedThisCast: Boolean = false
 
     // Pre-allocated projectile & ground zone pools (zero per-frame allocations)
     val projectiles: Array<BossProjectile> = Array(MAX_BOSS_PROJECTILES) { BossProjectile() }
@@ -243,6 +244,7 @@ class BossController(
      */
     fun syncEchoCount(count: Int) {
         val safeCount = count.coerceAtLeast(0)
+        echoSyncReceivedThisCast = true
         activeEchoCount = safeCount
         if (profile != BossProfile.ERLIK_GOLGESI && profile != BossProfile.ERLIK_HAN) return
         val boss = activeBoss ?: return
@@ -1140,6 +1142,7 @@ class BossController(
                 attack.originY = boss.y
                 attack.currentRadius = attack.maxRadius * p
                 if (attack.timer >= attack.duration) {
+                    echoSyncReceivedThisCast = false
                     callbacks?.onSummonEchoes(
                         EnemyType.SHADOW_WRAITH,
                         ErlikGolgesiConfig.MAX_ACTIVE_ECHOES,
@@ -1147,12 +1150,14 @@ class BossController(
                         boss.x,
                         boss.y,
                     )
-                    if (phase != BossPhase.PHASE_1_IRON_HUNTER) {
+                    val canActivateInvuln = !echoSyncReceivedThisCast || activeEchoCount > 0
+                    if (phase != BossPhase.PHASE_1_IRON_HUNTER && canActivateInvuln) {
                         isInvulnerable = true
                         wasEchoInvulnerable = true
                         invulnerableTimer = ErlikGolgesiConfig.MAX_INVULN_DURATION_SEC
-                        // Ensure sync doesn't break on the exact spawn tick before GameEngine counts them
-                        activeEchoCount = maxOf(activeEchoCount, 1)
+                        if (!echoSyncReceivedThisCast) {
+                            activeEchoCount = maxOf(activeEchoCount, 1)
+                        }
                     }
                     callbacks?.onScreenShake(8f)
                     shockwaveCooldownTimer = ErlikGolgesiConfig.SUMMON_ECHOES_CONFIG.cooldown
@@ -1338,6 +1343,7 @@ class BossController(
                 attack.originY = boss.y
                 attack.currentRadius = attack.maxRadius * p
                 if (attack.timer >= attack.duration) {
+                    echoSyncReceivedThisCast = false
                     callbacks?.onSummonEchoes(
                         EnemyType.SOUL_DEVOURER,
                         ErlikHanConfig.MAX_CLONES,
@@ -1345,11 +1351,14 @@ class BossController(
                         boss.x,
                         boss.y,
                     )
-                    if (phase != BossPhase.PHASE_1_IRON_HUNTER) {
+                    val canActivateInvuln = !echoSyncReceivedThisCast || activeEchoCount > 0
+                    if (phase != BossPhase.PHASE_1_IRON_HUNTER && canActivateInvuln) {
                         isInvulnerable = true
                         wasEchoInvulnerable = true
                         invulnerableTimer = ErlikHanConfig.MAX_INVULN_DURATION_SEC
-                        activeEchoCount = maxOf(activeEchoCount, 1)
+                        if (!echoSyncReceivedThisCast) {
+                            activeEchoCount = maxOf(activeEchoCount, 1)
+                        }
                     }
                     callbacks?.onScreenShake(8.5f)
                     shockwaveCooldownTimer = ErlikHanConfig.CLONE_SUMMON_CONFIG.cooldown

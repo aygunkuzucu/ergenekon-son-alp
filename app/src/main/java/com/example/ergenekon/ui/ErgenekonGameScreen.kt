@@ -348,11 +348,16 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
                     onSoundToggle = { viewModel.toggleSound() },
                     modifier = Modifier.align(Alignment.TopCenter),
                 )
-                state.chestReward?.let { reward ->
+                val reward = state.chestReward
+                if (reward != null) {
                     ChestRewardOverlay(
                         reward = reward,
                         onClaim = { viewModel.dismissChestReward() },
                     )
+                } else {
+                    LaunchedEffect(state.phase) {
+                        viewModel.dismissChestReward()
+                    }
                 }
             }
 
