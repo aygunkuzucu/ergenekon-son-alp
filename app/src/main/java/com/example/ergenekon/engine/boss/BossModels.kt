@@ -29,6 +29,23 @@ enum class BossAttackType {
     SUMMON_ECHOES,
     SHADOW_JUDGMENT,
     ECHO_SHIELD,
+    // Kor Ejderhası / Cinder Wyrm (Region 5)
+    FIRE_BREATH_CONE,
+    LAVA_ERUPTION,
+    WING_SHOCKWAVE,
+    // Bataklık Ana / Swamp Matriarch (Region 6)
+    POISON_SPREAD,
+    ROOT_IMPRISONMENT,
+    SWAMP_SUMMON,
+    // Yıldırım Hani / Thunder Khan (Region 7)
+    LIGHTNING_STRIKE,
+    STORM_LANE,
+    STORM_ULTIMATE,
+    // Erlik Han / Erlik Khan (Region 8 Final Boss)
+    SHADOW_CLONES,
+    ARENA_JUDGMENT,
+    SPECTRAL_GUARD_SUMMON,
+    FINAL_CATACLYSM,
 }
 
 enum class BossAttackState {
@@ -43,6 +60,10 @@ enum class BossProfile {
     BUZUL_CADISI,
     KIZIL_GULYABANI,
     ERLIK_GOLGESI,
+    KOR_EJDERHASI,
+    BATAKLIK_ANA,
+    YILDIRIM_HANI,
+    ERLIK_HAN,
     STANDARD_STAGE_BOSS,
 }
 
@@ -90,7 +111,7 @@ object DemirKurtConfig {
     )
     const val CHARGE_COOLDOWN_PHASE_2 = 3.1f
     const val CHARGE_COOLDOWN_PHASE_3 = 2.4f
-    const val CHARGE_LOCK_EARLY_RATIO = 0.82f
+    const val CHARGE_LOCK_EARLY_RATIO = 0.62f
 
     val SHOCKWAVE_CONFIG = BossAttackConfig(
         telegraphDuration = 0.95f,
@@ -243,6 +264,158 @@ object ErlikGolgesiConfig {
 }
 
 /**
+ * Region 5 Boss: KOR EJDERHASI / CINDER WYRM
+ * Fire breath cone, lava eruption zones, wing-driven fire shockwave, chained finale in P3.
+ */
+object KorEjderhasiConfig {
+    const val BASE_MOVE_SPEED = 88f
+    val FIRE_BREATH_CONFIG = BossAttackConfig(
+        telegraphDuration = 0.88f,
+        activeDuration = 0.55f,
+        recoveryDuration = 0.92f,
+        cooldown = 3.8f,
+        damage = 28f,
+        radius = 235f,
+        range = 235f,
+    )
+    const val BREATH_ARC_HALF_RAD = 0.52f
+    val LAVA_ERUPTION_CONFIG = BossAttackConfig(
+        telegraphDuration = 1.05f,
+        activeDuration = 0.45f,
+        recoveryDuration = 0.95f,
+        cooldown = 5.4f,
+        damage = 30f,
+        radius = 96f,
+        range = 380f,
+    )
+    val WING_SHOCKWAVE_CONFIG = BossAttackConfig(
+        telegraphDuration = 0.92f,
+        activeDuration = 0.44f,
+        recoveryDuration = 1.0f,
+        cooldown = 6.2f,
+        damage = 29f,
+        radius = 205f,
+    )
+}
+
+/**
+ * Region 6 Boss: BATAKLIK ANA / SWAMP MATRIARCH
+ * Poison projectile spread, root imprisonment zones, capped swamp summons, expanding poison pools.
+ */
+object BataklikAnaConfig {
+    const val BASE_MOVE_SPEED = 76f
+    const val MAX_SWAMP_SUMMONS = 3
+    val POISON_SPREAD_CONFIG = BossAttackConfig(
+        telegraphDuration = 0.78f,
+        activeDuration = 0.25f,
+        recoveryDuration = 0.84f,
+        cooldown = 3.6f,
+        damage = 24f,
+        radius = 14f,
+        range = 520f,
+        speed = 310f,
+    )
+    const val VOLLEY_SPREAD_RAD = 0.24f
+    val ROOT_IMPRISONMENT_CONFIG = BossAttackConfig(
+        telegraphDuration = 1.05f,
+        activeDuration = 1.90f,
+        recoveryDuration = 0.95f,
+        cooldown = 5.6f,
+        damage = 26f,
+        radius = 104f,
+    )
+    val SUMMON_CONFIG = BossAttackConfig(
+        telegraphDuration = 0.85f,
+        activeDuration = 0.25f,
+        recoveryDuration = 0.90f,
+        cooldown = 9.5f,
+        damage = 0f,
+        radius = 110f,
+    )
+    const val POISON_POOL_DURATION_SEC = 4.2f
+    const val ROOT_SLOW_MULT = 0.52f
+}
+
+/**
+ * Region 7 Boss: YILDIRIM HANI / THUNDER KHAN
+ * Ground-targeted lightning strikes, sequential lightning lanes, telegraphed storm ultimate.
+ */
+object YildirimHaniConfig {
+    const val BASE_MOVE_SPEED = 94f
+    val LIGHTNING_STRIKE_CONFIG = BossAttackConfig(
+        telegraphDuration = 0.98f,
+        activeDuration = 0.32f,
+        recoveryDuration = 0.82f,
+        cooldown = 3.6f,
+        damage = 30f,
+        radius = 86f,
+    )
+    val STORM_LANE_CONFIG = BossAttackConfig(
+        telegraphDuration = 1.05f,
+        activeDuration = 0.36f,
+        recoveryDuration = 0.92f,
+        cooldown = 5.6f,
+        damage = 32f,
+        radius = 68f,
+        range = 420f,
+    )
+    val STORM_ULTIMATE_CONFIG = BossAttackConfig(
+        telegraphDuration = 1.35f,
+        activeDuration = 0.45f,
+        recoveryDuration = 1.30f,
+        cooldown = 8.5f,
+        damage = 38f,
+        radius = 230f,
+    )
+    const val CHARGED_ZONE_SLOW_MULT = 0.72f
+}
+
+/**
+ * Region 8 Final Boss: ERLİK HAN / ERLIK KHAN
+ * Shadow clones, arena-wide judgment rings with fair safe zones, capped Abyss Guard summons,
+ * and final-phase cataclysm combining earlier mechanics.
+ */
+object ErlikHanConfig {
+    const val BASE_MOVE_SPEED = 92f
+    const val MAX_CLONES = 3
+    const val MAX_GUARDS = 3
+    val ARENA_JUDGMENT_CONFIG = BossAttackConfig(
+        telegraphDuration = 1.15f,
+        activeDuration = 0.38f,
+        recoveryDuration = 0.98f,
+        cooldown = 4.0f,
+        damage = 36f,
+        radius = 104f,
+    )
+    val CLONE_SUMMON_CONFIG = BossAttackConfig(
+        telegraphDuration = 0.90f,
+        activeDuration = 0.28f,
+        recoveryDuration = 0.85f,
+        cooldown = 10.5f,
+        damage = 0f,
+        radius = 135f,
+    )
+    val GUARD_SUMMON_CONFIG = BossAttackConfig(
+        telegraphDuration = 0.88f,
+        activeDuration = 0.28f,
+        recoveryDuration = 0.85f,
+        cooldown = 11.0f,
+        damage = 0f,
+        radius = 120f,
+    )
+    val FINAL_CATACLYSM_CONFIG = BossAttackConfig(
+        telegraphDuration = 1.40f,
+        activeDuration = 0.50f,
+        recoveryDuration = 1.45f,
+        cooldown = 7.8f,
+        damage = 40f,
+        radius = 225f,
+    )
+    const val MAX_INVULN_DURATION_SEC = 10.0f
+    const val CLONE_BREAK_STUN_SEC = 2.0f
+}
+
+/**
  * Pre-allocated boss projectile slot (used by Buzul Cadısı ice volleys).
  */
 class BossProjectile {
@@ -293,6 +466,11 @@ enum class BossZoneKind {
     FROZEN_PATCH,
     SHADOW_JUDGMENT,
     BURROW_RUMBLE,
+    LAVA_ERUPTION,
+    POISON_POOL,
+    ROOT_ZONE,
+    LIGHTNING_MARKER,
+    CITADEL_JUDGMENT,
 }
 
 /**
@@ -436,6 +614,11 @@ interface BossCallbacks {
     fun onSummonEchoes(type: EnemyType, count: Int, maxCap: Int, originX: Float, originY: Float) {}
     fun onShadowJudgmentDetonate(x: Float, y: Float, radius: Float) {}
     fun onEchoShieldBroken(x: Float, y: Float) {}
+    // Phase 9 Regions 5-8 zone/detonation feedback
+    fun onLavaEruptionDetonate(x: Float, y: Float, radius: Float) {}
+    fun onRootImprisonmentDetonate(x: Float, y: Float, radius: Float) {}
+    fun onLightningMarkerDetonate(x: Float, y: Float, radius: Float) {}
+    fun onCitadelJudgmentDetonate(x: Float, y: Float, radius: Float) {}
     // Shared
     fun onBossHitPlayer(damage: Float, hitX: Float, hitY: Float) {}
     fun onBossDefeated(x: Float, y: Float) {}

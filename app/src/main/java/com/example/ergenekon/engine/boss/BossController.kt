@@ -178,6 +178,26 @@ class BossController(
                 shockwaveCooldownTimer = 2.2f // Summon Echoes
                 pounceCooldownTimer = 5.0f    // Combo Judgment Wave
             }
+            BossProfile.KOR_EJDERHASI -> {
+                chargeCooldownTimer = 1.3f    // Fire Breath Cone
+                shockwaveCooldownTimer = 2.4f // Lava Eruption
+                pounceCooldownTimer = 4.0f    // Wing Shockwave
+            }
+            BossProfile.BATAKLIK_ANA -> {
+                chargeCooldownTimer = 1.2f    // Poison Spread
+                shockwaveCooldownTimer = 2.6f // Root Imprisonment
+                pounceCooldownTimer = 4.4f    // Swamp Summon
+            }
+            BossProfile.YILDIRIM_HANI -> {
+                chargeCooldownTimer = 1.1f    // Lightning Strike
+                shockwaveCooldownTimer = 2.4f // Storm Lane
+                pounceCooldownTimer = 5.2f    // Storm Ultimate
+            }
+            BossProfile.ERLIK_HAN -> {
+                chargeCooldownTimer = 1.1f    // Arena Judgment
+                shockwaveCooldownTimer = 2.3f // Shadow Clones
+                pounceCooldownTimer = 4.6f    // Guard Summon / Final Cataclysm
+            }
             BossProfile.STANDARD_STAGE_BOSS -> {
                 chargeCooldownTimer = 1.8f
                 shockwaveCooldownTimer = 99f
@@ -224,7 +244,7 @@ class BossController(
     fun syncEchoCount(count: Int) {
         val safeCount = count.coerceAtLeast(0)
         activeEchoCount = safeCount
-        if (profile != BossProfile.ERLIK_GOLGESI) return
+        if (profile != BossProfile.ERLIK_GOLGESI && profile != BossProfile.ERLIK_HAN) return
         val boss = activeBoss ?: return
         if (wasEchoInvulnerable && safeCount == 0 && boss.active && boss.hp > 0f) {
             wasEchoInvulnerable = false
@@ -262,6 +282,17 @@ class BossController(
             defeatDispatched = true
             callbacks?.onBossDefeated(bx, by)
         }
+    }
+
+    /**
+     * Silently clears active boss attacks, projectiles, and hazard zones on player death
+     * without triggering defeat audio/reward callbacks.
+     */
+    fun clearActiveProjectilesAndZones() {
+        activeBoss?.bossSkipContactDamage = false
+        attack.clear()
+        for (i in projectiles.indices) projectiles[i].clear()
+        for (i in zones.indices) zones[i].clear()
     }
 
     fun update(
@@ -302,8 +333,8 @@ class BossController(
             }
         }
 
-        // Tick down Erlik's controlled invulnerability fail-safe timer
-        if (profile == BossProfile.ERLIK_GOLGESI && isInvulnerable) {
+        // Tick down Erlik's controlled invulnerability fail-safe timer (Regions 4 & 8)
+        if ((profile == BossProfile.ERLIK_GOLGESI || profile == BossProfile.ERLIK_HAN) && isInvulnerable) {
             invulnerableTimer = (invulnerableTimer - dt).coerceAtLeast(0f)
             if (activeEchoCount <= 0 || invulnerableTimer <= 0f) {
                 val brokeByEchoes = activeEchoCount <= 0
@@ -358,9 +389,13 @@ class BossController(
             phase2Triggered = true
             phase = BossPhase.PHASE_2_BLOOD_MOON
             phaseBannerTimer = DemirKurtConfig.PHASE_BANNER_DURATION_SEC
+            globalAttackDelay = maxOf(globalAttackDelay, 0.55f)
             shockwaveCooldownTimer = minOf(shockwaveCooldownTimer, 1.2f)
             chargeCooldownTimer = minOf(chargeCooldownTimer, 1.4f)
-            if (profile == BossProfile.BUZUL_CADISI || profile == BossProfile.ERLIK_GOLGESI) {
+            if (profile == BossProfile.BUZUL_CADISI || profile == BossProfile.ERLIK_GOLGESI ||
+                profile == BossProfile.KOR_EJDERHASI || profile == BossProfile.BATAKLIK_ANA ||
+                profile == BossProfile.YILDIRIM_HANI || profile == BossProfile.ERLIK_HAN
+            ) {
                 pounceCooldownTimer = minOf(pounceCooldownTimer, 1.0f)
             }
             callbacks?.onPhaseTransition(phase, boss.x, boss.y)
@@ -370,6 +405,7 @@ class BossController(
             phase3Triggered = true
             phase = BossPhase.PHASE_3_ANCIENT_FURY
             phaseBannerTimer = DemirKurtConfig.PHASE_BANNER_DURATION_SEC
+            globalAttackDelay = maxOf(globalAttackDelay, 0.55f)
             pounceCooldownTimer = minOf(pounceCooldownTimer, 0.9f)
             shockwaveCooldownTimer = minOf(shockwaveCooldownTimer, 1.3f)
             chargeCooldownTimer = minOf(chargeCooldownTimer, 1.0f)
@@ -394,11 +430,15 @@ class BossController(
             BossProfile.BUZUL_CADISI -> BuzulCadisiConfig.BASE_MOVE_SPEED
             BossProfile.KIZIL_GULYABANI -> KizilGulyabaniConfig.BASE_MOVE_SPEED
             BossProfile.ERLIK_GOLGESI -> ErlikGolgesiConfig.BASE_MOVE_SPEED
+            BossProfile.KOR_EJDERHASI -> KorEjderhasiConfig.BASE_MOVE_SPEED
+            BossProfile.BATAKLIK_ANA -> BataklikAnaConfig.BASE_MOVE_SPEED
+            BossProfile.YILDIRIM_HANI -> YildirimHaniConfig.BASE_MOVE_SPEED
+            BossProfile.ERLIK_HAN -> ErlikHanConfig.BASE_MOVE_SPEED
             BossProfile.STANDARD_STAGE_BOSS -> DemirKurtConfig.BASE_MOVE_SPEED
         }
         val moveSpeed = baseSpd * phaseSpeedMult * boss.slowMultiplier * activeSpeedMultiplier
 
-        if (profile == BossProfile.BUZUL_CADISI && dist > 1f) {
+        if ((profile == BossProfile.BUZUL_CADISI || profile == BossProfile.BATAKLIK_ANA) && dist > 1f) {
             // Frost Witch kites politely at mid-range to highlight her projectile identity
             val dir = when {
                 dist < BuzulCadisiConfig.PREFERRED_MIN_DIST -> -0.75f
@@ -428,6 +468,10 @@ class BossController(
             BossProfile.BUZUL_CADISI -> chooseBuzulCadisiAttack()
             BossProfile.KIZIL_GULYABANI -> chooseKizilGulyabaniAttack(distToPlayer)
             BossProfile.ERLIK_GOLGESI -> chooseErlikGolgesiAttack()
+            BossProfile.KOR_EJDERHASI -> chooseKorEjderhasiAttack(distToPlayer)
+            BossProfile.BATAKLIK_ANA -> chooseBataklikAnaAttack()
+            BossProfile.YILDIRIM_HANI -> chooseYildirimHaniAttack()
+            BossProfile.ERLIK_HAN -> chooseErlikHanAttack()
             BossProfile.STANDARD_STAGE_BOSS -> if (chargeCooldownTimer <= 0f) BossAttackType.CHARGE else BossAttackType.NONE
         }
     }
@@ -504,6 +548,62 @@ class BossController(
         }
         if (shockwaveCooldownTimer <= 0f && activeEchoCount < ErlikGolgesiConfig.MAX_ACTIVE_ECHOES) {
             return BossAttackType.SUMMON_ECHOES
+        }
+        return BossAttackType.NONE
+    }
+
+    private fun chooseKorEjderhasiAttack(distToPlayer: Float): BossAttackType {
+        if (phase != BossPhase.PHASE_1_IRON_HUNTER && pounceCooldownTimer <= 0f && lastAttackType != BossAttackType.WING_SHOCKWAVE) {
+            return BossAttackType.WING_SHOCKWAVE
+        }
+        if (shockwaveCooldownTimer <= 0f && lastAttackType != BossAttackType.LAVA_ERUPTION) {
+            return BossAttackType.LAVA_ERUPTION
+        }
+        if (chargeCooldownTimer <= 0f && distToPlayer <= KorEjderhasiConfig.FIRE_BREATH_CONFIG.radius * 1.45f) {
+            return BossAttackType.FIRE_BREATH_CONE
+        }
+        if (shockwaveCooldownTimer <= 0f) return BossAttackType.LAVA_ERUPTION
+        if (chargeCooldownTimer <= 0f) return BossAttackType.FIRE_BREATH_CONE
+        return BossAttackType.NONE
+    }
+
+    private fun chooseBataklikAnaAttack(): BossAttackType {
+        if (phase != BossPhase.PHASE_1_IRON_HUNTER && pounceCooldownTimer <= 0f && lastAttackType != BossAttackType.SWAMP_SUMMON) {
+            return BossAttackType.SWAMP_SUMMON
+        }
+        if (shockwaveCooldownTimer <= 0f && lastAttackType != BossAttackType.ROOT_IMPRISONMENT) {
+            return BossAttackType.ROOT_IMPRISONMENT
+        }
+        if (chargeCooldownTimer <= 0f) return BossAttackType.POISON_SPREAD
+        if (shockwaveCooldownTimer <= 0f) return BossAttackType.ROOT_IMPRISONMENT
+        return BossAttackType.NONE
+    }
+
+    private fun chooseYildirimHaniAttack(): BossAttackType {
+        if (phase == BossPhase.PHASE_3_ANCIENT_FURY && pounceCooldownTimer <= 0f && lastAttackType != BossAttackType.STORM_ULTIMATE) {
+            return BossAttackType.STORM_ULTIMATE
+        }
+        if (phase != BossPhase.PHASE_1_IRON_HUNTER && shockwaveCooldownTimer <= 0f && lastAttackType != BossAttackType.STORM_LANE) {
+            return BossAttackType.STORM_LANE
+        }
+        if (chargeCooldownTimer <= 0f) return BossAttackType.LIGHTNING_STRIKE
+        if (shockwaveCooldownTimer <= 0f) return BossAttackType.STORM_LANE
+        return BossAttackType.NONE
+    }
+
+    private fun chooseErlikHanAttack(): BossAttackType {
+        if (phase == BossPhase.PHASE_3_ANCIENT_FURY && pounceCooldownTimer <= 0f && lastAttackType != BossAttackType.FINAL_CATACLYSM) {
+            return BossAttackType.FINAL_CATACLYSM
+        }
+        if (phase != BossPhase.PHASE_1_IRON_HUNTER && shockwaveCooldownTimer <= 0f && activeEchoCount == 0) {
+            return BossAttackType.SHADOW_CLONES
+        }
+        if (phase == BossPhase.PHASE_2_BLOOD_MOON && pounceCooldownTimer <= 0f && lastAttackType != BossAttackType.SPECTRAL_GUARD_SUMMON) {
+            return BossAttackType.SPECTRAL_GUARD_SUMMON
+        }
+        if (chargeCooldownTimer <= 0f) return BossAttackType.ARENA_JUDGMENT
+        if (shockwaveCooldownTimer <= 0f && activeEchoCount < ErlikHanConfig.MAX_CLONES) {
+            return BossAttackType.SHADOW_CLONES
         }
         return BossAttackType.NONE
     }
@@ -657,6 +757,216 @@ class BossController(
                 attack.duration = cfg.telegraphDuration
                 attack.maxRadius = cfg.radius
                 attack.currentRadius = 0f
+                callbacks?.onShockwaveTelegraph(boss.x, boss.y, cfg.radius)
+            }
+            // --- Region 5: Kor Ejderhası ---
+            BossAttackType.FIRE_BREATH_CONE -> {
+                val cfg = KorEjderhasiConfig.FIRE_BREATH_CONFIG
+                attack.duration = if (phase == BossPhase.PHASE_3_ANCIENT_FURY) cfg.telegraphDuration * 0.88f else cfg.telegraphDuration
+                attack.dirX = nx
+                attack.dirY = ny
+                attack.maxRadius = cfg.radius
+                attack.arcHalfAngle = KorEjderhasiConfig.BREATH_ARC_HALF_RAD
+                callbacks?.onChargeTelegraph(boss.x, boss.y, nx, ny)
+            }
+            BossAttackType.LAVA_ERUPTION -> {
+                val cfg = KorEjderhasiConfig.LAVA_ERUPTION_CONFIG
+                attack.duration = cfg.telegraphDuration
+                attack.targetX = clampArenaX(player.x, cfg.radius * 0.45f)
+                attack.targetY = clampArenaY(player.y, cfg.radius * 0.45f)
+                attack.maxRadius = cfg.radius
+                attack.currentRadius = 0f
+                val extra = when (phase) {
+                    BossPhase.PHASE_3_ANCIENT_FURY -> 3
+                    BossPhase.PHASE_2_BLOOD_MOON -> 2
+                    else -> 0
+                }
+                for (k in 0 until extra) {
+                    val ang = TWO_PI * k / extra.coerceAtLeast(1) + random.nextFloat() * 0.5f
+                    val off = 140f + random.nextFloat() * 80f
+                    spawnZone(
+                        kind = BossZoneKind.LAVA_ERUPTION,
+                        x = clampArenaX(player.x + cos(ang) * off, cfg.radius * 0.5f),
+                        y = clampArenaY(player.y + sin(ang) * off, cfg.radius * 0.5f),
+                        radius = cfg.radius * 0.88f,
+                        telegraphSec = cfg.telegraphDuration + k * 0.14f,
+                        activeSec = cfg.activeDuration,
+                        damage = cfg.damage * 0.85f,
+                    )
+                }
+                callbacks?.onShockwaveTelegraph(attack.targetX, attack.targetY, cfg.radius)
+            }
+            BossAttackType.WING_SHOCKWAVE -> {
+                val cfg = KorEjderhasiConfig.WING_SHOCKWAVE_CONFIG
+                attack.duration = cfg.telegraphDuration
+                attack.maxRadius = cfg.radius
+                attack.currentRadius = 0f
+                callbacks?.onShockwaveTelegraph(boss.x, boss.y, cfg.radius)
+            }
+            // --- Region 6: Bataklık Ana ---
+            BossAttackType.POISON_SPREAD -> {
+                val cfg = BataklikAnaConfig.POISON_SPREAD_CONFIG
+                attack.duration = cfg.telegraphDuration
+                attack.dirX = nx
+                attack.dirY = ny
+                attack.targetX = player.x
+                attack.targetY = player.y
+                attack.laneLength = 250f
+                attack.laneHalfWidth = 18f
+                callbacks?.onChargeTelegraph(boss.x, boss.y, nx, ny)
+            }
+            BossAttackType.ROOT_IMPRISONMENT -> {
+                val cfg = BataklikAnaConfig.ROOT_IMPRISONMENT_CONFIG
+                attack.duration = cfg.telegraphDuration
+                attack.targetX = clampArenaX(player.x, cfg.radius * 0.45f)
+                attack.targetY = clampArenaY(player.y, cfg.radius * 0.45f)
+                attack.maxRadius = cfg.radius
+                attack.currentRadius = 0f
+                if (phase == BossPhase.PHASE_3_ANCIENT_FURY) {
+                    val ang = random.nextFloat() * TWO_PI
+                    spawnZone(
+                        kind = BossZoneKind.ROOT_ZONE,
+                        x = clampArenaX(player.x + cos(ang) * 155f, cfg.radius * 0.45f),
+                        y = clampArenaY(player.y + sin(ang) * 155f, cfg.radius * 0.45f),
+                        radius = cfg.radius * 0.86f,
+                        telegraphSec = cfg.telegraphDuration + 0.15f,
+                        activeSec = cfg.activeDuration,
+                        damage = cfg.damage * 0.8f,
+                        slowMult = BataklikAnaConfig.ROOT_SLOW_MULT,
+                    )
+                }
+                callbacks?.onShockwaveTelegraph(attack.targetX, attack.targetY, cfg.radius)
+            }
+            BossAttackType.SWAMP_SUMMON -> {
+                val cfg = BataklikAnaConfig.SUMMON_CONFIG
+                attack.duration = cfg.telegraphDuration
+                attack.maxRadius = cfg.radius
+                attack.currentRadius = 0f
+                callbacks?.onShockwaveTelegraph(boss.x, boss.y, cfg.radius)
+            }
+            // --- Region 7: Yıldırım Hani ---
+            BossAttackType.LIGHTNING_STRIKE -> {
+                val cfg = YildirimHaniConfig.LIGHTNING_STRIKE_CONFIG
+                attack.duration = cfg.telegraphDuration
+                attack.targetX = clampArenaX(player.x, cfg.radius * 0.45f)
+                attack.targetY = clampArenaY(player.y, cfg.radius * 0.45f)
+                attack.maxRadius = cfg.radius
+                attack.currentRadius = 0f
+                val extra = when (phase) {
+                    BossPhase.PHASE_3_ANCIENT_FURY -> 4
+                    BossPhase.PHASE_2_BLOOD_MOON -> 2
+                    else -> 1
+                }
+                for (k in 0 until extra) {
+                    val ang = TWO_PI * k / extra + 0.35f
+                    val distOff = 150f + (k % 2) * 55f
+                    spawnZone(
+                        kind = BossZoneKind.LIGHTNING_MARKER,
+                        x = clampArenaX(player.x + cos(ang) * distOff, cfg.radius * 0.45f),
+                        y = clampArenaY(player.y + sin(ang) * distOff, cfg.radius * 0.45f),
+                        radius = cfg.radius * 0.88f,
+                        telegraphSec = cfg.telegraphDuration + k * 0.12f,
+                        activeSec = cfg.activeDuration,
+                        damage = cfg.damage * 0.88f,
+                        slowMult = YildirimHaniConfig.CHARGED_ZONE_SLOW_MULT,
+                    )
+                }
+                callbacks?.onShockwaveTelegraph(attack.targetX, attack.targetY, cfg.radius)
+            }
+            BossAttackType.STORM_LANE -> {
+                val cfg = YildirimHaniConfig.STORM_LANE_CONFIG
+                attack.duration = cfg.telegraphDuration
+                attack.dirX = nx
+                attack.dirY = ny
+                attack.maxRadius = cfg.radius
+                // Sequential lightning markers forming a readable dodgeable storm lane
+                for (step in 1..4) {
+                    val sx = clampArenaX(boss.x + nx * (step * 92f), cfg.radius * 0.5f)
+                    val sy = clampArenaY(boss.y + ny * (step * 92f), cfg.radius * 0.5f)
+                    spawnZone(
+                        kind = BossZoneKind.LIGHTNING_MARKER,
+                        x = sx,
+                        y = sy,
+                        radius = cfg.radius,
+                        telegraphSec = cfg.telegraphDuration + (step - 1) * 0.14f,
+                        activeSec = cfg.activeDuration,
+                        damage = cfg.damage,
+                        slowMult = YildirimHaniConfig.CHARGED_ZONE_SLOW_MULT,
+                    )
+                }
+                callbacks?.onChargeTelegraph(boss.x, boss.y, nx, ny)
+            }
+            BossAttackType.STORM_ULTIMATE -> {
+                val cfg = YildirimHaniConfig.STORM_ULTIMATE_CONFIG
+                attack.duration = cfg.telegraphDuration
+                attack.originX = boss.x
+                attack.originY = boss.y
+                attack.maxRadius = cfg.radius
+                attack.currentRadius = 0f
+                callbacks?.onShockwaveTelegraph(boss.x, boss.y, cfg.radius)
+            }
+            // --- Region 8: Erlik Han (Final Boss) ---
+            BossAttackType.ARENA_JUDGMENT -> {
+                val cfg = ErlikHanConfig.ARENA_JUDGMENT_CONFIG
+                attack.duration = cfg.telegraphDuration
+                attack.targetX = clampArenaX(player.x, cfg.radius * 0.45f)
+                attack.targetY = clampArenaY(player.y, cfg.radius * 0.45f)
+                attack.maxRadius = cfg.radius
+                attack.currentRadius = 0f
+                val count = when (phase) {
+                    BossPhase.PHASE_3_ANCIENT_FURY -> 4
+                    BossPhase.PHASE_2_BLOOD_MOON -> 2
+                    else -> 1
+                }
+                for (k in 0 until count) {
+                    val ang = TWO_PI * k / count + random.nextFloat() * 0.4f
+                    val distOff = 175f + (k % 2) * 50f
+                    spawnZone(
+                        kind = BossZoneKind.CITADEL_JUDGMENT,
+                        x = clampArenaX(player.x + cos(ang) * distOff, cfg.radius * 0.5f),
+                        y = clampArenaY(player.y + sin(ang) * distOff, cfg.radius * 0.5f),
+                        radius = cfg.radius * 0.9f,
+                        telegraphSec = cfg.telegraphDuration + k * 0.14f,
+                        activeSec = cfg.activeDuration,
+                        damage = cfg.damage * 0.88f,
+                    )
+                }
+                callbacks?.onShockwaveTelegraph(attack.targetX, attack.targetY, cfg.radius)
+            }
+            BossAttackType.SHADOW_CLONES -> {
+                val cfg = ErlikHanConfig.CLONE_SUMMON_CONFIG
+                attack.duration = cfg.telegraphDuration
+                attack.maxRadius = cfg.radius
+                attack.currentRadius = 0f
+                callbacks?.onShockwaveTelegraph(boss.x, boss.y, cfg.radius)
+            }
+            BossAttackType.SPECTRAL_GUARD_SUMMON -> {
+                val cfg = ErlikHanConfig.GUARD_SUMMON_CONFIG
+                attack.duration = cfg.telegraphDuration
+                attack.maxRadius = cfg.radius
+                attack.currentRadius = 0f
+                callbacks?.onShockwaveTelegraph(boss.x, boss.y, cfg.radius)
+            }
+            BossAttackType.FINAL_CATACLYSM -> {
+                val cfg = ErlikHanConfig.FINAL_CATACLYSM_CONFIG
+                attack.duration = cfg.telegraphDuration
+                attack.originX = boss.x
+                attack.originY = boss.y
+                attack.maxRadius = cfg.radius
+                attack.currentRadius = 0f
+                // Leaves generous safe outer corridors while pressuring with 4 spaced rings
+                for (k in 0 until 4) {
+                    val ang = TWO_PI * k / 4f + 0.4f
+                    spawnZone(
+                        kind = BossZoneKind.CITADEL_JUDGMENT,
+                        x = clampArenaX(boss.x + cos(ang) * 235f, 65f),
+                        y = clampArenaY(boss.y + sin(ang) * 235f, 65f),
+                        radius = 86f,
+                        telegraphSec = cfg.telegraphDuration + k * 0.12f,
+                        activeSec = 0.42f,
+                        damage = cfg.damage * 0.8f,
+                    )
+                }
                 callbacks?.onShockwaveTelegraph(boss.x, boss.y, cfg.radius)
             }
             BossAttackType.NONE -> attack.clear()
@@ -847,6 +1157,249 @@ class BossController(
                     callbacks?.onScreenShake(8f)
                     shockwaveCooldownTimer = ErlikGolgesiConfig.SUMMON_ECHOES_CONFIG.cooldown
                     enterRecovery(boss, ErlikGolgesiConfig.SUMMON_ECHOES_CONFIG.recoveryDuration)
+                }
+            }
+            // --- Region 5: Kor Ejderhası ---
+            BossAttackType.FIRE_BREATH_CONE -> {
+                attack.originX = boss.x
+                attack.originY = boss.y
+                attack.currentRadius = attack.maxRadius * p
+                if (attack.timer >= attack.duration) {
+                    attack.state = BossAttackState.ACTIVE
+                    attack.timer = 0f
+                    attack.duration = KorEjderhasiConfig.FIRE_BREATH_CONFIG.activeDuration
+                    attack.hasHitPlayer = false
+                    callbacks?.onCleaveImpact(boss.x, boss.y, attack.dirX, attack.dirY)
+                    callbacks?.onScreenShake(8.5f)
+                    if (phase == BossPhase.PHASE_3_ANCIENT_FURY) {
+                        val cfg = KorEjderhasiConfig.LAVA_ERUPTION_CONFIG
+                        spawnZone(
+                            kind = BossZoneKind.LAVA_ERUPTION,
+                            x = clampArenaX(player.x, cfg.radius * 0.5f),
+                            y = clampArenaY(player.y, cfg.radius * 0.5f),
+                            radius = cfg.radius * 0.85f,
+                            telegraphSec = 0.85f,
+                            activeSec = 0.42f,
+                            damage = cfg.damage * 0.8f,
+                        )
+                    }
+                }
+            }
+            BossAttackType.LAVA_ERUPTION -> {
+                attack.currentRadius = attack.maxRadius * p
+                if (attack.timer >= attack.duration) {
+                    attack.state = BossAttackState.ACTIVE
+                    attack.timer = 0f
+                    attack.duration = KorEjderhasiConfig.LAVA_ERUPTION_CONFIG.activeDuration
+                    attack.hasHitPlayer = false
+                    val cfg = KorEjderhasiConfig.LAVA_ERUPTION_CONFIG
+                    callbacks?.onShockwaveDetonate(attack.targetX, attack.targetY, attack.maxRadius)
+                    callbacks?.onScreenShake(8f)
+                    if (player.isAlive() && player.invulnTimer <= 0f) {
+                        val d = hypot(player.x - attack.targetX, player.y - attack.targetY)
+                        if (d <= attack.maxRadius + player.radius * 0.3f) {
+                            dealAttackDamage(player, cfg.damage, attack.targetX, attack.targetY)
+                        }
+                    }
+                }
+            }
+            BossAttackType.WING_SHOCKWAVE -> {
+                attack.originX = boss.x
+                attack.originY = boss.y
+                attack.currentRadius = attack.maxRadius * p
+                if (attack.timer >= attack.duration) {
+                    attack.state = BossAttackState.ACTIVE
+                    attack.timer = 0f
+                    attack.duration = KorEjderhasiConfig.WING_SHOCKWAVE_CONFIG.activeDuration
+                    attack.currentRadius = 24f
+                    attack.hasHitPlayer = false
+                    callbacks?.onShockwaveDetonate(boss.x, boss.y, attack.maxRadius)
+                    callbacks?.onScreenShake(9.5f)
+                }
+            }
+            // --- Region 6: Bataklık Ana ---
+            BossAttackType.POISON_SPREAD -> {
+                attack.originX = boss.x
+                attack.originY = boss.y
+                if (attack.timer >= attack.duration) {
+                    attack.state = BossAttackState.ACTIVE
+                    attack.timer = 0f
+                    attack.duration = BataklikAnaConfig.POISON_SPREAD_CONFIG.activeDuration
+                    firePoisonSpread(boss)
+                }
+            }
+            BossAttackType.ROOT_IMPRISONMENT -> {
+                attack.currentRadius = attack.maxRadius * p
+                if (attack.timer >= attack.duration) {
+                    attack.state = BossAttackState.ACTIVE
+                    attack.timer = 0f
+                    attack.duration = 0.35f
+                    attack.hasHitPlayer = false
+                    val cfg = BataklikAnaConfig.ROOT_IMPRISONMENT_CONFIG
+                    callbacks?.onRootImprisonmentDetonate(attack.targetX, attack.targetY, attack.maxRadius)
+                    callbacks?.onScreenShake(6.0f)
+                    if (player.isAlive() && player.invulnTimer <= 0f) {
+                        val d = hypot(player.x - attack.targetX, player.y - attack.targetY)
+                        if (d <= attack.maxRadius + player.radius * 0.3f) {
+                            dealAttackDamage(player, cfg.damage, attack.targetX, attack.targetY)
+                        }
+                    }
+                    spawnZone(
+                        kind = if (phase == BossPhase.PHASE_3_ANCIENT_FURY) BossZoneKind.POISON_POOL else BossZoneKind.ROOT_ZONE,
+                        x = attack.targetX,
+                        y = attack.targetY,
+                        radius = attack.maxRadius * 0.92f,
+                        telegraphSec = 0f,
+                        activeSec = BataklikAnaConfig.POISON_POOL_DURATION_SEC,
+                        damage = 0f,
+                        slowMult = BataklikAnaConfig.ROOT_SLOW_MULT,
+                    )
+                }
+            }
+            BossAttackType.SWAMP_SUMMON -> {
+                attack.originX = boss.x
+                attack.originY = boss.y
+                attack.currentRadius = attack.maxRadius * p
+                if (attack.timer >= attack.duration) {
+                    callbacks?.onSummonMinions(
+                        EnemyType.MIRE_LURKER,
+                        2,
+                        BataklikAnaConfig.MAX_SWAMP_SUMMONS,
+                        boss.x,
+                        boss.y,
+                    )
+                    callbacks?.onScreenShake(6.5f)
+                    pounceCooldownTimer = BataklikAnaConfig.SUMMON_CONFIG.cooldown
+                    enterRecovery(boss, BataklikAnaConfig.SUMMON_CONFIG.recoveryDuration)
+                }
+            }
+            // --- Region 7: Yıldırım Hani ---
+            BossAttackType.LIGHTNING_STRIKE -> {
+                attack.currentRadius = attack.maxRadius * p
+                if (attack.timer >= attack.duration) {
+                    attack.state = BossAttackState.ACTIVE
+                    attack.timer = 0f
+                    attack.duration = YildirimHaniConfig.LIGHTNING_STRIKE_CONFIG.activeDuration
+                    attack.hasHitPlayer = false
+                    val cfg = YildirimHaniConfig.LIGHTNING_STRIKE_CONFIG
+                    callbacks?.onShockwaveDetonate(attack.targetX, attack.targetY, attack.maxRadius)
+                    callbacks?.onScreenShake(8f)
+                    if (player.isAlive() && player.invulnTimer <= 0f) {
+                        val d = hypot(player.x - attack.targetX, player.y - attack.targetY)
+                        if (d <= attack.maxRadius + player.radius * 0.3f) {
+                            dealAttackDamage(player, cfg.damage, attack.targetX, attack.targetY)
+                        }
+                    }
+                }
+            }
+            BossAttackType.STORM_LANE -> {
+                attack.originX = boss.x
+                attack.originY = boss.y
+                if (attack.timer >= attack.duration) {
+                    shockwaveCooldownTimer = YildirimHaniConfig.STORM_LANE_CONFIG.cooldown
+                    enterRecovery(boss, YildirimHaniConfig.STORM_LANE_CONFIG.recoveryDuration)
+                }
+            }
+            BossAttackType.STORM_ULTIMATE -> {
+                attack.originX = boss.x
+                attack.originY = boss.y
+                attack.currentRadius = attack.maxRadius * p
+                if (attack.timer >= attack.duration) {
+                    attack.state = BossAttackState.ACTIVE
+                    attack.timer = 0f
+                    attack.duration = YildirimHaniConfig.STORM_ULTIMATE_CONFIG.activeDuration
+                    attack.currentRadius = 28f
+                    attack.hasHitPlayer = false
+                    callbacks?.onShockwaveDetonate(boss.x, boss.y, attack.maxRadius)
+                    callbacks?.onScreenShake(11f)
+                }
+            }
+            // --- Region 8: Erlik Han ---
+            BossAttackType.ARENA_JUDGMENT -> {
+                attack.currentRadius = attack.maxRadius * p
+                if (attack.timer >= attack.duration) {
+                    attack.state = BossAttackState.ACTIVE
+                    attack.timer = 0f
+                    attack.duration = ErlikHanConfig.ARENA_JUDGMENT_CONFIG.activeDuration
+                    attack.hasHitPlayer = false
+                    val cfg = ErlikHanConfig.ARENA_JUDGMENT_CONFIG
+                    callbacks?.onShadowJudgmentDetonate(attack.targetX, attack.targetY, attack.maxRadius)
+                    callbacks?.onScreenShake(9.5f)
+                    if (player.isAlive() && player.invulnTimer <= 0f) {
+                        val d = hypot(player.x - attack.targetX, player.y - attack.targetY)
+                        if (d <= attack.maxRadius + player.radius * 0.3f) {
+                            dealAttackDamage(player, cfg.damage, attack.targetX, attack.targetY)
+                        }
+                    }
+                }
+            }
+            BossAttackType.SHADOW_CLONES -> {
+                attack.originX = boss.x
+                attack.originY = boss.y
+                attack.currentRadius = attack.maxRadius * p
+                if (attack.timer >= attack.duration) {
+                    callbacks?.onSummonEchoes(
+                        EnemyType.SOUL_DEVOURER,
+                        ErlikHanConfig.MAX_CLONES,
+                        ErlikHanConfig.MAX_CLONES,
+                        boss.x,
+                        boss.y,
+                    )
+                    if (phase != BossPhase.PHASE_1_IRON_HUNTER) {
+                        isInvulnerable = true
+                        wasEchoInvulnerable = true
+                        invulnerableTimer = ErlikHanConfig.MAX_INVULN_DURATION_SEC
+                        activeEchoCount = maxOf(activeEchoCount, 1)
+                    }
+                    callbacks?.onScreenShake(8.5f)
+                    shockwaveCooldownTimer = ErlikHanConfig.CLONE_SUMMON_CONFIG.cooldown
+                    enterRecovery(boss, ErlikHanConfig.CLONE_SUMMON_CONFIG.recoveryDuration)
+                }
+            }
+            BossAttackType.SPECTRAL_GUARD_SUMMON -> {
+                attack.originX = boss.x
+                attack.originY = boss.y
+                attack.currentRadius = attack.maxRadius * p
+                if (attack.timer >= attack.duration) {
+                    callbacks?.onSummonMinions(
+                        EnemyType.ABYSS_GUARD,
+                        2,
+                        ErlikHanConfig.MAX_GUARDS,
+                        boss.x,
+                        boss.y,
+                    )
+                    callbacks?.onScreenShake(7.5f)
+                    pounceCooldownTimer = ErlikHanConfig.GUARD_SUMMON_CONFIG.cooldown
+                    enterRecovery(boss, ErlikHanConfig.GUARD_SUMMON_CONFIG.recoveryDuration)
+                }
+            }
+            BossAttackType.FINAL_CATACLYSM -> {
+                attack.originX = boss.x
+                attack.originY = boss.y
+                attack.currentRadius = attack.maxRadius * p
+                if (attack.timer >= attack.duration) {
+                    attack.state = BossAttackState.ACTIVE
+                    attack.timer = 0f
+                    attack.duration = ErlikHanConfig.FINAL_CATACLYSM_CONFIG.activeDuration
+                    attack.currentRadius = 28f
+                    attack.hasHitPlayer = false
+                    // Radial shadow orb fan + expanding judgment wave
+                    val count = 8
+                    val baseAngle = atan2(player.y - boss.y, player.x - boss.x)
+                    for (i in 0 until count) {
+                        val ang = baseAngle + (TWO_PI * i / count)
+                        spawnProjectile(
+                            boss.x + cos(ang) * 26f,
+                            boss.y + sin(ang) * 26f,
+                            cos(ang) * 290f,
+                            sin(ang) * 290f,
+                            14f,
+                            24f,
+                            0xFFE11D48,
+                        )
+                    }
+                    callbacks?.onShadowJudgmentDetonate(boss.x, boss.y, attack.maxRadius)
+                    callbacks?.onScreenShake(12.5f)
                 }
             }
             BossAttackType.NONE -> attack.clear()
@@ -1123,8 +1676,125 @@ class BossController(
                     enterRecovery(boss, ErlikGolgesiConfig.SHADOW_JUDGMENT_CONFIG.recoveryDuration)
                 }
             }
+            BossAttackType.FIRE_BREATH_CONE -> {
+                val cfg = KorEjderhasiConfig.FIRE_BREATH_CONFIG
+                if (!attack.hasHitPlayer && player.isAlive() && player.invulnTimer <= 0f) {
+                    val dx = player.x - boss.x
+                    val dy = player.y - boss.y
+                    val d = hypot(dx, dy)
+                    if (d <= attack.maxRadius + player.radius * 0.3f) {
+                        val delta = abs(wrapAngle(atan2(dy, dx) - atan2(attack.dirY, attack.dirX)))
+                        if (delta <= attack.arcHalfAngle || d <= boss.radius + player.radius) {
+                            dealAttackDamage(player, cfg.damage, player.x, player.y)
+                        }
+                    }
+                }
+                if (attack.timer >= attack.duration) {
+                    chargeCooldownTimer = if (phase == BossPhase.PHASE_3_ANCIENT_FURY) 2.7f else cfg.cooldown
+                    enterRecovery(boss, cfg.recoveryDuration)
+                }
+            }
+            BossAttackType.WING_SHOCKWAVE -> {
+                val cfg = KorEjderhasiConfig.WING_SHOCKWAVE_CONFIG
+                attack.currentRadius = attack.maxRadius * p
+                if (!attack.hasHitPlayer && player.isAlive() && player.invulnTimer <= 0f) {
+                    val d = hypot(player.x - attack.originX, player.y - attack.originY)
+                    val innerR = (attack.currentRadius - 30f).coerceAtLeast(0f)
+                    if (d in innerR..(attack.currentRadius + player.radius * 0.45f)) {
+                        dealAttackDamage(player, cfg.damage, player.x, player.y)
+                    }
+                }
+                if (attack.timer >= attack.duration) {
+                    pounceCooldownTimer = if (phase == BossPhase.PHASE_3_ANCIENT_FURY) 4.6f else cfg.cooldown
+                    enterRecovery(boss, cfg.recoveryDuration)
+                }
+            }
+            BossAttackType.LAVA_ERUPTION -> {
+                if (attack.timer >= attack.duration) {
+                    shockwaveCooldownTimer = if (phase == BossPhase.PHASE_3_ANCIENT_FURY) 4.0f else KorEjderhasiConfig.LAVA_ERUPTION_CONFIG.cooldown
+                    enterRecovery(boss, KorEjderhasiConfig.LAVA_ERUPTION_CONFIG.recoveryDuration)
+                }
+            }
+            BossAttackType.POISON_SPREAD -> {
+                if (attack.timer >= attack.duration) {
+                    chargeCooldownTimer = if (phase == BossPhase.PHASE_3_ANCIENT_FURY) 2.6f else BataklikAnaConfig.POISON_SPREAD_CONFIG.cooldown
+                    enterRecovery(boss, BataklikAnaConfig.POISON_SPREAD_CONFIG.recoveryDuration)
+                }
+            }
+            BossAttackType.ROOT_IMPRISONMENT -> {
+                if (attack.timer >= attack.duration) {
+                    shockwaveCooldownTimer = if (phase == BossPhase.PHASE_3_ANCIENT_FURY) 4.2f else BataklikAnaConfig.ROOT_IMPRISONMENT_CONFIG.cooldown
+                    enterRecovery(boss, BataklikAnaConfig.ROOT_IMPRISONMENT_CONFIG.recoveryDuration)
+                }
+            }
+            BossAttackType.LIGHTNING_STRIKE -> {
+                if (attack.timer >= attack.duration) {
+                    chargeCooldownTimer = if (phase == BossPhase.PHASE_3_ANCIENT_FURY) 2.5f else YildirimHaniConfig.LIGHTNING_STRIKE_CONFIG.cooldown
+                    enterRecovery(boss, YildirimHaniConfig.LIGHTNING_STRIKE_CONFIG.recoveryDuration)
+                }
+            }
+            BossAttackType.STORM_ULTIMATE -> {
+                val cfg = YildirimHaniConfig.STORM_ULTIMATE_CONFIG
+                attack.currentRadius = attack.maxRadius * p
+                if (!attack.hasHitPlayer && player.isAlive() && player.invulnTimer <= 0f) {
+                    val d = hypot(player.x - attack.originX, player.y - attack.originY)
+                    val innerR = (attack.currentRadius - 32f).coerceAtLeast(0f)
+                    if (d in innerR..(attack.currentRadius + player.radius * 0.45f)) {
+                        dealAttackDamage(player, cfg.damage, player.x, player.y)
+                    }
+                }
+                if (attack.timer >= attack.duration) {
+                    pounceCooldownTimer = cfg.cooldown
+                    enterRecovery(boss, cfg.recoveryDuration)
+                }
+            }
+            BossAttackType.ARENA_JUDGMENT -> {
+                if (attack.timer >= attack.duration) {
+                    chargeCooldownTimer = if (phase == BossPhase.PHASE_3_ANCIENT_FURY) 2.8f else ErlikHanConfig.ARENA_JUDGMENT_CONFIG.cooldown
+                    enterRecovery(boss, ErlikHanConfig.ARENA_JUDGMENT_CONFIG.recoveryDuration)
+                }
+            }
+            BossAttackType.FINAL_CATACLYSM -> {
+                val cfg = ErlikHanConfig.FINAL_CATACLYSM_CONFIG
+                attack.currentRadius = attack.maxRadius * p
+                if (!attack.hasHitPlayer && player.isAlive() && player.invulnTimer <= 0f) {
+                    val d = hypot(player.x - attack.originX, player.y - attack.originY)
+                    val innerR = (attack.currentRadius - 34f).coerceAtLeast(0f)
+                    if (d in innerR..(attack.currentRadius + player.radius * 0.45f)) {
+                        dealAttackDamage(player, cfg.damage, player.x, player.y)
+                    }
+                }
+                if (attack.timer >= attack.duration) {
+                    pounceCooldownTimer = cfg.cooldown
+                    enterRecovery(boss, cfg.recoveryDuration)
+                }
+            }
             else -> enterRecovery(boss, 0.6f)
         }
+    }
+
+    private fun firePoisonSpread(boss: EnemyEntity) {
+        val cfg = BataklikAnaConfig.POISON_SPREAD_CONFIG
+        val baseAngle = atan2(attack.dirY, attack.dirX)
+        val count = when (phase) {
+            BossPhase.PHASE_3_ANCIENT_FURY -> 7
+            BossPhase.PHASE_2_BLOOD_MOON -> 5
+            else -> 3
+        }
+        val half = (count - 1) / 2f
+        for (i in 0 until count) {
+            val ang = baseAngle + (i - half) * BataklikAnaConfig.VOLLEY_SPREAD_RAD
+            spawnProjectile(
+                boss.x + cos(ang) * 24f,
+                boss.y + sin(ang) * 24f,
+                cos(ang) * cfg.speed,
+                sin(ang) * cfg.speed,
+                cfg.radius,
+                cfg.damage,
+                0xFF4ADE80,
+            )
+        }
+        callbacks?.onIceVolleyFire(boss.x, boss.y, count)
     }
 
     private fun updateProjectiles(dt: Float, player: PlayerEntity) {
@@ -1169,10 +1839,30 @@ class BossController(
                 continue
             }
             if (!z.isTelegraphing) {
-                if (z.kind == BossZoneKind.SHADOW_JUDGMENT && !z.detonated) {
-                    z.detonated = true
-                    callbacks?.onShadowJudgmentDetonate(z.x, z.y, z.radius)
-                    callbacks?.onScreenShake(7.5f)
+                if (!z.detonated) {
+                    when (z.kind) {
+                        BossZoneKind.SHADOW_JUDGMENT -> {
+                            z.detonated = true
+                            callbacks?.onShadowJudgmentDetonate(z.x, z.y, z.radius)
+                            callbacks?.onScreenShake(7.5f)
+                        }
+                        BossZoneKind.LAVA_ERUPTION -> {
+                            z.detonated = true
+                            callbacks?.onLavaEruptionDetonate(z.x, z.y, z.radius)
+                            callbacks?.onScreenShake(6.5f)
+                        }
+                        BossZoneKind.LIGHTNING_MARKER -> {
+                            z.detonated = true
+                            callbacks?.onLightningMarkerDetonate(z.x, z.y, z.radius)
+                            callbacks?.onScreenShake(7.0f)
+                        }
+                        BossZoneKind.CITADEL_JUDGMENT -> {
+                            z.detonated = true
+                            callbacks?.onCitadelJudgmentDetonate(z.x, z.y, z.radius)
+                            callbacks?.onScreenShake(8.0f)
+                        }
+                        else -> Unit
+                    }
                 }
                 val dist = hypot(player.x - z.x, player.y - z.y)
                 val inside = dist <= z.radius + player.radius * 0.25f
@@ -1311,8 +2001,8 @@ class BossController(
     }
 
     companion object {
-        const val MAX_BOSS_PROJECTILES = 24
-        const val MAX_BOSS_ZONES = 8
+        const val MAX_BOSS_PROJECTILES = 32
+        const val MAX_BOSS_ZONES = 14
         private const val TWO_PI = (PI * 2.0).toFloat()
     }
 }

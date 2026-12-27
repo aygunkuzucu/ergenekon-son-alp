@@ -30,6 +30,7 @@ import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -1221,14 +1222,16 @@ fun StageClearOverlay(
     state: GameUiState,
     onNextStage: () -> Unit,
     onMainMenu: () -> Unit,
+    onOpenHallOfAncestors: () -> Unit = {},
+    onReplayFinalRegion: () -> Unit = {},
 ) {
     val strings = LocalGameStrings.current
-    val isFinalRegion = state.stageNumber == RegionCatalog.regions.size
-    val nextStage = StageCatalog.forStage(state.stageNumber + 1)
+    val isFinalRegion = state.isCampaignFinalVictory || state.stageNumber >= RegionCatalog.regions.size
+    val nextStage = StageCatalog.forStage((state.stageNumber + 1).coerceAtMost(RegionCatalog.regions.size))
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(AbyssNight.copy(alpha = 0.86f))
+            .background(AbyssNight.copy(alpha = 0.88f))
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(24.dp),
         contentAlignment = Alignment.Center,
@@ -1239,8 +1242,8 @@ fun StageClearOverlay(
             border = BorderStroke(2.dp, AntiqueGold),
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 420.dp)
-                .testTag("stage_clear_overlay"),
+                .widthIn(max = if (isFinalRegion) 460.dp else 420.dp)
+                .testTag(if (isFinalRegion) "campaign_victory_overlay" else "stage_clear_overlay"),
         ) {
             Column(
                 modifier = Modifier
@@ -1251,19 +1254,19 @@ fun StageClearOverlay(
             ) {
                 Surface(
                     shape = RoundedCornerShape(4.dp),
-                    color = Color(0xFF34D399).copy(alpha = 0.2f),
-                    border = BorderStroke(1.dp, Color(0xFF34D399)),
+                    color = (if (isFinalRegion) AntiqueGold else Color(0xFF34D399)).copy(alpha = 0.2f),
+                    border = BorderStroke(1.dp, if (isFinalRegion) AntiqueGold else Color(0xFF34D399)),
                 ) {
                     Text(
-                        text = strings.stageItemsSavedLabel,
+                        text = if (isFinalRegion) strings.endgameTag else strings.stageItemsSavedLabel,
                         style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFF34D399),
+                        color = if (isFinalRegion) AntiqueGold else Color(0xFF34D399),
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                     )
                 }
 
                 Text(
-                    text = strings.stageClearTitle,
+                    text = if (isFinalRegion) strings.campaignVictoryTitle else strings.stageClearTitle,
                     style = MaterialTheme.typography.displayMedium,
                     color = AntiqueGold,
                     textAlign = TextAlign.Center,
@@ -1271,12 +1274,12 @@ fun StageClearOverlay(
 
                 Text(
                     text = if (isFinalRegion) {
-                        strings.stageClearFinalSubtitle
+                        strings.campaignVictorySubtitle
                     } else {
                         strings.stageClearSubtitleFormat.format(nextStage.displayName(strings.language))
                     },
                     style = MaterialTheme.typography.titleMedium,
-                    color = if (isFinalRegion) AntiqueGold else Color(nextStage.runeAccentHex),
+                    color = if (isFinalRegion) TurquoiseGlow else Color(nextStage.runeAccentHex),
                     textAlign = TextAlign.Center,
                 )
 
@@ -1300,6 +1303,75 @@ fun StageClearOverlay(
                     }
                 }
 
+                if (isFinalRegion) {
+                    val completedCount = com.example.ergenekon.meta.MetaProgressionEngine
+                        .evaluateAchievements(state.meta, state.completedRegionIds)
+                        .count { it.status != com.example.ergenekon.meta.AchievementStatus.IN_PROGRESS }
+                    val ancestralLevel = state.meta.progressionLevel(completedCount)
+                    val totalRelics = com.example.ergenekon.meta.RelicId.entries.size
+
+                    // 8 completed regions emblem rows (2 x 4)
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        RegionCatalog.regions.chunked(4).forEach { rowRegions ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                rowRegions.forEach { region ->
+                                    val cleared = state.completedRegionIds.contains(region.id.code)
+                                    val accent = Color(region.palette.secondaryAccentHex)
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = if (cleared) accent.copy(alpha = 0.2f) else SlateBlue.copy(alpha = 0.55f),
+                                        border = BorderStroke(1.dp, if (cleared) accent else BronzeBorder.copy(alpha = 0.45f)),
+                                        modifier = Modifier.weight(1f),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.CheckCircle,
+                                                contentDescription = null,
+                                                tint = if (cleared) accent else MutedSteel.copy(alpha = 0.4f),
+                                                modifier = Modifier.size(12.dp),
+                                            )
+                                            Text(
+                                                text = "R${region.stageNumber}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (cleared) ParchmentWhite else MutedSteel,
+                                                maxLines = 1,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    StatRow(
+                        labelA = strings.statBossesDefeated,
+                        valueA = "${state.completedRegionIds.size}/${RegionCatalog.regions.size}",
+                        labelB = strings.statTotalSlain,
+                        valueB = "${state.meta.lifetimeKills}",
+                    )
+                    StatRow(
+                        labelA = strings.statEvolutions,
+                        valueA = "${state.meta.evolvedWeaponIds.size}/5",
+                        labelB = strings.statRelicsFound,
+                        valueB = "${state.meta.unlockedRelicIds.size}/$totalRelics",
+                    )
+                    StatBox(
+                        label = strings.statAncestralLevel,
+                        value = "LV $ancestralLevel",
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+
                 if (state.clearedStageItems.isNotEmpty()) {
                     StageDropsCard(items = state.clearedStageItems)
                 }
@@ -1310,43 +1382,102 @@ fun StageClearOverlay(
 
                 Spacer(modifier = Modifier.height(4.dp))
 
-                Button(
-                    onClick = if (isFinalRegion) onMainMenu else onNextStage,
-                    shape = RoundedCornerShape(6.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = AntiqueGold,
-                        contentColor = AbyssNight,
-                    ),
-                    border = BorderStroke(1.5.dp, Color(nextStage.runeAccentHex)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(54.dp)
-                        .testTag("next_stage_button"),
-                ) {
-                    Icon(if (isFinalRegion) Icons.Outlined.Map else Icons.Filled.PlayArrow, contentDescription = null)
-                    Spacer(Modifier.size(8.dp))
-                    Text(
-                        text = if (isFinalRegion) strings.regionAllClearedButton else strings.nextStageButton,
-                        style = MaterialTheme.typography.titleLarge,
-                    )
-                }
+                if (isFinalRegion) {
+                    Button(
+                        onClick = onOpenHallOfAncestors,
+                        shape = RoundedCornerShape(6.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = AntiqueGold,
+                            contentColor = AbyssNight,
+                        ),
+                        border = BorderStroke(1.5.dp, TurquoiseGlow),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(54.dp)
+                            .testTag("campaign_victory_hall_button"),
+                    ) {
+                        Icon(Icons.Outlined.AccountBalance, contentDescription = null)
+                        Spacer(Modifier.size(8.dp))
+                        Text(
+                            text = strings.hallOfAncestorsButton,
+                            style = MaterialTheme.typography.titleLarge,
+                        )
+                    }
 
-                OutlinedButton(
-                    onClick = onMainMenu,
-                    shape = RoundedCornerShape(6.dp),
-                    border = BorderStroke(1.dp, BronzeBorder),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("stage_clear_menu_button"),
-                ) {
-                    Icon(Icons.Outlined.Home, contentDescription = null, tint = MutedSteel)
-                    Spacer(Modifier.size(8.dp))
-                    Text(
-                        strings.mainMenuButton,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MutedSteel,
-                    )
+                    OutlinedButton(
+                        onClick = onReplayFinalRegion,
+                        shape = RoundedCornerShape(6.dp),
+                        border = BorderStroke(1.2.dp, TurquoiseGlow),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("campaign_victory_replay_button"),
+                    ) {
+                        Icon(Icons.Filled.Refresh, contentDescription = null, tint = TurquoiseGlow)
+                        Spacer(Modifier.size(8.dp))
+                        Text(
+                            text = strings.replayFinalRegionButton,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = TurquoiseGlow,
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = onMainMenu,
+                        shape = RoundedCornerShape(6.dp),
+                        border = BorderStroke(1.dp, BronzeBorder),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("stage_clear_menu_button"),
+                    ) {
+                        Icon(Icons.Outlined.Home, contentDescription = null, tint = MutedSteel)
+                        Spacer(Modifier.size(8.dp))
+                        Text(
+                            strings.mainMenuButton,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MutedSteel,
+                        )
+                    }
+                } else {
+                    Button(
+                        onClick = onNextStage,
+                        shape = RoundedCornerShape(6.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = AntiqueGold,
+                            contentColor = AbyssNight,
+                        ),
+                        border = BorderStroke(1.5.dp, Color(nextStage.runeAccentHex)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(54.dp)
+                            .testTag("next_stage_button"),
+                    ) {
+                        Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                        Spacer(Modifier.size(8.dp))
+                        Text(
+                            text = strings.nextStageButton,
+                            style = MaterialTheme.typography.titleLarge,
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = onMainMenu,
+                        shape = RoundedCornerShape(6.dp),
+                        border = BorderStroke(1.dp, BronzeBorder),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("stage_clear_menu_button"),
+                    ) {
+                        Icon(Icons.Outlined.Home, contentDescription = null, tint = MutedSteel)
+                        Spacer(Modifier.size(8.dp))
+                        Text(
+                            strings.mainMenuButton,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MutedSteel,
+                        )
+                    }
                 }
             }
         }

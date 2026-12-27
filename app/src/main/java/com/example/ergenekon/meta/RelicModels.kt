@@ -11,7 +11,11 @@ enum class RelicId(val accentHex: Long) {
     SKY_RUNE(0xFF60A5FA),
     SPIRIT_STONE(0xFF7DD3FC),
     IRON_WOLF_SIGIL(0xFF94A3B8),
-    SHADOW_CROWN(0xFFA855F7);
+    SHADOW_CROWN(0xFFA855F7),
+    CINDER_HEART(0xFFFF6B35),
+    SWAMP_CROWN(0xFF22C55E),
+    THUNDER_SIGIL(0xFF38BDF8),
+    ERLIKS_EYE(0xFFDC2626);
 
     companion object {
         fun fromName(raw: String?): RelicId? =
@@ -140,6 +144,55 @@ object RelicCatalog {
             accentHex = 0xFFA855F7,
             goldBonusPct = 0.10f,
             evolvedDamagePct = 0.06f,
+        ),
+        RelicDefinition(
+            id = RelicId.CINDER_HEART,
+            nameEn = "Cinder Heart",
+            nameTr = "Kor Kalbi",
+            effectEn = "+5% All Damage & +6% Max HP",
+            effectTr = "+%5 Tüm Hasar ve +%6 Maks. Can",
+            unlockHintEn = "Clear Ashen Mountains",
+            unlockHintTr = "Kül Dağları'nı temizle",
+            accentHex = 0xFFFF6B35,
+            globalDamagePct = 0.05f,
+            maxHpPct = 0.06f,
+        ),
+        RelicDefinition(
+            id = RelicId.SWAMP_CROWN,
+            nameEn = "Swamp Crown",
+            nameTr = "Bataklık Tacı",
+            effectEn = "+0.30 HP/s Regen & +1 Flat Armor",
+            effectTr = "+0.30 Can/sn Yenilenme ve +1 Zırh",
+            unlockHintEn = "Clear Forgotten Swamp",
+            unlockHintTr = "Unutulmuş Bataklık'ı temizle",
+            accentHex = 0xFF22C55E,
+            regenPerSec = 0.30f,
+            flatArmor = 1f,
+        ),
+        RelicDefinition(
+            id = RelicId.THUNDER_SIGIL,
+            nameEn = "Thunder Sigil",
+            nameTr = "Yıldırım Mührü",
+            effectEn = "+8% Lightning DMG & +4% Move Speed",
+            effectTr = "+%8 Yıldırım Hasarı ve +%4 Hız",
+            unlockHintEn = "Clear Throne of the Skies",
+            unlockHintTr = "Göklerin Tahtı'nı temizle",
+            accentHex = 0xFF38BDF8,
+            lightningDamagePct = 0.08f,
+            moveSpeedPct = 0.04f,
+        ),
+        RelicDefinition(
+            id = RelicId.ERLIKS_EYE,
+            nameEn = "Erlik's Eye",
+            nameTr = "Erlik'in Gözü",
+            effectEn = "+6% All DMG, +2% Crit & +8% Gold",
+            effectTr = "+%6 Hasar, +%2 Kritik ve +%8 Altın",
+            unlockHintEn = "Defeat Erlik Han in Throne of Erlik",
+            unlockHintTr = "Erlik'in Tahtı'nda Erlik Han'ı yen",
+            accentHex = 0xFFDC2626,
+            globalDamagePct = 0.06f,
+            critChancePct = 0.02f,
+            goldBonusPct = 0.08f,
         ),
     )
 

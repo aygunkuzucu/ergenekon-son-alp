@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -167,10 +168,14 @@ fun GameHud(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             // Left: Health bar + Wave chip
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(
+                modifier = Modifier.weight(1f, fill = false),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 Box(
                     modifier = Modifier
-                        .width(138.dp)
+                        .widthIn(min = 96.dp, max = 138.dp)
+                        .fillMaxWidth()
                         .height(18.dp)
                         .clip(RoundedCornerShape(3.dp))
                         .background(AbyssNight.copy(alpha = 0.9f))

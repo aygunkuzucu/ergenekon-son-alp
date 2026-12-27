@@ -87,14 +87,14 @@ class RegionAndBossPhase4Test {
     @Test
     fun allFourRegionsHaveUniqueIdsNamesPalettesHazardsAndBosses() {
         val regions = RegionCatalog.regions
-        assertEquals(4, regions.size)
-        assertEquals(4, regions.map { it.id }.toSet().size)
-        assertEquals(4, regions.map { it.nameTr }.toSet().size)
-        assertEquals(4, regions.map { it.nameEn }.toSet().size)
-        assertEquals(4, regions.map { it.bossProfile }.toSet().size)
-        assertEquals(4, regions.map { it.hazardConfig.kind }.toSet().size)
-        assertEquals(4, regions.map { it.palette.tileDarkHex }.toSet().size)
-        assertEquals(4, regions.map { it.decorationTheme }.toSet().size)
+        assertEquals(8, regions.size)
+        assertEquals(8, regions.map { it.id }.toSet().size)
+        assertEquals(8, regions.map { it.nameTr }.toSet().size)
+        assertEquals(8, regions.map { it.nameEn }.toSet().size)
+        assertEquals(8, regions.map { it.bossProfile }.toSet().size)
+        assertEquals(8, regions.map { it.hazardConfig.kind }.toSet().size)
+        assertEquals(8, regions.map { it.palette.tileDarkHex }.toSet().size)
+        assertEquals(8, regions.map { it.decorationTheme }.toSet().size)
         regions.forEach { region ->
             assertTrue(region.killTarget > 0)
             assertTrue(region.bossHpMultiplier > 1f)
@@ -111,10 +111,18 @@ class RegionAndBossPhase4Test {
         assertEquals(RegionCatalog.get(RegionId.BUZUL_YAYLASI).nameEn, StageCatalog.forStage(2).nameEn)
         assertEquals(RegionCatalog.get(RegionId.KIZIL_BOZKIR).nameEn, StageCatalog.forStage(3).nameEn)
         assertEquals(RegionCatalog.get(RegionId.ERLIKIN_GOLGESI).nameEn, StageCatalog.forStage(4).nameEn)
+        assertEquals(RegionCatalog.get(RegionId.KUL_DAGLARI).nameEn, StageCatalog.forStage(5).nameEn)
+        assertEquals(RegionCatalog.get(RegionId.UNUTULMUS_BATAKLIK).nameEn, StageCatalog.forStage(6).nameEn)
+        assertEquals(RegionCatalog.get(RegionId.GOKLERIN_TAHTI).nameEn, StageCatalog.forStage(7).nameEn)
+        assertEquals(RegionCatalog.get(RegionId.ERLIKIN_TAHTI).nameEn, StageCatalog.forStage(8).nameEn)
         assertEquals(RegionId.BUZUL_YAYLASI, RegionId.KARA_ORMAN.next)
         assertEquals(RegionId.KIZIL_BOZKIR, RegionId.BUZUL_YAYLASI.next)
         assertEquals(RegionId.ERLIKIN_GOLGESI, RegionId.KIZIL_BOZKIR.next)
-        assertEquals(null, RegionId.ERLIKIN_GOLGESI.next)
+        assertEquals(RegionId.KUL_DAGLARI, RegionId.ERLIKIN_GOLGESI.next)
+        assertEquals(RegionId.UNUTULMUS_BATAKLIK, RegionId.KUL_DAGLARI.next)
+        assertEquals(RegionId.GOKLERIN_TAHTI, RegionId.UNUTULMUS_BATAKLIK.next)
+        assertEquals(RegionId.ERLIKIN_TAHTI, RegionId.GOKLERIN_TAHTI.next)
+        assertEquals(null, RegionId.ERLIKIN_TAHTI.next)
     }
 
     @Test

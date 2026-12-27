@@ -194,9 +194,15 @@ class SaveRepositoryTest {
         val third = repo.recordRegionCleared(com.example.ergenekon.model.RegionId.KIZIL_BOZKIR)
 
         assertEquals(com.example.ergenekon.model.RegionId.ERLIKIN_GOLGESI, third.unlockedNextRegion)
-        com.example.ergenekon.model.RegionId.entries.forEach { id ->
+        listOf(
+            com.example.ergenekon.model.RegionId.KARA_ORMAN,
+            com.example.ergenekon.model.RegionId.BUZUL_YAYLASI,
+            com.example.ergenekon.model.RegionId.KIZIL_BOZKIR,
+            com.example.ergenekon.model.RegionId.ERLIKIN_GOLGESI,
+        ).forEach { id ->
             assertTrue(third.record.unlockedRegionIds.contains(id.code))
         }
+        assertFalse(third.record.unlockedRegionIds.contains(com.example.ergenekon.model.RegionId.KUL_DAGLARI.code))
         assertEquals(3, third.record.completedRegionIds.size)
         assertEquals(3, third.record.claimedFirstClearIds.size)
     }
@@ -204,17 +210,17 @@ class SaveRepositoryTest {
     @Test
     fun recordRegionClearedForFinalRegionHasNoNextRegionAndIsExactOnce() {
         val repo = SaveRepository(context)
-        val region4 = com.example.ergenekon.model.RegionCatalog.get(com.example.ergenekon.model.RegionId.ERLIKIN_GOLGESI)
+        val region8 = com.example.ergenekon.model.RegionCatalog.get(com.example.ergenekon.model.RegionId.ERLIKIN_TAHTI)
 
-        val first = repo.recordRegionCleared(com.example.ergenekon.model.RegionId.ERLIKIN_GOLGESI, bonusGold = 50)
+        val first = repo.recordRegionCleared(com.example.ergenekon.model.RegionId.ERLIKIN_TAHTI, bonusGold = 50)
         assertTrue(first.isFirstClear)
         assertEquals(null, first.unlockedNextRegion)
-        assertEquals(region4.firstClearReward.itemId, first.firstClearItemId)
-        assertEquals(region4.firstClearReward.goldAmount + 50, first.grantedGold)
-        assertTrue(first.record.completedRegionIds.contains(region4.id.code))
-        assertTrue(first.record.claimedFirstClearIds.contains(region4.id.code))
+        assertEquals(region8.firstClearReward.itemId, first.firstClearItemId)
+        assertEquals(region8.firstClearReward.goldAmount + 50, first.grantedGold)
+        assertTrue(first.record.completedRegionIds.contains(region8.id.code))
+        assertTrue(first.record.claimedFirstClearIds.contains(region8.id.code))
 
-        val second = repo.recordRegionCleared(com.example.ergenekon.model.RegionId.ERLIKIN_GOLGESI, bonusGold = 50)
+        val second = repo.recordRegionCleared(com.example.ergenekon.model.RegionId.ERLIKIN_TAHTI, bonusGold = 50)
         assertFalse(second.isFirstClear)
         assertEquals(null, second.unlockedNextRegion)
         assertEquals(null, second.firstClearItemId)

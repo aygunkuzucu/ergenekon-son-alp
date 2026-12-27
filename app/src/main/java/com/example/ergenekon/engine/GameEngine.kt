@@ -120,6 +120,18 @@ class GameEngine(
     private var runFrostHoundKills: Int = 0
     private var runSteppeRaiderKills: Int = 0
     private var runShadowWraithKills: Int = 0
+    private var runAshStalkerKills: Int = 0
+    private var runMagmaBruteKills: Int = 0
+    private var runEmberWraithKills: Int = 0
+    private var runMireLurkerKills: Int = 0
+    private var runBogStalkerKills: Int = 0
+    private var runPlagueWraithKills: Int = 0
+    private var runStormSentinelKills: Int = 0
+    private var runSkyRaiderKills: Int = 0
+    private var runThunderSpiritKills: Int = 0
+    private var runAbyssGuardKills: Int = 0
+    private var runSoulDevourerKills: Int = 0
+    private var runErliksChosenKills: Int = 0
     private var runEliteKills: Int = 0
     private var equippedBonuses: GearBonuses = GearBonuses()
     private var ownedItemIdsSnapshot: Set<String> = GearCatalog.defaultOwnedIds
@@ -257,6 +269,10 @@ class GameEngine(
                     HazardKind.FROZEN_PATCH_AND_ERUPTION -> Color(0xFF7DD3FC)
                     HazardKind.DUST_FISSURE -> Color(0xFFF97316)
                     HazardKind.SHADOW_PULSE_ZONE -> Color(0xFFA855F7)
+                    HazardKind.LAVA_FISSURE -> Color(0xFFFF6B35)
+                    HazardKind.POISON_POOL_AND_ROOTS -> Color(0xFF22C55E)
+                    HazardKind.LIGHTNING_STRIKE_ZONE -> Color(0xFF38BDF8)
+                    HazardKind.SOUL_DRAIN_RING -> Color(0xFFDC2626)
                 }
                 impactRingPool.obtain()?.init(x, y, 14f, radius, 6f, 0.34f, color, false)
             }
@@ -470,6 +486,42 @@ class GameEngine(
                 soundEngine.playBossChargeImpact()
             }
 
+            override fun onLavaEruptionDetonate(x: Float, y: Float, radius: Float) {
+                impactRingPool.obtain()?.init(x, y, 16f, radius, 9.5f, 0.38f, Color(0xFFF97316), true)
+                EffectsHelper.burstParticles(
+                    particlePool, x, y, count = 18, speedMin = 80f, speedMax = 240f,
+                    colorA = Color(0xFFF97316), colorB = Color(0xFFEF4444), size = 6.2f, random = random,
+                )
+                soundEngine.playBossShockwave()
+            }
+
+            override fun onRootImprisonmentDetonate(x: Float, y: Float, radius: Float) {
+                impactRingPool.obtain()?.init(x, y, 18f, radius, 8.5f, 0.36f, Color(0xFF4ADE80), true)
+                EffectsHelper.burstParticles(
+                    particlePool, x, y, count = 16, speedMin = 70f, speedMax = 200f,
+                    colorA = Color(0xFF4ADE80), colorB = Color(0xFF15803D), size = 5.8f, random = random,
+                )
+                soundEngine.playBossShockwave()
+            }
+
+            override fun onLightningMarkerDetonate(x: Float, y: Float, radius: Float) {
+                impactRingPool.obtain()?.init(x, y, 14f, radius, 10f, 0.32f, Color(0xFF38BDF8), true)
+                EffectsHelper.burstParticles(
+                    particlePool, x, y, count = 20, speedMin = 110f, speedMax = 280f,
+                    colorA = Color(0xFFE0F2FE), colorB = Color(0xFF38BDF8), size = 6.0f, random = random,
+                )
+                soundEngine.playBossChargeImpact()
+            }
+
+            override fun onCitadelJudgmentDetonate(x: Float, y: Float, radius: Float) {
+                impactRingPool.obtain()?.init(x, y, 20f, radius, 11f, 0.44f, Color(0xFFE11D48), true)
+                EffectsHelper.burstParticles(
+                    particlePool, x, y, count = 24, speedMin = 95f, speedMax = 275f,
+                    colorA = Color(0xFFE11D48), colorB = Color(0xFFC084FC), size = 6.5f, random = random,
+                )
+                soundEngine.playBossShockwave()
+            }
+
             override fun onBossDefeated(x: Float, y: Float) {
                 soundEngine.playBossDefeat()
             }
@@ -657,6 +709,18 @@ class GameEngine(
         frostHoundKills = runFrostHoundKills,
         steppeRaiderKills = runSteppeRaiderKills,
         shadowWraithKills = runShadowWraithKills,
+        ashStalkerKills = runAshStalkerKills,
+        magmaBruteKills = runMagmaBruteKills,
+        emberWraithKills = runEmberWraithKills,
+        mireLurkerKills = runMireLurkerKills,
+        bogStalkerKills = runBogStalkerKills,
+        plagueWraithKills = runPlagueWraithKills,
+        stormSentinelKills = runStormSentinelKills,
+        skyRaiderKills = runSkyRaiderKills,
+        thunderSpiritKills = runThunderSpiritKills,
+        abyssGuardKills = runAbyssGuardKills,
+        soulDevourerKills = runSoulDevourerKills,
+        erliksChosenKills = runErliksChosenKills,
         eliteKills = runEliteKills,
     )
 
@@ -669,6 +733,18 @@ class GameEngine(
             EnemyType.FROST_HOUND -> runFrostHoundKills++
             EnemyType.STEPPE_RAIDER -> runSteppeRaiderKills++
             EnemyType.SHADOW_WRAITH -> runShadowWraithKills++
+            EnemyType.ASH_STALKER -> runAshStalkerKills++
+            EnemyType.MAGMA_BRUTE -> runMagmaBruteKills++
+            EnemyType.EMBER_WRAITH -> runEmberWraithKills++
+            EnemyType.MIRE_LURKER -> runMireLurkerKills++
+            EnemyType.BOG_STALKER -> runBogStalkerKills++
+            EnemyType.PLAGUE_WRAITH -> runPlagueWraithKills++
+            EnemyType.STORM_SENTINEL -> runStormSentinelKills++
+            EnemyType.SKY_RAIDER -> runSkyRaiderKills++
+            EnemyType.THUNDER_SPIRIT -> runThunderSpiritKills++
+            EnemyType.ABYSS_GUARD -> runAbyssGuardKills++
+            EnemyType.SOUL_DEVOURER -> runSoulDevourerKills++
+            EnemyType.ERLIKS_CHOSEN -> runErliksChosenKills++
         }
         if (isElite) runEliteKills++
     }
@@ -797,6 +873,18 @@ class GameEngine(
         runFrostHoundKills = 0
         runSteppeRaiderKills = 0
         runShadowWraithKills = 0
+        runAshStalkerKills = 0
+        runMagmaBruteKills = 0
+        runEmberWraithKills = 0
+        runMireLurkerKills = 0
+        runBogStalkerKills = 0
+        runPlagueWraithKills = 0
+        runStormSentinelKills = 0
+        runSkyRaiderKills = 0
+        runThunderSpiritKills = 0
+        runAbyssGuardKills = 0
+        runSoulDevourerKills = 0
+        runErliksChosenKills = 0
         runEliteKills = 0
         runBossesDefeated = 0
         runRegionsCleared = 0
@@ -815,7 +903,7 @@ class GameEngine(
     /**
      * Advances to the next themed map after defeating the current stage boss,
      * preserving Alp's level, XP, weapons, passives, and equipped gear.
-     * Returns false without wrapping if already on the final campaign region (Region 4).
+     * Returns false without wrapping if already on the final campaign region (Region 8).
      */
     fun advanceToNextStage(): Boolean {
         if (currentStage >= RegionCatalog.regions.size) {
@@ -1243,6 +1331,7 @@ class GameEngine(
             moveInputX = 0f
             moveInputY = 0f
             hazardSystem.stopAndClear()
+            bossController.clearActiveProjectilesAndZones()
             regionCurseSystem.clear(player)
             pendingBlessingChoices = emptyList()
             phase = GamePhase.GAME_OVER

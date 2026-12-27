@@ -796,6 +796,126 @@ fun BestiaryOverlay(
                             isElite = false,
                         )
                     }
+                    item(key = "ash_stalker") {
+                        BestiaryEntryCard(
+                            title = strings.enemyTitle(EnemyType.ASH_STALKER),
+                            lore = strings.enemyLore(EnemyType.ASH_STALKER),
+                            sprite = atlas.ashStalkerA,
+                            count = stats.ashStalkerKills,
+                            accent = Color(0xFFF97316),
+                            isElite = false,
+                        )
+                    }
+                    item(key = "magma_brute") {
+                        BestiaryEntryCard(
+                            title = strings.enemyTitle(EnemyType.MAGMA_BRUTE),
+                            lore = strings.enemyLore(EnemyType.MAGMA_BRUTE),
+                            sprite = atlas.magmaBruteA,
+                            count = stats.magmaBruteKills,
+                            accent = Color(0xFFEA580C),
+                            isElite = false,
+                        )
+                    }
+                    item(key = "ember_wraith") {
+                        BestiaryEntryCard(
+                            title = strings.enemyTitle(EnemyType.EMBER_WRAITH),
+                            lore = strings.enemyLore(EnemyType.EMBER_WRAITH),
+                            sprite = atlas.emberWraithA,
+                            count = stats.emberWraithKills,
+                            accent = Color(0xFFFB923C),
+                            isElite = false,
+                        )
+                    }
+                    item(key = "mire_lurker") {
+                        BestiaryEntryCard(
+                            title = strings.enemyTitle(EnemyType.MIRE_LURKER),
+                            lore = strings.enemyLore(EnemyType.MIRE_LURKER),
+                            sprite = atlas.mireLurkerA,
+                            count = stats.mireLurkerKills,
+                            accent = Color(0xFF84CC16),
+                            isElite = false,
+                        )
+                    }
+                    item(key = "bog_stalker") {
+                        BestiaryEntryCard(
+                            title = strings.enemyTitle(EnemyType.BOG_STALKER),
+                            lore = strings.enemyLore(EnemyType.BOG_STALKER),
+                            sprite = atlas.bogStalkerA,
+                            count = stats.bogStalkerKills,
+                            accent = Color(0xFF65A30D),
+                            isElite = false,
+                        )
+                    }
+                    item(key = "plague_wraith") {
+                        BestiaryEntryCard(
+                            title = strings.enemyTitle(EnemyType.PLAGUE_WRAITH),
+                            lore = strings.enemyLore(EnemyType.PLAGUE_WRAITH),
+                            sprite = atlas.plagueWraithA,
+                            count = stats.plagueWraithKills,
+                            accent = Color(0xFFA3E635),
+                            isElite = false,
+                        )
+                    }
+                    item(key = "storm_sentinel") {
+                        BestiaryEntryCard(
+                            title = strings.enemyTitle(EnemyType.STORM_SENTINEL),
+                            lore = strings.enemyLore(EnemyType.STORM_SENTINEL),
+                            sprite = atlas.stormSentinelA,
+                            count = stats.stormSentinelKills,
+                            accent = Color(0xFF38BDF8),
+                            isElite = false,
+                        )
+                    }
+                    item(key = "sky_raider") {
+                        BestiaryEntryCard(
+                            title = strings.enemyTitle(EnemyType.SKY_RAIDER),
+                            lore = strings.enemyLore(EnemyType.SKY_RAIDER),
+                            sprite = atlas.skyRaiderA,
+                            count = stats.skyRaiderKills,
+                            accent = Color(0xFF7DD3FC),
+                            isElite = false,
+                        )
+                    }
+                    item(key = "thunder_spirit") {
+                        BestiaryEntryCard(
+                            title = strings.enemyTitle(EnemyType.THUNDER_SPIRIT),
+                            lore = strings.enemyLore(EnemyType.THUNDER_SPIRIT),
+                            sprite = atlas.thunderSpiritA,
+                            count = stats.thunderSpiritKills,
+                            accent = Color(0xFFFDE047),
+                            isElite = false,
+                        )
+                    }
+                    item(key = "abyss_guard") {
+                        BestiaryEntryCard(
+                            title = strings.enemyTitle(EnemyType.ABYSS_GUARD),
+                            lore = strings.enemyLore(EnemyType.ABYSS_GUARD),
+                            sprite = atlas.abyssGuardA,
+                            count = stats.abyssGuardKills,
+                            accent = Color(0xFFE11D48),
+                            isElite = false,
+                        )
+                    }
+                    item(key = "soul_devourer") {
+                        BestiaryEntryCard(
+                            title = strings.enemyTitle(EnemyType.SOUL_DEVOURER),
+                            lore = strings.enemyLore(EnemyType.SOUL_DEVOURER),
+                            sprite = atlas.soulDevourerA,
+                            count = stats.soulDevourerKills,
+                            accent = Color(0xFFFB7185),
+                            isElite = false,
+                        )
+                    }
+                    item(key = "erliks_chosen") {
+                        BestiaryEntryCard(
+                            title = strings.enemyTitle(EnemyType.ERLIKS_CHOSEN),
+                            lore = strings.enemyLore(EnemyType.ERLIKS_CHOSEN),
+                            sprite = atlas.erliksChosenA,
+                            count = stats.erliksChosenKills,
+                            accent = Color(0xFFBE123C),
+                            isElite = false,
+                        )
+                    }
                     item(key = "elite") {
                         BestiaryEntryCard(
                             title = strings.bestiaryEliteTitle,

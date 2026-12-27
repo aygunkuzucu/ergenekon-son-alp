@@ -360,8 +360,27 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
                 StageClearOverlay(
                     state = state,
                     onNextStage = { viewModel.proceedToNextStage() },
-                    onMainMenu = { viewModel.returnToMenu() },
+                    onMainMenu = {
+                        showHallOverlay = false
+                        viewModel.returnToMenu()
+                    },
+                    onOpenHallOfAncestors = { showHallOverlay = true },
+                    onReplayFinalRegion = {
+                        showHallOverlay = false
+                        viewModel.replayFinalRegion()
+                    },
                 )
+                if (showHallOverlay) {
+                    HallOfAncestorsOverlay(
+                        meta = state.meta,
+                        gold = state.gold,
+                        completedRegionIds = state.completedRegionIds,
+                        onPurchaseTalent = { viewModel.purchaseTalent(it) },
+                        onToggleRelicEquip = { viewModel.toggleRelicEquip(it) },
+                        onClaimAchievement = { viewModel.claimAchievement(it) },
+                        onClose = { showHallOverlay = false },
+                    )
+                }
             }
 
             GamePhase.PAUSED -> {

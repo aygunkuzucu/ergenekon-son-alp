@@ -33,7 +33,7 @@ import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.MonetizationOn
 import androidx.compose.material.icons.outlined.Whatshot
 import androidx.compose.material3.Icon
@@ -346,7 +346,7 @@ fun blessingIcon(id: BlessingId): ImageVector = when (id) {
     BlessingId.SPIRIT_SHIELD -> Icons.Filled.Security
     BlessingId.SWIFT_WIND -> Icons.Filled.Speed
     BlessingId.GOLDEN_FORTUNE -> Icons.Outlined.MonetizationOn
-    BlessingId.ANCIENT_KNOWLEDGE -> Icons.Outlined.MenuBook
+    BlessingId.ANCIENT_KNOWLEDGE -> Icons.AutoMirrored.Outlined.MenuBook
     BlessingId.RELIC_RESONANCE -> Icons.Filled.AutoAwesome
 }
 

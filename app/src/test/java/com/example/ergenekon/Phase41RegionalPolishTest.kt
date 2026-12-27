@@ -278,8 +278,10 @@ class Phase41RegionalPolishTest {
         assertEquals(RegionId.KARA_ORMAN, RegionCatalog.forStage(0).id)
         assertEquals(RegionId.KARA_ORMAN, RegionCatalog.forStage(1).id)
         assertEquals(RegionId.ERLIKIN_GOLGESI, RegionCatalog.forStage(4).id)
-        assertEquals(RegionId.ERLIKIN_GOLGESI, RegionCatalog.forStage(5).id)
-        assertEquals(RegionId.ERLIKIN_GOLGESI, RegionCatalog.forStage(99).id)
+        assertEquals(RegionId.KUL_DAGLARI, RegionCatalog.forStage(5).id)
+        assertEquals(RegionId.ERLIKIN_TAHTI, RegionCatalog.forStage(8).id)
+        assertEquals(RegionId.ERLIKIN_TAHTI, RegionCatalog.forStage(9).id)
+        assertEquals(RegionId.ERLIKIN_TAHTI, RegionCatalog.forStage(99).id)
     }
 
     @Test
@@ -299,8 +301,24 @@ class Phase41RegionalPolishTest {
         assertEquals(4, engine.currentStage)
         assertEquals(RegionId.ERLIKIN_GOLGESI, engine.currentRegion.id)
 
-        assertFalse("Campaign must not wrap or advance past Region 4", engine.advanceToNextStage())
-        assertEquals(4, engine.currentStage)
-        assertEquals(RegionId.ERLIKIN_GOLGESI, engine.currentRegion.id)
+        assertTrue(engine.advanceToNextStage())
+        assertEquals(5, engine.currentStage)
+        assertEquals(RegionId.KUL_DAGLARI, engine.currentRegion.id)
+
+        assertTrue(engine.advanceToNextStage())
+        assertEquals(6, engine.currentStage)
+        assertEquals(RegionId.UNUTULMUS_BATAKLIK, engine.currentRegion.id)
+
+        assertTrue(engine.advanceToNextStage())
+        assertEquals(7, engine.currentStage)
+        assertEquals(RegionId.GOKLERIN_TAHTI, engine.currentRegion.id)
+
+        assertTrue(engine.advanceToNextStage())
+        assertEquals(8, engine.currentStage)
+        assertEquals(RegionId.ERLIKIN_TAHTI, engine.currentRegion.id)
+
+        assertFalse("Campaign must not wrap or advance past Region 8", engine.advanceToNextStage())
+        assertEquals(8, engine.currentStage)
+        assertEquals(RegionId.ERLIKIN_TAHTI, engine.currentRegion.id)
     }
 }

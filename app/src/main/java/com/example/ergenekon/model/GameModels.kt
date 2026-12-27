@@ -41,6 +41,22 @@ enum class EnemyType {
     FROST_HOUND,    // Region 2 (Buzul Yaylası): swift icy pack hunter
     STEPPE_RAIDER,  // Region 3 (Kızıl Bozkır): aggressive crimson vanguard warrior
     SHADOW_WRAITH,  // Region 4 (Erlik'in Gölgesi): relentless spectral guardian
+    // Phase 9: Region 5 (Kül Dağları / Ashen Mountains)
+    ASH_STALKER,
+    MAGMA_BRUTE,
+    EMBER_WRAITH,
+    // Region 6 (Unutulmuş Bataklık / Forgotten Swamp)
+    MIRE_LURKER,
+    BOG_STALKER,
+    PLAGUE_WRAITH,
+    // Region 7 (Göklerin Tahtı / Throne of the Skies)
+    STORM_SENTINEL,
+    SKY_RAIDER,
+    THUNDER_SPIRIT,
+    // Region 8 (Erlik'in Tahtı / Throne of Erlik)
+    ABYSS_GUARD,
+    SOUL_DEVOURER,
+    ERLIKS_CHOSEN,
 }
 
 enum class GemTier(val xpValue: Int) {
@@ -235,6 +251,8 @@ data class GameUiState(
     val meta: MetaProgressionState = MetaProgressionState(),
     val runSummary: RunSummarySnapshot? = null,
     val lastStandUsed: Boolean = false,
+    // Phase 9: Eight-region campaign completion state
+    val isCampaignFinalVictory: Boolean = false,
 )
 
 data class ArenaBrazier(

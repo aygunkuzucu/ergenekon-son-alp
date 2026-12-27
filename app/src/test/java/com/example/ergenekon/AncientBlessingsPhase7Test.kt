@@ -373,7 +373,7 @@ class AncientBlessingsPhase7Test {
 
     @Test
     fun allFourRegionCursesWarnBeforeActivatingAndResetCleanly() {
-        assertEquals(4, RegionCurseCatalog.curses.size)
+        assertEquals(8, RegionCurseCatalog.curses.size)
         for (c in RegionCurseCatalog.curses) {
             assertTrue(c.displayName(AppLanguage.TR).isNotBlank())
             assertTrue(c.displayName(AppLanguage.EN).isNotBlank())

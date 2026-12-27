@@ -22,6 +22,7 @@ data class MetaProgressionState(
     val totalGoldEarned: Int = 0,
     val totalGoldSpent: Int = 0,
     val achievementGoldClaimed: Int = 0,
+    val campaignVictoryAchieved: Boolean = false,
 ) {
     val maxRelicSlots: Int
         get() = (PermanentCaps.BASE_RELIC_SLOTS + (talentRanks[TalentId.RELIC_SLOTS] ?: 0))
@@ -218,11 +219,15 @@ object MetaProgressionEngine {
         if (completedRegionCodes.contains(RegionId.KIZIL_BOZKIR.code)) result.add(RelicId.SPIRIT_STONE)
         if (meta.lifetimeKills >= 500) result.add(RelicId.IRON_WOLF_SIGIL)
         if (meta.cursedVictories >= 1) result.add(RelicId.SHADOW_CROWN)
+        if (completedRegionCodes.contains(RegionId.KUL_DAGLARI.code)) result.add(RelicId.CINDER_HEART)
+        if (completedRegionCodes.contains(RegionId.UNUTULMUS_BATAKLIK.code)) result.add(RelicId.SWAMP_CROWN)
+        if (completedRegionCodes.contains(RegionId.GOKLERIN_TAHTI.code)) result.add(RelicId.THUNDER_SIGIL)
+        if (completedRegionCodes.contains(RegionId.ERLIKIN_TAHTI.code)) result.add(RelicId.ERLIKS_EYE)
         return result
     }
 
     /**
-     * Builds full progress & status snapshots for all 15 achievements.
+     * Builds full progress & status snapshots for all 20 achievements.
      */
     fun evaluateAchievements(
         meta: MetaProgressionState,
@@ -249,6 +254,11 @@ object MetaProgressionEngine {
                 AchievementId.THREE_CURSED_VICTORIES -> meta.cursedVictories.coerceAtMost(3)
                 AchievementId.ALL_RELICS_UNLOCKED -> allUnlockedRelics.size
                 AchievementId.MASTER_OF_ERGENEKON -> (regionClearsCount + evolvedCount).coerceAtMost(9)
+                AchievementId.ASHEN_MOUNTAINS_CLEARED -> if (completedRegionCodes.contains(RegionId.KUL_DAGLARI.code)) 1 else 0
+                AchievementId.FORGOTTEN_SWAMP_CLEARED -> if (completedRegionCodes.contains(RegionId.UNUTULMUS_BATAKLIK.code)) 1 else 0
+                AchievementId.THRONE_OF_SKIES_CLEARED -> if (completedRegionCodes.contains(RegionId.GOKLERIN_TAHTI.code)) 1 else 0
+                AchievementId.THRONE_OF_ERLIK_CLEARED -> if (completedRegionCodes.contains(RegionId.ERLIKIN_TAHTI.code)) 1 else 0
+                AchievementId.CONQUEROR_OF_EIGHT_LANDS -> regionClearsCount.coerceAtMost(8)
             }
             val target = def.id.targetValue
             val status = when {

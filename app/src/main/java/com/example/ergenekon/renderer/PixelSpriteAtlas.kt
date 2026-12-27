@@ -45,6 +45,42 @@ class PixelSpriteAtlas {
     val erlikGolgesiB: ImageBitmap
     val bossWhiteFlash: ImageBitmap
 
+    // Phase 9: Regions 5–8 enemies (12 new)
+    val ashStalkerA: ImageBitmap
+    val ashStalkerB: ImageBitmap
+    val magmaBruteA: ImageBitmap
+    val magmaBruteB: ImageBitmap
+    val emberWraithA: ImageBitmap
+    val emberWraithB: ImageBitmap
+    val mireLurkerA: ImageBitmap
+    val mireLurkerB: ImageBitmap
+    val bogStalkerA: ImageBitmap
+    val bogStalkerB: ImageBitmap
+    val plagueWraithA: ImageBitmap
+    val plagueWraithB: ImageBitmap
+    val stormSentinelA: ImageBitmap
+    val stormSentinelB: ImageBitmap
+    val skyRaiderA: ImageBitmap
+    val skyRaiderB: ImageBitmap
+    val thunderSpiritA: ImageBitmap
+    val thunderSpiritB: ImageBitmap
+    val abyssGuardA: ImageBitmap
+    val abyssGuardB: ImageBitmap
+    val soulDevourerA: ImageBitmap
+    val soulDevourerB: ImageBitmap
+    val erliksChosenA: ImageBitmap
+    val erliksChosenB: ImageBitmap
+
+    // Phase 9: Regions 5–8 Bosses (4 new)
+    val korEjderhasiA: ImageBitmap
+    val korEjderhasiB: ImageBitmap
+    val bataklikAnaA: ImageBitmap
+    val bataklikAnaB: ImageBitmap
+    val yildirimHaniA: ImageBitmap
+    val yildirimHaniB: ImageBitmap
+    val erlikHanA: ImageBitmap
+    val erlikHanB: ImageBitmap
+
     val gemTurquoise: ImageBitmap
     val gemGold: ImageBitmap
     val gemRadiant: ImageBitmap
@@ -648,6 +684,372 @@ class PixelSpriteAtlas {
         erlikGolgesiA = buildBitmap(erlikA, erlikPalette)
         erlikGolgesiB = buildBitmap(erlikB, erlikPalette)
         bossWhiteFlash = buildSolidSilhouette(erlikA, 0xFFF5F3FF.toInt())
+
+        // ============================================================
+        // Phase 9: Regions 5–8 Enemies (12 distinct regional variants)
+        // ============================================================
+        val ashStalkerPalette = mapOf(
+            '.' to 0x00000000,
+            'K' to 0xFF140905.toInt(),
+            'D' to 0xFF291712.toInt(),
+            'M' to 0xFF572B1F.toInt(),
+            'E' to 0xFFF97316.toInt(),
+            'W' to 0xFFFDE68A.toInt(),
+        )
+        ashStalkerA = buildBitmap(houndA, ashStalkerPalette)
+        ashStalkerB = buildBitmap(houndB, ashStalkerPalette)
+
+        val magmaBrutePalette = mapOf(
+            '.' to 0x00000000,
+            'K' to 0xFF120705.toInt(),
+            'S' to 0xFF271B19.toInt(),
+            'L' to 0xFF57362D.toInt(),
+            'B' to 0xFF9A3412.toInt(),
+            'G' to 0xFFFB923C.toInt(),
+            'E' to 0xFFFACC15.toInt(),
+            'H' to 0xFF78716C.toInt(),
+        )
+        magmaBruteA = buildBitmap(bruteA, magmaBrutePalette)
+        magmaBruteB = buildBitmap(bruteB, magmaBrutePalette)
+
+        val emberWraithPalette = mapOf(
+            '.' to 0x00000000,
+            'K' to 0xFF1A0904.toInt(),
+            'S' to 0xFF7C2D12.toInt(),
+            'M' to 0xFFC2410C.toInt(),
+            'T' to 0xFFF97316.toInt(),
+            'L' to 0xFFFEF08A.toInt(),
+            'B' to 0xFF451A03.toInt(),
+        )
+        emberWraithA = buildBitmap(wraithA, emberWraithPalette)
+        emberWraithB = buildBitmap(wraithB, emberWraithPalette)
+
+        val mireLurkerPalette = mapOf(
+            '.' to 0x00000000,
+            'K' to 0xFF07110B.toInt(),
+            'D' to 0xFF1C3022.toInt(),
+            'M' to 0xFF365314.toInt(),
+            'E' to 0xFFA3E635.toInt(),
+            'W' to 0xFFECFCCB.toInt(),
+        )
+        mireLurkerA = buildBitmap(houndA, mireLurkerPalette)
+        mireLurkerB = buildBitmap(houndB, mireLurkerPalette)
+
+        val bogStalkerPalette = mapOf(
+            '.' to 0x00000000,
+            'K' to 0xFF071009.toInt(),
+            'D' to 0xFF1A2E20.toInt(),
+            'M' to 0xFF3F6212.toInt(),
+            'V' to 0xFF84CC16.toInt(),
+            'B' to 0xFF4D3A21.toInt(),
+            'G' to 0xFFBEF264.toInt(),
+        )
+        bogStalkerA = buildBitmap(rootA, bogStalkerPalette)
+        bogStalkerB = buildBitmap(rootB, bogStalkerPalette)
+
+        val plagueWraithPalette = mapOf(
+            '.' to 0x00000000,
+            'K' to 0xFF08140C.toInt(),
+            'S' to 0xFF14532D.toInt(),
+            'M' to 0xFF166534.toInt(),
+            'T' to 0xFF84CC16.toInt(),
+            'L' to 0xFFD9F99D.toInt(),
+            'B' to 0xFF57534E.toInt(),
+        )
+        plagueWraithA = buildBitmap(wraithA, plagueWraithPalette)
+        plagueWraithB = buildBitmap(wraithB, plagueWraithPalette)
+
+        val stormSentinelPalette = mapOf(
+            '.' to 0x00000000,
+            'K' to 0xFF071224.toInt(),
+            'S' to 0xFF334155.toInt(),
+            'L' to 0xFF94A3B8.toInt(),
+            'B' to 0xFF0284C7.toInt(),
+            'G' to 0xFFE0F2FE.toInt(),
+            'E' to 0xFF38BDF8.toInt(),
+            'H' to 0xFFFDE047.toInt(),
+        )
+        stormSentinelA = buildBitmap(bruteA, stormSentinelPalette)
+        stormSentinelB = buildBitmap(bruteB, stormSentinelPalette)
+
+        val skyRaiderPalette = mapOf(
+            '.' to 0x00000000,
+            'K' to 0xFF091426.toInt(),
+            'R' to 0xFF0369A1.toInt(),
+            'C' to 0xFF38BDF8.toInt(),
+            'B' to 0xFFCBD5E1.toInt(),
+            'G' to 0xFFFACC15.toInt(),
+            'S' to 0xFF475569.toInt(),
+            'L' to 0xFFF0F9FF.toInt(),
+        )
+        skyRaiderA = buildBitmap(raiderA, skyRaiderPalette)
+        skyRaiderB = buildBitmap(raiderB, skyRaiderPalette)
+
+        val thunderSpiritPalette = mapOf(
+            '.' to 0x00000000,
+            'K' to 0xFF061529.toInt(),
+            'D' to 0xFF0C4A6E.toInt(),
+            'M' to 0xFF0284C7.toInt(),
+            'V' to 0xFF7DD3FC.toInt(),
+            'L' to 0xFFFEF08A.toInt(),
+            'G' to 0xFFFACC15.toInt(),
+        )
+        thunderSpiritA = buildBitmap(sWraithA, thunderSpiritPalette)
+        thunderSpiritB = buildBitmap(sWraithB, thunderSpiritPalette)
+
+        val abyssGuardPalette = mapOf(
+            '.' to 0x00000000,
+            'K' to 0xFF05020A.toInt(),
+            'R' to 0xFF4C0519.toInt(),
+            'C' to 0xFF9F1239.toInt(),
+            'B' to 0xFF3B0764.toInt(),
+            'G' to 0xFFF2C94C.toInt(),
+            'S' to 0xFF1F2937.toInt(),
+            'L' to 0xFFE879F9.toInt(),
+        )
+        abyssGuardA = buildBitmap(raiderA, abyssGuardPalette)
+        abyssGuardB = buildBitmap(raiderB, abyssGuardPalette)
+
+        val soulDevourerPalette = mapOf(
+            '.' to 0x00000000,
+            'K' to 0xFF07020D.toInt(),
+            'D' to 0xFF2E1065.toInt(),
+            'M' to 0xFF581C87.toInt(),
+            'V' to 0xFFBE123C.toInt(),
+            'L' to 0xFFFDA4AF.toInt(),
+            'G' to 0xFFFACC15.toInt(),
+        )
+        soulDevourerA = buildBitmap(sWraithA, soulDevourerPalette)
+        soulDevourerB = buildBitmap(sWraithB, soulDevourerPalette)
+
+        val erliksChosenPalette = mapOf(
+            '.' to 0x00000000,
+            'K' to 0xFF05020A.toInt(),
+            'S' to 0xFF1E1B2E.toInt(),
+            'L' to 0xFF4C1D95.toInt(),
+            'B' to 0xFF881337.toInt(),
+            'G' to 0xFFF2C94C.toInt(),
+            'E' to 0xFFFB7185.toInt(),
+            'H' to 0xFFFDE047.toInt(),
+        )
+        erliksChosenA = buildBitmap(bruteA, erliksChosenPalette)
+        erliksChosenB = buildBitmap(bruteB, erliksChosenPalette)
+
+        // ============================================================
+        // Phase 9: Region 5–8 Bosses (distinct silhouettes & palettes)
+        // ============================================================
+        // Region 5 Boss: KOR EJDERHASI (Ash-Armored Magma Dragon, 26x20)
+        val dragonPalette = mapOf(
+            '.' to 0x00000000,
+            'K' to 0xFF100604.toInt(),
+            'D' to 0xFF2D1614.toInt(),
+            'S' to 0xFF4A2520.toInt(),
+            'R' to 0xFF9A1B1B.toInt(),
+            'O' to 0xFFEA580C.toInt(),
+            'Y' to 0xFFFACC15.toInt(),
+            'W' to 0xFFFEF9C3.toInt(),
+            'H' to 0xFFD6D3D1.toInt(),
+        )
+        val dragonA = arrayOf(
+            ".HH..................HH...",
+            "KROK.....KKKKKK.....KORK..",
+            "KDOOK...KDDDDDDK...KOODK..",
+            "KDDROK.KSSSRRSSSK.KORDDK..",
+            ".KDDRRKSRYOWWOYRSKRRDDK...",
+            ".KKDDSRSSROOOORSSRSDDKK...",
+            "..KDDSSSSROYYORSSSSDDK....",
+            "...KKKDDSSOOOOSSDDKKK.....",
+            ".....KDDSSSSSSSSDKK.......",
+            "....KSSDSROOOORSDSSK......",
+            "...KSSDDSSROORSSDDSSK.....",
+            "...KDDK.KDDSSDDK.KDDK.....",
+            "..KSSK..KDDKKDDK..KSSK....",
+            "..KHHK..KSS..SSK..KHHK....",
+            "..KKKK..KHH..HHK..KKKK....",
+            "........KKK..KKK..........",
+        )
+        val dragonB = arrayOf(
+            "..........................",
+            ".HH..................HH...",
+            "KROK.....KKKKKK.....KORK..",
+            "KDOOK...KDDDDDDK...KOODK..",
+            "KDDROK.KSSSRRSSSK.KORDDK..",
+            ".KDDRRKSRYOWWOYRSKRRDDK...",
+            ".KKDDSRSSROOOORSSRSDDKK...",
+            "..KDDSSSSROYYORSSSSDDK....",
+            "...KKKDDSSOOOOSSDDKKK.....",
+            ".....KDDSSSSSSSSDKK.......",
+            "....KSSDSROOOORSDSSK......",
+            "...KSSDDSSROORSSDDSSK.....",
+            "...KDDK.KDDSSDDK.KDDK.....",
+            "..KDDK..KSS..SSK..KDDK....",
+            "..KHHK..KHH..HHK..KHHK....",
+            "..KKKK..KKK..KKK..KKKK....",
+        )
+        korEjderhasiA = buildBitmap(dragonA, dragonPalette)
+        korEjderhasiB = buildBitmap(dragonB, dragonPalette)
+
+        // Region 6 Boss: BATAKLIK ANA (Swamp Sovereign / Root Queen, 24x20)
+        val swampBossPalette = mapOf(
+            '.' to 0x00000000,
+            'K' to 0xFF050E07.toInt(),
+            'D' to 0xFF1A2E20.toInt(),
+            'B' to 0xFF422F1B.toInt(),
+            'M' to 0xFF3F6212.toInt(),
+            'G' to 0xFF84CC16.toInt(),
+            'L' to 0xFFD9F99D.toInt(),
+            'P' to 0xFF16A34A.toInt(),
+            'W' to 0xFFFEF08A.toInt(),
+        )
+        val swampA = arrayOf(
+            "...K.K..KK..KK..K.K...",
+            "..KBK..KMMKKMMK..KBK..",
+            "..KBBK.KMGLLGMK.KBBK..",
+            "...KBBKKMGGGGMKKBBK...",
+            "....KBBDMLWWLMDDBK....",
+            "...KBBDDMMPPMMDDBBK...",
+            "..KBBDDMMGGGGMMDDDBK..",
+            ".KBMDDDDMPPPPMDDDMBK..",
+            ".KBMDDDMMPGGPMMDDMBK..",
+            "KBBMMDDMMPPPMMMDDMBBK.",
+            "KBDMMDDDDMPPMDDDDMDBK.",
+            ".KKDDDDMMPPPPMMDDKK...",
+            "...KDDMMMPGGPMMDDK....",
+            "...KDDM.KMPPMK.MDK....",
+            "..KBBK..KDDDK..KBBK...",
+            "..KBK...KBBBK...KBK...",
+            "..KK....KKKKK....KK...",
+        )
+        val swampB = arrayOf(
+            "..K..K..KK..KK..K..K..",
+            "..KBK..KMMKKMMK..KBK..",
+            ".KKBBK.KMGLLGMK.KBBKK.",
+            "..KKBBKKMGGGGMKKBBKK..",
+            "....KBBDMLWWLMDDBK....",
+            "...KBBDDMMPPMMDDBBK...",
+            "..KBBDDMMGGGGMMDDDBK..",
+            ".KBMDDDDMPPPPMDDDMBK..",
+            "KBBMDDDMMPGGPMMDDMBBK.",
+            "KBDMMDDMMPPPMMMDDMDBK.",
+            ".KKDDMDDDMPPMDDDMDKK..",
+            "..KDDDDMMPPPPMMDDDK...",
+            "...KDDMMMPGGPMMDDK....",
+            "...KDM..KMPPMK..MDK...",
+            "..KBBK..KDDDK..KBBK...",
+            "...KK...KBBBK...KK....",
+            "........KKKKK.........",
+        )
+        bataklikAnaA = buildBitmap(swampA, swampBossPalette)
+        bataklikAnaB = buildBitmap(swampB, swampBossPalette)
+
+        // Region 7 Boss: YILDIRIM HANI (Thunder Khan of the Sky Temple, 24x20)
+        val stormBossPalette = mapOf(
+            '.' to 0x00000000,
+            'K' to 0xFF061124.toInt(),
+            'D' to 0xFF1E293B.toInt(),
+            'M' to 0xFF0369A1.toInt(),
+            'C' to 0xFF38BDF8.toInt(),
+            'L' to 0xFFE0F2FE.toInt(),
+            'G' to 0xFFFACC15.toInt(),
+            'W' to 0xFFFFFFFF.toInt(),
+            'S' to 0xFFCBD5E1.toInt(),
+        )
+        val stormA = arrayOf(
+            ".......G.G..G.G.....W...",
+            "......KGGK..KGGK...WGL..",
+            "......KSSGGGGSSK...WGL..",
+            ".....KSDDCCLCCDDS..GCK..",
+            ".....KSDCWGGWCDDS..CK...",
+            "....KMMDSSCCSSDMMK.CK...",
+            "...KCMMDGGWWGGDMMK.CK...",
+            "..KCCMMMMCCCCMMMMK.CK...",
+            "..KCDMMSSGGGGSSMMK.CK...",
+            ".KCDDDMMCCCCCCMMDK.CK...",
+            ".KCMDDMMSSGGSSMMDK.CK...",
+            "..KKDDMMDDDDDDMMDK.CK...",
+            "...KDDMMK.KK.KMMDK.K....",
+            "...KSSMK..KK..KSSK......",
+            "..KSSGGK......KGGSSK....",
+            "..KKKKKK......KKKKKK....",
+        )
+        val stormB = arrayOf(
+            ".......G.G..G.G....W....",
+            "......KGGK..KGGK..WGL...",
+            "......KSSGGGGSSK..WGL...",
+            ".....KSDDCCLCCDDS.GCK...",
+            ".....KSDCWGGWCDDS.CK....",
+            "....KMMDSSCCSSDMMKCK....",
+            "...KCMMDGGWWGGDMMKCK....",
+            "..KCCMMMMCCCCMMMMKCK....",
+            "..KCDMMSSGGGGSSMMKCK....",
+            ".KCDDDMMCCCCCCMMDKCK....",
+            ".KCMDDMMSSGGSSMMDKCK....",
+            "..KKDDMMDDDDDDMMDKCK....",
+            "...KDDM.K.KK.K.MDK.K....",
+            "...KSSK...KK...KSSK.....",
+            "..KGGSSK......KSSGGK....",
+            "..KKKKKK......KKKKKK....",
+        )
+        yildirimHaniA = buildBitmap(stormA, stormBossPalette)
+        yildirimHaniB = buildBitmap(stormB, stormBossPalette)
+
+        // Region 8 Final Boss: ERLİK HAN (Sovereign of the Underworld, 24x22)
+        val erlikHanPalette = mapOf(
+            '.' to 0x00000000,
+            'K' to 0xFF040208.toInt(),
+            'D' to 0xFF14071F.toInt(),
+            'M' to 0xFF3B0764.toInt(),
+            'V' to 0xFF7E22CE.toInt(),
+            'R' to 0xFFBE123C.toInt(),
+            'L' to 0xFFFB7185.toInt(),
+            'G' to 0xFFF2C94C.toInt(),
+            'W' to 0xFFFEF08A.toInt(),
+            'B' to 0xFF92400E.toInt(),
+        )
+        val erlikHanRowsA = arrayOf(
+            "...KG..KGGWWGGK..GK.....",
+            "..KGLK.KGRGGRGK.KLGK....",
+            "..KGGK.KKGGGGKK.KGGK....",
+            "...KKK..KMMMMK..KKK..W..",
+            "....KMMKGLWWLGKMMK..WGL.",
+            "...KMMMVRRRRRRVMMMK.GCK.",
+            "..KDDMMMBGGGGMBMMDK.GRK.",
+            ".KDDMMMMMRRLLRMMMDK.GRK.",
+            ".KDDMMVVVMGGMVVVMDK.GRK.",
+            "KDDMRRVVVMWWMVVVRDK.GRK.",
+            "KDDMRVVVMMLLMMVVVDK.GRK.",
+            ".KDMMVVVMRRRMVVVMDK..K..",
+            ".KDDMMVVVMMMMVVVMDK.....",
+            "..KDDMMMVRRRRMMMDDK.....",
+            "...KDDMMMMMMMMMMDDK.....",
+            "...KDRRK.KDDK.KRRDK.....",
+            "..KDRRK..KGGK..KRRDK....",
+            "..KGGGK..KKKK..KGGGK....",
+            "..KKKKK........KKKKK....",
+        )
+        val erlikHanRowsB = arrayOf(
+            "...KG..KGGWWGGK..GK.....",
+            "..KGLK.KGRGGRGK.KLGK....",
+            "..KGGK.KKGGGGKK.KGGK....",
+            "...KKK..KMMMMK..KKK.W...",
+            "....KMMKGLWWLGKMMK.WGL..",
+            "...KMMMVRRRRRRVMMMKGCK..",
+            "..KDDMMMBGGGGMBMMDKGRK..",
+            ".KDDMMMMMRRLLRMMMDKGRK..",
+            "KDDMMMVVVMGGMVVVMDKGRK..",
+            "KDDMRRVVVMWWMVVVRDKGRK..",
+            ".KDMRVVVMMLLMMVVVDKGRK..",
+            ".KDMMVVVMRRRMVVVMDK.K...",
+            "..KDDMMVVMMMMVVMMDK.....",
+            "..KDDMMMVRRRRMMMDDK.....",
+            "...KDDMMMMMMMMMMDDK.....",
+            "...KDDK..KRRK..KDDK.....",
+            "...KRRK..KGGK..KRRK.....",
+            "...KGGK..KKKK..KGGK.....",
+            "...KKKK........KKKK.....",
+        )
+        erlikHanA = buildBitmap(erlikHanRowsA, erlikHanPalette)
+        erlikHanB = buildBitmap(erlikHanRowsB, erlikHanPalette)
 
         // XP Crystals
         gemTurquoise = buildBitmap(

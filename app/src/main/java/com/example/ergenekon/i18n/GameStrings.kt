@@ -133,6 +133,29 @@ data class GameStrings(
     val frostHoundLore: String,
     val steppeRaiderLore: String,
     val shadowWraithLore: String,
+    val ashStalkerLore: String,
+    val magmaBruteLore: String,
+    val emberWraithLore: String,
+    val mireLurkerLore: String,
+    val bogStalkerLore: String,
+    val plagueWraithLore: String,
+    val stormSentinelLore: String,
+    val skyRaiderLore: String,
+    val thunderSpiritLore: String,
+    val abyssGuardLore: String,
+    val soulDevourerLore: String,
+    val erliksChosenLore: String,
+    // Endgame Victory
+    val campaignVictoryTitle: String,
+    val campaignVictorySubtitle: String,
+    val replayFinalRegionButton: String,
+    val hallOfAncestorsButton: String,
+    val endgameTag: String,
+    val statBossesDefeated: String,
+    val statTotalSlain: String,
+    val statEvolutions: String,
+    val statRelicsFound: String,
+    val statAncestralLevel: String,
     // Pause
     val pausedTitle: String,
     val resumeButton: String,
@@ -191,6 +214,18 @@ data class GameStrings(
         EnemyType.FROST_HOUND -> if (language == AppLanguage.TR) "AYAZ KURDU" else "FROST HOUND"
         EnemyType.STEPPE_RAIDER -> if (language == AppLanguage.TR) "KIZIL AKINCI" else "STEPPE RAIDER"
         EnemyType.SHADOW_WRAITH -> if (language == AppLanguage.TR) "GÖLGE TAYFI" else "SHADOW WRAITH"
+        EnemyType.ASH_STALKER -> if (language == AppLanguage.TR) "KÜL AVCISI" else "ASH STALKER"
+        EnemyType.MAGMA_BRUTE -> if (language == AppLanguage.TR) "MAGMA DEVİ" else "MAGMA BRUTE"
+        EnemyType.EMBER_WRAITH -> if (language == AppLanguage.TR) "KOR HAYALETİ" else "EMBER WRAITH"
+        EnemyType.MIRE_LURKER -> if (language == AppLanguage.TR) "BATAK PUSU" else "MIRE LURKER"
+        EnemyType.BOG_STALKER -> if (language == AppLanguage.TR) "SAZLIK AVCISI" else "BOG STALKER"
+        EnemyType.PLAGUE_WRAITH -> if (language == AppLanguage.TR) "VEBA TAYFI" else "PLAGUE WRAITH"
+        EnemyType.STORM_SENTINEL -> if (language == AppLanguage.TR) "FIRTINA MUHAFIZI" else "STORM SENTINEL"
+        EnemyType.SKY_RAIDER -> if (language == AppLanguage.TR) "GÖK AKINCISI" else "SKY RAIDER"
+        EnemyType.THUNDER_SPIRIT -> if (language == AppLanguage.TR) "YILDIRIM RUHU" else "THUNDER SPIRIT"
+        EnemyType.ABYSS_GUARD -> if (language == AppLanguage.TR) "UÇURUM MUHAFIZI" else "ABYSS GUARD"
+        EnemyType.SOUL_DEVOURER -> if (language == AppLanguage.TR) "RUH YİYEN" else "SOUL DEVOURER"
+        EnemyType.ERLIKS_CHOSEN -> if (language == AppLanguage.TR) "ERLİK'İN SEÇKİNİ" else "ERLIK'S CHOSEN"
     }
 
     fun enemyLore(type: EnemyType): String = when (type) {
@@ -201,6 +236,18 @@ data class GameStrings(
         EnemyType.FROST_HOUND -> frostHoundLore
         EnemyType.STEPPE_RAIDER -> steppeRaiderLore
         EnemyType.SHADOW_WRAITH -> shadowWraithLore
+        EnemyType.ASH_STALKER -> ashStalkerLore
+        EnemyType.MAGMA_BRUTE -> magmaBruteLore
+        EnemyType.EMBER_WRAITH -> emberWraithLore
+        EnemyType.MIRE_LURKER -> mireLurkerLore
+        EnemyType.BOG_STALKER -> bogStalkerLore
+        EnemyType.PLAGUE_WRAITH -> plagueWraithLore
+        EnemyType.STORM_SENTINEL -> stormSentinelLore
+        EnemyType.SKY_RAIDER -> skyRaiderLore
+        EnemyType.THUNDER_SPIRIT -> thunderSpiritLore
+        EnemyType.ABYSS_GUARD -> abyssGuardLore
+        EnemyType.SOUL_DEVOURER -> soulDevourerLore
+        EnemyType.ERLIKS_CHOSEN -> erliksChosenLore
     }
 
     fun genericBossPhaseName(phase: Int): String = when (phase) {
@@ -413,6 +460,28 @@ data class GameStrings(
             frostHoundLore = "Swift glacial hunter stalking the snow-swept ruins of Frostbound Highlands.",
             steppeRaiderLore = "Fierce crimson vanguard spirit wielding scarred steppe war-blades.",
             shadowWraithLore = "Spectral sentinel of the Underworld bound to the will of Erlik.",
+            ashStalkerLore = "Cinder-coated wolf darting across the jagged slopes of the Ashen Mountains.",
+            magmaBruteLore = "Heavy obsidian colossus whose fractured armor bleeds molten stone.",
+            emberWraithLore = "Floating furnace-spirit drifting above smoking magma vents.",
+            mireLurkerLore = "Venomous scavenger emerging from sunken pools of the Forgotten Swamp.",
+            bogStalkerLore = "Moss-clad root hunter that drags trespassers beneath the reeds.",
+            plagueWraithLore = "Rot-bound phantom breathing clouds of ancient marsh miasma.",
+            stormSentinelLore = "Sky-forged guardian armored in conductive marble and gold.",
+            skyRaiderLore = "Lightning-fast spearman guarding the high ridges of the Sky Temple.",
+            thunderSpiritLore = "Crackling air elemental surging with storm static.",
+            abyssGuardLore = "Iron-crowned zealot sworn to protect Erlik's innermost gate.",
+            soulDevourerLore = "Crimson apparition that feeds on fading warrior spirits.",
+            erliksChosenLore = "Towering champion of the Underworld throne forged in shadow and gold.",
+            campaignVictoryTitle = "ANCIENT LANDS CONQUERED",
+            campaignVictorySubtitle = "All 8 Realms bow before the Last Alp!",
+            replayFinalRegionButton = "REPLAY FINAL REGION",
+            hallOfAncestorsButton = "HALL OF ANCESTORS",
+            endgameTag = "ENDGAME",
+            statBossesDefeated = "REALMS CLEARED",
+            statTotalSlain = "LIFETIME SLAIN",
+            statEvolutions = "EVOLUTIONS",
+            statRelicsFound = "RELICS",
+            statAncestralLevel = "ANCESTRAL LV",
             pausedTitle = "PAUSED",
             resumeButton = "RESUME",
             restartButton = "RISE AGAIN",
@@ -545,6 +614,28 @@ data class GameStrings(
             frostHoundLore = "Buzul Yaylası'nın donmuş harabelerinde avlanan çevik ayaz kurdu.",
             steppeRaiderLore = "Kızıl Bozkır'ın kırık sancakları arasında savaşan kızgın öncü ruh.",
             shadowWraithLore = "Yeraltı tapınağında Erlik'in iradesine bağlı gölge muhafız.",
+            ashStalkerLore = "Kül Dağları'nın sarp yamaçlarında hızla avlanan kor kürklü kurt.",
+            magmaBruteLore = "Çatlak zırhından erimiş taş sızan ağır obsidyen devi.",
+            emberWraithLore = "Dumanlı magma yarıklarının üzerinde süzülen ateş ruhu.",
+            mireLurkerLore = "Unutulmuş Bataklık'ın zehirli çukurlarından çıkan çevik leşçil.",
+            bogStalkerLore = "Yabancıları sazlıkların altına çeken yosun zırhlı kök avcısı.",
+            plagueWraithLore = "Kadim bataklık zehrini soluyan çürümüş hayalet.",
+            stormSentinelLore = "Yıldırım çeken mermer ve altınla zırhlanmış gök muhafızı.",
+            skyRaiderLore = "Göklerin Tahtı'nın yüksek geçitlerini koruyan çevik mızrakçı.",
+            thunderSpiritLore = "Fırtına elektriğiyle çatırdanarak süzülen hava ruhu.",
+            abyssGuardLore = "Erlik'in en iç kapısını korumaya yeminli demir taçlı muhafız.",
+            soulDevourerLore = "Sönen savaşçı ruhlarıyla beslenen kızıl tayf.",
+            erliksChosenLore = "Gölge ve altınla dövülmüş Yeraltı tahtının yüce şampiyonu.",
+            campaignVictoryTitle = "KADİM TOPRAKLAR FETHEDİLDİ",
+            campaignVictorySubtitle = "8 Diyarın tamamı Son Alp'in önünde eğildi!",
+            replayFinalRegionButton = "SON BÖLGEYİ TEKRARLA",
+            hallOfAncestorsButton = "ATALAR SALONU",
+            endgameTag = "FİNAL",
+            statBossesDefeated = "TEMİZLENEN DİYAR",
+            statTotalSlain = "TOPLAM LEŞ",
+            statEvolutions = "EVRİMLER",
+            statRelicsFound = "YADİGÂRLAR",
+            statAncestralLevel = "ATA SV",
             pausedTitle = "DURAKLATILDI",
             resumeButton = "DEVAM ET",
             restartButton = "YENİDEN DOĞ",

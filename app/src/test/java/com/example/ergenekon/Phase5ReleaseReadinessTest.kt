@@ -235,10 +235,10 @@ class Phase5ReleaseReadinessTest {
     @Test
     fun allFourRegionsHaveDistinctThemesHazardsAndBosses() {
         val regions = RegionCatalog.regions
-        assertEquals(4, regions.size)
-        assertEquals(4, regions.map { it.decorationTheme }.toSet().size)
-        assertEquals(4, regions.map { it.hazardConfig.kind }.toSet().size)
-        assertEquals(4, regions.map { it.bossProfile }.toSet().size)
+        assertEquals(8, regions.size)
+        assertEquals(8, regions.map { it.decorationTheme }.toSet().size)
+        assertEquals(8, regions.map { it.hazardConfig.kind }.toSet().size)
+        assertEquals(8, regions.map { it.bossProfile }.toSet().size)
         regions.forEach { region ->
             assertTrue(region.killTarget > 0)
             assertTrue(region.hazardConfig.telegraphSec >= 0.35f)

@@ -48,6 +48,9 @@ class HazardInstance {
     // DUST_FISSURE: bounded low-alpha dust haze (never obscures actors or telegraphs)
     var dustAlpha: Float = 0f
 
+    // Phase 9: SOUL_DRAIN_RING rotation angle for visual danger ring
+    var rotationAngle: Float = 0f
+
     val progress: Float
         get() = if (duration > 0f) (timer / duration).coerceIn(0f, 1f) else 0f
 
@@ -74,6 +77,7 @@ class HazardInstance {
         eruptionHasHit = false
         pulseRadius = 0f
         dustAlpha = 0f
+        rotationAngle = 0f
     }
 }
 
@@ -167,9 +171,9 @@ class HazardSystem(
                         h.timer = 0f
                         h.duration = config.activeSec
                         h.hasHitPlayer = false
-                        h.pulseRadius = if (h.kind == HazardKind.SHADOW_PULSE_ZONE) 12f else 0f
-                        h.dustAlpha = if (h.kind == HazardKind.DUST_FISSURE) MAX_DUST_ALPHA else 0f
-                        if (h.kind == HazardKind.FROZEN_PATCH_AND_ERUPTION) {
+                        h.pulseRadius = if (h.kind == HazardKind.SHADOW_PULSE_ZONE || h.kind == HazardKind.SOUL_DRAIN_RING) 12f else 0f
+                        h.dustAlpha = if (h.kind == HazardKind.DUST_FISSURE || h.kind == HazardKind.LAVA_FISSURE) MAX_DUST_ALPHA else 0f
+                        if (h.kind == HazardKind.FROZEN_PATCH_AND_ERUPTION || h.kind == HazardKind.POISON_POOL_AND_ROOTS) {
                             h.secondaryState = 0
                             h.secondaryTimer = 0f
                             h.secondaryDuration = (config.activeSec * 0.22f).coerceAtLeast(0.35f)
@@ -217,6 +221,49 @@ class HazardSystem(
                             val bandHalfWidth = 22f
                             val hitByWave = dist <= h.radius && kotlin.math.abs(dist - h.pulseRadius) <= bandHalfWidth + player.radius * 0.25f
                             if (hitByWave) {
+                                tryHitPlayerOnce(h, player)
+                            }
+                        }
+
+                        HazardKind.LAVA_FISSURE -> {
+                            // Volcanic fissure erupts with a single burst hit + brief ember haze & heat slow
+                            val fade = (1f - h.progress).coerceIn(0f, 1f)
+                            h.dustAlpha = (MAX_DUST_ALPHA * fade).coerceIn(0f, MAX_DUST_ALPHA)
+                            if (inside) {
+                                if (h.slowMultiplier < strongestSlow) strongestSlow = h.slowMultiplier
+                                tryHitPlayerOnce(h, player)
+                            }
+                        }
+
+                        HazardKind.POISON_POOL_AND_ROOTS -> {
+                            // Toxic pool slows gently (no spam ticks) + inner telegraphed grasping root burst
+                            if (inside && h.slowMultiplier < strongestSlow) {
+                                strongestSlow = h.slowMultiplier
+                            }
+                            updateIceEruption(h, dt, dist, player)
+                        }
+
+                        HazardKind.LIGHTNING_STRIKE_ZONE -> {
+                            // Sharp lightning strike burst once when telegraph finishes + brief static slow
+                            if (inside) {
+                                if (h.slowMultiplier < strongestSlow) strongestSlow = h.slowMultiplier
+                                if (h.timer <= 0.45f) {
+                                    tryHitPlayerOnce(h, player)
+                                }
+                            }
+                        }
+
+                        HazardKind.SOUL_DRAIN_RING -> {
+                            // Rotating crimson/violet danger ring sweeping outward with safe escape outside radius
+                            h.rotationAngle += dt * 3.4f
+                            val p = h.progress
+                            h.pulseRadius = (14f + (h.radius - 14f) * p).coerceIn(14f, h.radius)
+                            val bandHalfWidth = 22f
+                            if (inside && h.slowMultiplier < strongestSlow) {
+                                strongestSlow = h.slowMultiplier
+                            }
+                            val hitByRing = dist <= h.radius && kotlin.math.abs(dist - h.pulseRadius) <= bandHalfWidth + player.radius * 0.25f
+                            if (hitByRing) {
                                 tryHitPlayerOnce(h, player)
                             }
                         }

@@ -251,7 +251,13 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 }
 
                 // Record region completion, unlock next region, and grant first-clear reward STRICTLY ONCE
-                val baseReplayGold = (regionDef.chestWeights.goldMin + regionDef.chestWeights.goldMax) / 2
+                val isAlreadyCleared = _uiState.value.completedRegionIds.contains(clearedRegionId.code)
+                val avgChestGold = (regionDef.chestWeights.goldMin + regionDef.chestWeights.goldMax) / 2
+                val baseReplayGold = if (isAlreadyCleared) {
+                    kotlin.math.round(avgChestGold * 0.72f).toInt()
+                } else {
+                    avgChestGold
+                }
                 val goldMult = (engine.blessingSystem.modifiers.goldMult + engine.permanentModifiers.goldBonusPct)
                     .coerceIn(1f, 1.95f)
                 val replayBonusGold = kotlin.math.round(baseReplayGold * goldMult).toInt()
@@ -352,6 +358,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                         clearedStageItems = savedSnapshot,
                         clearedStageGold = clearOutcome.grantedGold,
                         clearedStageWasFirstClear = clearOutcome.isFirstClear,
+                        isCampaignFinalVictory = (clearedRegionId == RegionId.ERLIKIN_TAHTI),
                         pendingStageItemCount = 0,
                         mapChestToast = null,
                         runSummary = summary,
@@ -417,6 +424,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 clearedStageItems = emptyList(),
                 clearedStageGold = 0,
                 clearedStageWasFirstClear = false,
+                isCampaignFinalVictory = false,
                 pendingStageItemCount = 0,
                 ownedItemIds = committedOwnedIds,
                 equippedGear = committedEquippedGear,
@@ -450,11 +458,16 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 clearedStageItems = emptyList(),
                 clearedStageGold = 0,
                 clearedStageWasFirstClear = false,
+                isCampaignFinalVictory = false,
                 pendingStageItemCount = 0,
                 mapChestToast = null,
             )
         }
         syncHudNow()
+    }
+
+    fun replayFinalRegion() {
+        startGame(RegionId.ERLIKIN_TAHTI)
     }
 
     fun equipItem(item: GearItemDef) {
@@ -528,6 +541,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 mapChestToast = null,
                 clearedStageItems = emptyList(),
+                isCampaignFinalVictory = false,
                 pendingStageItemCount = 0,
                 ownedItemIds = committedOwnedIds,
                 equippedGear = committedEquippedGear,

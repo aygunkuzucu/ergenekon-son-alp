@@ -294,6 +294,22 @@ private val SIZE_DEMIR_KURT = IntSize(112, 94)
 private val SIZE_BUZUL_CADISI = IntSize(102, 102)
 private val SIZE_KIZIL_GULYABANI = IntSize(116, 100)
 private val SIZE_ERLIK_GOLGESI = IntSize(118, 108)
+private val SIZE_ASH_STALKER = IntSize(40, 40)
+private val SIZE_MAGMA_BRUTE = IntSize(58, 58)
+private val SIZE_EMBER_WRAITH = IntSize(44, 44)
+private val SIZE_MIRE_LURKER = IntSize(40, 40)
+private val SIZE_BOG_STALKER = IntSize(44, 44)
+private val SIZE_PLAGUE_WRAITH = IntSize(44, 44)
+private val SIZE_STORM_SENTINEL = IntSize(58, 58)
+private val SIZE_SKY_RAIDER = IntSize(46, 46)
+private val SIZE_THUNDER_SPIRIT = IntSize(46, 46)
+private val SIZE_ABYSS_GUARD = IntSize(48, 48)
+private val SIZE_SOUL_DEVOURER = IntSize(46, 46)
+private val SIZE_ERLIKS_CHOSEN = IntSize(60, 60)
+private val SIZE_KOR_EJDERHASI = IntSize(134, 96)
+private val SIZE_BATAKLIK_ANA = IntSize(118, 100)
+private val SIZE_YILDIRIM_HANI = IntSize(118, 100)
+private val SIZE_ERLIK_HAN = IntSize(132, 112)
 private val SIZE_PLAYER = IntSize(54, 54)
 private val SIZE_CHEST = IntSize(42, 32)
 private val SIZE_GOK_BLADE = IntSize(42, 22)
@@ -542,6 +558,110 @@ private fun DrawScope.drawArenaFloor(
                 }
             }
         }
+        DecorationTheme.VOLCANIC_MOUNTAINS -> {
+            val lavaSeam = Color(0x55F97316)
+            val ashCrack = Color(0xFF1C0C08)
+            val basaltHi = Color(0x2857362D)
+            for (ty in minTy..maxTy) {
+                for (tx in minTx..maxTx) {
+                    val h = tileHash(tx, ty)
+                    val hMod = h and 0xF
+                    val baseColor = when {
+                        hMod < 3 -> tileAccent
+                        (tx + ty) % 2 == 0 -> tileAlt
+                        else -> tileDark
+                    }
+                    val px = tx * tile
+                    val py = ty * tile
+                    drawRect(color = baseColor, topLeft = Offset(px, py), size = tileSize)
+                    drawRect(color = tileGrout, topLeft = Offset(px, py), size = groutH)
+                    drawRect(color = tileGrout, topLeft = Offset(px, py), size = groutV)
+                    drawLine(basaltHi, Offset(px + 2f, py + 2f), Offset(px + tile - 4f, py + 2f), 1.5f)
+                    if (hMod == 1 || hMod == 9) {
+                        drawLine(lavaSeam, Offset(px + 8f, py + 14f), Offset(px + tile - 10f, py + tile - 12f), 2.4f)
+                    } else if (hMod == 5 || hMod == 13) {
+                        drawLine(ashCrack, Offset(px + 14f, py + 8f), Offset(px + 36f, py + tile - 12f), 2.0f)
+                    }
+                }
+            }
+        }
+        DecorationTheme.FORGOTTEN_SWAMP -> {
+            val mireTint = Color(0x264D7C0F)
+            val reedShadow = Color(0xFF0E1D11)
+            for (ty in minTy..maxTy) {
+                for (tx in minTx..maxTx) {
+                    val h = tileHash(tx, ty)
+                    val hMod = h and 0xF
+                    val baseColor = when {
+                        hMod < 4 -> tileAccent
+                        (tx * 2 + ty) % 3 == 0 -> tileAlt
+                        else -> tileDark
+                    }
+                    val px = tx * tile
+                    val py = ty * tile
+                    drawRect(color = baseColor, topLeft = Offset(px, py), size = tileSize)
+                    drawRect(color = tileGrout, topLeft = Offset(px, py), size = groutH)
+                    drawRect(color = tileGrout, topLeft = Offset(px, py), size = groutV)
+                    if (hMod == 2 || hMod == 7) {
+                        drawOval(mireTint, Offset(px + 10f, py + 16f), Size(tile - 20f, tile - 28f))
+                    } else if (hMod == 11) {
+                        drawLine(reedShadow, Offset(px + 12f, py + 20f), Offset(px + tile - 12f, py + 38f), 2f)
+                    }
+                }
+            }
+        }
+        DecorationTheme.SKY_TEMPLE -> {
+            val marbleHi = Color(0x38E0F2FE)
+            val goldInlay = Color(0x2CFACC15)
+            for (ty in minTy..maxTy) {
+                for (tx in minTx..maxTx) {
+                    val h = tileHash(tx, ty)
+                    val hMod = h and 0xF
+                    val baseColor = when {
+                        (tx + ty) % 2 == 0 -> tileAlt
+                        hMod < 3 -> tileAccent
+                        else -> tileDark
+                    }
+                    val px = tx * tile
+                    val py = ty * tile
+                    drawRect(color = baseColor, topLeft = Offset(px, py), size = tileSize)
+                    drawRect(color = tileGrout, topLeft = Offset(px, py), size = groutH)
+                    drawRect(color = tileGrout, topLeft = Offset(px, py), size = groutV)
+                    drawLine(marbleHi, Offset(px + 6f, py + 6f), Offset(px + tile - 6f, py + 6f), 1.5f)
+                    if ((tx + ty) % 2 == 0 && hMod == 4) {
+                        drawRect(goldInlay, Offset(px + 12f, py + 12f), Size(tile - 24f, tile - 24f))
+                    }
+                }
+            }
+        }
+        DecorationTheme.ERLIK_CITADEL -> {
+            val bloodSeam = Color(0x38BE123C)
+            val goldEdge = Color(0x28F2C94C)
+            val inset = Color(0x550C0617)
+            for (ty in minTy..maxTy) {
+                for (tx in minTx..maxTx) {
+                    val h = tileHash(tx, ty)
+                    val hMod = h and 0xF
+                    val baseColor = when {
+                        (tx + ty) % 2 == 0 && hMod < 4 -> tileAccent
+                        (tx + ty) % 2 == 0 -> tileAlt
+                        else -> tileDark
+                    }
+                    val px = tx * tile
+                    val py = ty * tile
+                    drawRect(color = baseColor, topLeft = Offset(px, py), size = tileSize)
+                    drawRect(color = tileGrout, topLeft = Offset(px, py), size = groutH)
+                    drawRect(color = tileGrout, topLeft = Offset(px, py), size = groutV)
+                    if ((tx + ty) % 2 == 0) {
+                        drawRect(inset, Offset(px + 7f, py + 7f), Size(tile - 14f, tile - 14f))
+                        drawLine(goldEdge, Offset(px + 7f, py + 7f), Offset(px + tile - 7f, py + 7f), 1.5f)
+                    }
+                    if (hMod == 3 || hMod == 10) {
+                        drawLine(bloodSeam, Offset(px + 10f, py + tile * 0.5f), Offset(px + tile - 10f, py + tile * 0.5f), 2.2f)
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -697,6 +817,101 @@ private fun DrawScope.drawRegionalDecorations(
                         }
                     }
                 }
+                DecorationTheme.VOLCANIC_MOUNTAINS -> {
+                    when (roll) {
+                        0, 1 -> {
+                            // Smoking magma vent fissure
+                            val glow = 0.65f + 0.35f * sin(worldTime * 4.5f + (h and 0xF))
+                            drawOval(Color(0xFF1A0A06), Offset(px - 22f, py - 10f), Size(44f, 22f))
+                            drawOval(Color(0xFFEA580C).copy(alpha = 0.55f * glow), Offset(px - 14f, py - 6f), Size(28f, 14f))
+                            drawOval(Color(0xFFFACC15).copy(alpha = 0.72f * glow), Offset(px - 6f, py - 3f), Size(12f, 6f))
+                        }
+                        2 -> {
+                            // Jagged obsidian boulder with ember seam
+                            drawOval(COLOR_SHADOW_STRONG.copy(alpha = 0.5f), Offset(px - 20f, py + 6f), Size(40f, 14f))
+                            drawOval(Color(0xFF291A16), Offset(px - 18f, py - 14f), Size(36f, 28f))
+                            drawLine(Color(0xFFF97316).copy(alpha = 0.6f), Offset(px - 8f, py - 8f), Offset(px + 10f, py + 6f), 2.2f)
+                        }
+                        else -> {
+                            // Scorched ash crack cluster
+                            drawLine(Color(0xFF1C0C08), Offset(px - 22f, py + 4f), Offset(px + 20f, py - 6f), 3f)
+                            drawLine(Color(0x66EA580C), Offset(px - 16f, py + 2f), Offset(px + 14f, py - 4f), 1.4f)
+                        }
+                    }
+                }
+                DecorationTheme.FORGOTTEN_SWAMP -> {
+                    when (roll) {
+                        0, 1 -> {
+                            // Murky sunken swamp pool with toxic bubbles
+                            val bPulse = 0.55f + 0.45f * sin(worldTime * 3.2f + (h and 0xF))
+                            drawOval(Color(0x88142E1B), Offset(px - 24f, py - 12f), Size(48f, 24f))
+                            drawOval(Color(0x4484CC16), Offset(px - 16f, py - 7f), Size(32f, 14f))
+                            drawCircle(Color(0xFFA3E635).copy(alpha = 0.5f * bPulse), radius = 3.5f, center = Offset(px - 6f, py - 2f))
+                            drawCircle(Color(0xFFA3E635).copy(alpha = 0.4f * bPulse), radius = 2.4f, center = Offset(px + 8f, py + 3f))
+                        }
+                        2 -> {
+                            // Gnarled swamp cypress stump & hanging moss
+                            drawOval(COLOR_SHADOW.copy(alpha = 0.5f), Offset(px - 18f, py + 6f), Size(36f, 14f))
+                            drawLine(Color(0xFF3E2E1D), Offset(px, py + 12f), Offset(px - 2f, py - 24f), 8f, StrokeCap.Round)
+                            drawLine(Color(0xFF4D7C0F).copy(alpha = 0.8f), Offset(px - 14f, py - 14f), Offset(px + 14f, py - 12f), 5f, StrokeCap.Round)
+                        }
+                        else -> {
+                            // Glowing bog spore cluster
+                            drawCircle(Color(0xFF84CC16).copy(alpha = 0.25f), radius = 14f, center = Offset(px, py))
+                            drawCircle(Color(0xFFBEF264).copy(alpha = 0.65f), radius = 3.2f, center = Offset(px - 5f, py - 3f))
+                            drawCircle(Color(0xFF84CC16).copy(alpha = 0.6f), radius = 2.6f, center = Offset(px + 6f, py + 4f))
+                        }
+                    }
+                }
+                DecorationTheme.SKY_TEMPLE -> {
+                    when (roll) {
+                        0, 1 -> {
+                            // Fallen marble temple column with gold band
+                            drawOval(COLOR_SHADOW.copy(alpha = 0.35f), Offset(px - 20f, py + 6f), Size(40f, 12f))
+                            drawRect(Color(0xFF64748B), Offset(px - 12f, py - 18f), Size(24f, 30f))
+                            drawRect(Color(0xFFCBD5E1), Offset(px - 10f, py - 16f), Size(18f, 22f))
+                            drawLine(Color(0xFFFACC15).copy(alpha = 0.8f), Offset(px - 12f, py - 8f), Offset(px + 12f, py - 8f), 2.5f)
+                        }
+                        2 -> {
+                            // Etched storm conduit rune pad
+                            val pulse = 0.45f + 0.35f * sin(worldTime * 4.8f + (h and 0xF))
+                            drawCircle(Color(0xFF38BDF8).copy(alpha = 0.22f * pulse), radius = 20f, center = Offset(px, py))
+                            drawCircle(Color(0xFFE0F2FE).copy(alpha = 0.55f * pulse), radius = 14f, center = Offset(px, py), style = cache.stroke2)
+                            drawCircle(Color(0xFFFDE047).copy(alpha = 0.7f * pulse), radius = 4f, center = Offset(px, py))
+                        }
+                        else -> {
+                            // Carved wind-swept marble medallion shard
+                            drawLine(Color(0x55E0F2FE), Offset(px - 14f, py - 10f), Offset(px + 14f, py + 10f), 2f)
+                            drawLine(Color(0x44FACC15), Offset(px + 12f, py - 10f), Offset(px - 12f, py + 10f), 1.8f)
+                        }
+                    }
+                }
+                DecorationTheme.ERLIK_CITADEL -> {
+                    when (roll) {
+                        0, 1 -> {
+                            // Iron citadel monolith with crimson seal
+                            val glow = 0.55f + 0.35f * sin(worldTime * 4.2f + (h and 0xF))
+                            drawOval(COLOR_SHADOW_STRONG.copy(alpha = 0.6f), Offset(px - 18f, py + 6f), Size(36f, 14f))
+                            drawRect(Color(0xFF1F122B), Offset(px - 12f, py - 22f), Size(24f, 34f))
+                            drawLine(Color(0xFFF2C94C).copy(alpha = 0.75f), Offset(px - 12f, py - 22f), Offset(px + 12f, py - 22f), 2.5f)
+                            drawLine(Color(0xFFBE123C).copy(alpha = 0.8f * glow), Offset(px, py - 14f), Offset(px, py + 6f), 2.5f)
+                        }
+                        2 -> {
+                            // Soul brazier on obsidian plinth
+                            val pulse = 0.75f + 0.25f * sin(worldTime * 6.0f + (h and 0xF))
+                            drawCircle(Color(0xFFBE123C).copy(alpha = 0.16f * pulse), radius = 28f * pulse, center = Offset(px, py - 6f))
+                            drawRect(Color(0xFF1E1330), Offset(px - 10f, py - 2f), Size(20f, 12f))
+                            drawOval(Color(0xFFFB7185).copy(alpha = 0.82f * pulse), Offset(px - 6f, py - 18f * pulse), Size(12f, 18f * pulse))
+                            drawOval(Color(0xFFFDE047).copy(alpha = 0.85f * pulse), Offset(px - 3f, py - 12f * pulse), Size(6f, 9f * pulse))
+                        }
+                        else -> {
+                            // Golden-crimson imperial sigil etched into the floor
+                            val glow = 0.26f + 0.1f * sin(worldTime * 2.8f + (h and 0xF))
+                            drawCircle(Color(0xFFF2C94C).copy(alpha = glow), radius = 22f, center = Offset(px, py), style = cache.stroke2)
+                            drawCircle(Color(0xFFBE123C).copy(alpha = glow), radius = 12f, center = Offset(px, py), style = cache.stroke2)
+                        }
+                    }
+                }
             }
         }
     }
@@ -759,6 +974,31 @@ private fun DrawScope.drawRegionalAmbient(
                     val swayX = sin(worldTime * 1.8f + phase) * 14f
                     val alpha = ((1f - riseY / 120f) * 0.25f).coerceIn(0f, 0.25f)
                     drawCircle(COLOR_TEMPLE_RUNE.copy(alpha = alpha), radius = 3f, center = Offset(baseX + swayX, baseY - riseY))
+                }
+                DecorationTheme.VOLCANIC_MOUNTAINS -> {
+                    val riseY = ((worldTime * 42f + phase * 65f) % 140f)
+                    val swayX = sin(worldTime * 2.6f + phase) * 18f
+                    val alpha = ((1f - riseY / 140f) * 0.34f).coerceIn(0f, 0.34f)
+                    drawCircle(Color(0xFFFB923C).copy(alpha = alpha), radius = 2.8f, center = Offset(baseX + swayX, baseY - riseY))
+                }
+                DecorationTheme.FORGOTTEN_SWAMP -> {
+                    val driftX = sin(worldTime * 0.6f + phase) * 28f
+                    val driftY = cos(worldTime * 0.45f + phase) * 16f
+                    val alpha = (0.14f + 0.14f * sin(worldTime * 1.8f + phase)).coerceIn(0f, 0.28f)
+                    drawCircle(Color(0xFFA3E635).copy(alpha = alpha), radius = 3.2f, center = Offset(baseX + driftX, baseY + driftY))
+                }
+                DecorationTheme.SKY_TEMPLE -> {
+                    val driftX = ((worldTime * 72f + phase * 70f) % cell) - cell * 0.5f
+                    val driftY = sin(worldTime * 4.5f + phase) * 14f
+                    val alpha = (0.14f + 0.14f * sin(worldTime * 6.5f + phase)).coerceIn(0f, 0.28f)
+                    drawCircle(Color(0xFF7DD3FC).copy(alpha = alpha), radius = 2.4f, center = Offset(baseX + driftX, baseY + driftY))
+                }
+                DecorationTheme.ERLIK_CITADEL -> {
+                    val riseY = ((worldTime * 30f + phase * 55f) % 130f)
+                    val swayX = sin(worldTime * 2.1f + phase) * 16f
+                    val alpha = ((1f - riseY / 130f) * 0.30f).coerceIn(0f, 0.30f)
+                    val col = if ((h and 1) == 0) Color(0xFFFB7185) else Color(0xFFF2C94C)
+                    drawCircle(col.copy(alpha = alpha), radius = 2.8f, center = Offset(baseX + swayX, baseY - riseY))
                 }
             }
         }
@@ -874,12 +1114,20 @@ private fun DrawScope.drawLandmarks(
         DecorationTheme.FROST_HIGHLANDS -> Color(0x2438BDF8)
         DecorationTheme.CRIMSON_STEPPE -> COLOR_GLOW_BRAZIER_OUTER
         DecorationTheme.UNDERWORLD_TEMPLE -> Color(0x24A855F7)
+        DecorationTheme.VOLCANIC_MOUNTAINS -> Color(0x2AEF4444)
+        DecorationTheme.FORGOTTEN_SWAMP -> Color(0x2484CC16)
+        DecorationTheme.SKY_TEMPLE -> Color(0x2838BDF8)
+        DecorationTheme.ERLIK_CITADEL -> Color(0x28BE123C)
     }
     val brazierInner = when (region.decorationTheme) {
         DecorationTheme.DARK_FOREST -> Color(0x3D10B981)
         DecorationTheme.FROST_HIGHLANDS -> Color(0x3D7DD3FC)
         DecorationTheme.CRIMSON_STEPPE -> COLOR_GLOW_BRAZIER_INNER
         DecorationTheme.UNDERWORLD_TEMPLE -> Color(0x40C084FC)
+        DecorationTheme.VOLCANIC_MOUNTAINS -> Color(0x44FB923C)
+        DecorationTheme.FORGOTTEN_SWAMP -> Color(0x3DA3E635)
+        DecorationTheme.SKY_TEMPLE -> Color(0x44E0F2FE)
+        DecorationTheme.ERLIK_CITADEL -> Color(0x44FB7185)
     }
 
     // Braziers with zero-allocation concentric flicker glow themed per region
@@ -1068,6 +1316,50 @@ private fun DrawScope.drawEnemies(
                 sizePxH = SIZE_ERLIK_GOLGESI.height.toFloat()
                 shadowW = 84f
             }
+            activeBossProfile == BossProfile.KOR_EJDERHASI -> {
+                img = when {
+                    e.hitFlashTimer > 0.08f -> atlas.bossWhiteFlash
+                    frameToggle -> atlas.korEjderhasiA
+                    else -> atlas.korEjderhasiB
+                }
+                dstSize = SIZE_KOR_EJDERHASI
+                sizePxW = SIZE_KOR_EJDERHASI.width.toFloat()
+                sizePxH = SIZE_KOR_EJDERHASI.height.toFloat()
+                shadowW = 96f
+            }
+            activeBossProfile == BossProfile.BATAKLIK_ANA -> {
+                img = when {
+                    e.hitFlashTimer > 0.08f -> atlas.bossWhiteFlash
+                    frameToggle -> atlas.bataklikAnaA
+                    else -> atlas.bataklikAnaB
+                }
+                dstSize = SIZE_BATAKLIK_ANA
+                sizePxW = SIZE_BATAKLIK_ANA.width.toFloat()
+                sizePxH = SIZE_BATAKLIK_ANA.height.toFloat()
+                shadowW = 86f
+            }
+            activeBossProfile == BossProfile.YILDIRIM_HANI -> {
+                img = when {
+                    e.hitFlashTimer > 0.08f -> atlas.bossWhiteFlash
+                    frameToggle -> atlas.yildirimHaniA
+                    else -> atlas.yildirimHaniB
+                }
+                dstSize = SIZE_YILDIRIM_HANI
+                sizePxW = SIZE_YILDIRIM_HANI.width.toFloat()
+                sizePxH = SIZE_YILDIRIM_HANI.height.toFloat()
+                shadowW = 84f
+            }
+            activeBossProfile == BossProfile.ERLIK_HAN -> {
+                img = when {
+                    e.hitFlashTimer > 0.08f -> atlas.bossWhiteFlash
+                    frameToggle -> atlas.erlikHanA
+                    else -> atlas.erlikHanB
+                }
+                dstSize = SIZE_ERLIK_HAN
+                sizePxW = SIZE_ERLIK_HAN.width.toFloat()
+                sizePxH = SIZE_ERLIK_HAN.height.toFloat()
+                shadowW = 98f
+            }
             else -> {
                 val baseDstSize: IntSize
                 val baseSizePx: Float
@@ -1115,6 +1407,78 @@ private fun DrawScope.drawEnemies(
                         baseSizePx = 46f
                         baseShadowW = 26f
                     }
+                    EnemyType.ASH_STALKER -> {
+                        img = if (frameToggle) atlas.ashStalkerA else atlas.ashStalkerB
+                        baseDstSize = SIZE_ASH_STALKER
+                        baseSizePx = 40f
+                        baseShadowW = 28f
+                    }
+                    EnemyType.MAGMA_BRUTE -> {
+                        img = if (frameToggle) atlas.magmaBruteA else atlas.magmaBruteB
+                        baseDstSize = SIZE_MAGMA_BRUTE
+                        baseSizePx = 58f
+                        baseShadowW = 40f
+                    }
+                    EnemyType.EMBER_WRAITH -> {
+                        img = if (frameToggle) atlas.emberWraithA else atlas.emberWraithB
+                        baseDstSize = SIZE_EMBER_WRAITH
+                        baseSizePx = 44f
+                        baseShadowW = 24f
+                    }
+                    EnemyType.MIRE_LURKER -> {
+                        img = if (frameToggle) atlas.mireLurkerA else atlas.mireLurkerB
+                        baseDstSize = SIZE_MIRE_LURKER
+                        baseSizePx = 40f
+                        baseShadowW = 28f
+                    }
+                    EnemyType.BOG_STALKER -> {
+                        img = if (frameToggle) atlas.bogStalkerA else atlas.bogStalkerB
+                        baseDstSize = SIZE_BOG_STALKER
+                        baseSizePx = 44f
+                        baseShadowW = 30f
+                    }
+                    EnemyType.PLAGUE_WRAITH -> {
+                        img = if (frameToggle) atlas.plagueWraithA else atlas.plagueWraithB
+                        baseDstSize = SIZE_PLAGUE_WRAITH
+                        baseSizePx = 44f
+                        baseShadowW = 24f
+                    }
+                    EnemyType.STORM_SENTINEL -> {
+                        img = if (frameToggle) atlas.stormSentinelA else atlas.stormSentinelB
+                        baseDstSize = SIZE_STORM_SENTINEL
+                        baseSizePx = 58f
+                        baseShadowW = 40f
+                    }
+                    EnemyType.SKY_RAIDER -> {
+                        img = if (frameToggle) atlas.skyRaiderA else atlas.skyRaiderB
+                        baseDstSize = SIZE_SKY_RAIDER
+                        baseSizePx = 46f
+                        baseShadowW = 30f
+                    }
+                    EnemyType.THUNDER_SPIRIT -> {
+                        img = if (frameToggle) atlas.thunderSpiritA else atlas.thunderSpiritB
+                        baseDstSize = SIZE_THUNDER_SPIRIT
+                        baseSizePx = 46f
+                        baseShadowW = 26f
+                    }
+                    EnemyType.ABYSS_GUARD -> {
+                        img = if (frameToggle) atlas.abyssGuardA else atlas.abyssGuardB
+                        baseDstSize = SIZE_ABYSS_GUARD
+                        baseSizePx = 48f
+                        baseShadowW = 32f
+                    }
+                    EnemyType.SOUL_DEVOURER -> {
+                        img = if (frameToggle) atlas.soulDevourerA else atlas.soulDevourerB
+                        baseDstSize = SIZE_SOUL_DEVOURER
+                        baseSizePx = 46f
+                        baseShadowW = 26f
+                    }
+                    EnemyType.ERLIKS_CHOSEN -> {
+                        img = if (frameToggle) atlas.erliksChosenA else atlas.erliksChosenB
+                        baseDstSize = SIZE_ERLIKS_CHOSEN
+                        baseSizePx = 60f
+                        baseShadowW = 42f
+                    }
                 }
                 val bossScale = if (e.isBoss) 1.85f else 1f
                 dstSize = if (e.isBoss) {
@@ -1130,7 +1494,15 @@ private fun DrawScope.drawEnemies(
         val bossJumpHeight = if (e.isBoss && engine.bossController.activeBossId == e.id) {
             engine.bossController.attack.jumpHeight
         } else 0f
-        val floatOffset = if (!isCustomBoss && (e.type == EnemyType.ALKARISI || e.type == EnemyType.SHADOW_WRAITH)) {
+        val floatOffset = if (!isCustomBoss && (
+                e.type == EnemyType.ALKARISI ||
+                    e.type == EnemyType.SHADOW_WRAITH ||
+                    e.type == EnemyType.EMBER_WRAITH ||
+                    e.type == EnemyType.PLAGUE_WRAITH ||
+                    e.type == EnemyType.THUNDER_SPIRIT ||
+                    e.type == EnemyType.SOUL_DEVOURER
+                )
+        ) {
             sin(e.animTime * 1.4f) * 4f
         } else 0f
         val renderOffsetY = floatOffset - bossJumpHeight
@@ -1153,6 +1525,10 @@ private fun DrawScope.drawEnemies(
                 BossProfile.BUZUL_CADISI -> Color(0xFF38BDF8)
                 BossProfile.KIZIL_GULYABANI -> Color(0xFFDC2626)
                 BossProfile.ERLIK_GOLGESI -> Color(0xFFA855F7)
+                BossProfile.KOR_EJDERHASI -> Color(0xFFF97316)
+                BossProfile.BATAKLIK_ANA -> Color(0xFF84CC16)
+                BossProfile.YILDIRIM_HANI -> Color(0xFF38BDF8)
+                BossProfile.ERLIK_HAN -> Color(0xFFBE123C)
                 else -> Color(0xFFE11D48)
             }
             drawCircle(
@@ -1181,16 +1557,18 @@ private fun DrawScope.drawEnemies(
                     style = cache.stroke4,
                 )
             }
-            // Shadow of Erlik echo-linked invulnerable barrier
-            if (activeBossProfile == BossProfile.ERLIK_GOLGESI && engine.bossController.isInvulnerable) {
+            // Shadow of Erlik & Erlik Han echo-linked invulnerable barrier
+            if ((activeBossProfile == BossProfile.ERLIK_GOLGESI || activeBossProfile == BossProfile.ERLIK_HAN) && engine.bossController.isInvulnerable) {
                 val iPulse = 0.86f + 0.14f * sin(engine.worldTime * 12f)
+                val barrierFill = if (activeBossProfile == BossProfile.ERLIK_HAN) Color(0x33BE123C) else Color(0x33A855F7)
+                val barrierEdge = if (activeBossProfile == BossProfile.ERLIK_HAN) Color(0xFFFDE047) else Color(0xFFE9D5FF)
                 drawCircle(
-                    color = Color(0x33A855F7),
+                    color = barrierFill,
                     radius = e.radius * 1.85f * iPulse,
                     center = Offset(e.x, e.y + renderOffsetY),
                 )
                 drawCircle(
-                    color = Color(0xFFE9D5FF).copy(alpha = 0.90f),
+                    color = barrierEdge.copy(alpha = 0.90f),
                     radius = e.radius * 1.85f * iPulse,
                     center = Offset(e.x, e.y + renderOffsetY),
                     style = cache.stroke4,
@@ -1485,16 +1863,97 @@ private fun DrawScope.drawBossTelegraphs(engine: GameEngine, cache: RenderCache)
                     drawCircle(color = Color(0xFFA855F7).copy(alpha = 0.18f + 0.18f * p), radius = atk.currentRadius, center = center)
                     drawCircle(color = COLOR_ELITE_GOLD.copy(alpha = 0.88f), radius = atk.maxRadius, center = center, style = cache.stroke3)
                 }
+                BossAttackType.FIRE_BREATH_CONE -> {
+                    val startDeg = Math.toDegrees((atan2(atk.dirY, atk.dirX) - atk.arcHalfAngle).toDouble()).toFloat()
+                    val sweepDeg = Math.toDegrees((atk.arcHalfAngle * 2f).toDouble()).toFloat()
+                    drawArc(
+                        color = Color(0xFFEA580C).copy(alpha = 0.22f + 0.30f * p),
+                        startAngle = startDeg,
+                        sweepAngle = sweepDeg,
+                        useCenter = true,
+                        topLeft = Offset(boss.x - atk.maxRadius, boss.y - atk.maxRadius),
+                        size = Size(atk.maxRadius * 2f, atk.maxRadius * 2f),
+                    )
+                    drawArc(
+                        color = Color(0xFFFDE047).copy(alpha = 0.92f),
+                        startAngle = startDeg,
+                        sweepAngle = sweepDeg,
+                        useCenter = false,
+                        topLeft = Offset(boss.x - atk.maxRadius, boss.y - atk.maxRadius),
+                        size = Size(atk.maxRadius * 2f, atk.maxRadius * 2f),
+                        style = cache.stroke4,
+                    )
+                }
+                BossAttackType.LAVA_ERUPTION -> {
+                    val center = Offset(boss.x, boss.y)
+                    drawCircle(color = Color(0xFFEA580C).copy(alpha = 0.16f + 0.2f * p), radius = atk.currentRadius, center = center)
+                    drawCircle(color = Color(0xFFFACC15).copy(alpha = 0.85f), radius = atk.maxRadius, center = center, style = cache.stroke3)
+                }
+                BossAttackType.WING_SHOCKWAVE -> {
+                    val center = Offset(boss.x, boss.y)
+                    drawCircle(color = Color(0xFFDC2626).copy(alpha = 0.14f + 0.18f * p), radius = atk.maxRadius, center = center, style = cache.stroke3)
+                    drawCircle(color = Color(0xFFFB923C).copy(alpha = 0.88f), radius = atk.currentRadius, center = center, style = cache.stroke4)
+                }
+                BossAttackType.POISON_SPREAD -> {
+                    val angle = atan2(atk.dirY, atk.dirX)
+                    for (k in -2..2) {
+                        val a = angle + k * 0.22f
+                        drawLine(
+                            color = Color(0xFF84CC16).copy(alpha = 0.45f + 0.4f * p),
+                            start = Offset(boss.x, boss.y),
+                            end = Offset(boss.x + kotlin.math.cos(a) * 140f, boss.y + kotlin.math.sin(a) * 140f),
+                            strokeWidth = 3f,
+                        )
+                    }
+                }
+                BossAttackType.ROOT_IMPRISONMENT, BossAttackType.SWAMP_SUMMON -> {
+                    val target = Offset(atk.targetX, atk.targetY)
+                    drawCircle(color = Color(0xFF4D7C0F).copy(alpha = 0.18f + 0.22f * p), radius = atk.currentRadius, center = target)
+                    drawCircle(color = Color(0xFFBEF264).copy(alpha = 0.90f), radius = atk.maxRadius, center = target, style = cache.stroke4)
+                }
+                BossAttackType.LIGHTNING_STRIKE, BossAttackType.STORM_ULTIMATE -> {
+                    val center = Offset(atk.targetX, atk.targetY)
+                    drawCircle(color = Color(0xFF38BDF8).copy(alpha = 0.18f + 0.22f * p), radius = atk.currentRadius, center = center)
+                    drawCircle(color = Color(0xFFFDE047).copy(alpha = 0.92f), radius = atk.maxRadius, center = center, style = cache.stroke4)
+                }
+                BossAttackType.STORM_LANE -> {
+                    val endX = atk.originX + atk.dirX * atk.maxRadius
+                    val endY = atk.originY + atk.dirY * atk.maxRadius
+                    drawLine(
+                        color = Color(0xFF38BDF8).copy(alpha = 0.22f + 0.25f * p),
+                        start = Offset(atk.originX, atk.originY),
+                        end = Offset(endX, endY),
+                        strokeWidth = atk.laneHalfWidth * 2f,
+                        cap = StrokeCap.Butt,
+                    )
+                    drawLine(
+                        color = Color(0xFFFDE047).copy(alpha = 0.9f),
+                        start = Offset(atk.originX, atk.originY),
+                        end = Offset(endX, endY),
+                        strokeWidth = 3f,
+                    )
+                }
+                BossAttackType.SHADOW_CLONES, BossAttackType.SPECTRAL_GUARD_SUMMON -> {
+                    val center = Offset(boss.x, boss.y)
+                    drawCircle(color = Color(0xFFBE123C).copy(alpha = 0.18f + 0.2f * p), radius = atk.currentRadius, center = center)
+                    drawCircle(color = Color(0xFFF2C94C).copy(alpha = 0.9f), radius = atk.maxRadius, center = center, style = cache.stroke3)
+                }
+                BossAttackType.ARENA_JUDGMENT, BossAttackType.FINAL_CATACLYSM -> {
+                    val center = Offset(boss.x, boss.y)
+                    drawCircle(color = Color(0xFF9F1239).copy(alpha = 0.20f + 0.24f * p), radius = atk.currentRadius, center = center)
+                    drawCircle(color = Color(0xFFFDE047).copy(alpha = 0.92f), radius = atk.maxRadius, center = center, style = cache.stroke4)
+                }
                 BossAttackType.NONE -> Unit
             }
         }
         BossAttackState.ACTIVE -> {
             when (atk.type) {
-                BossAttackType.SHOCKWAVE -> {
+                BossAttackType.SHOCKWAVE, BossAttackType.WING_SHOCKWAVE -> {
+                    val isWing = atk.type == BossAttackType.WING_SHOCKWAVE
                     val fade = (1f - p * 0.75f).coerceIn(0f, 1f)
                     val center = Offset(atk.originX, atk.originY)
                     drawCircle(
-                        color = Color(0xFFE11D48).copy(alpha = 0.82f * fade),
+                        color = (if (isWing) Color(0xFFEA580C) else Color(0xFFE11D48)).copy(alpha = 0.82f * fade),
                         radius = atk.currentRadius,
                         center = center,
                         style = Stroke(width = DemirKurtConfig.SHOCKWAVE_RING_THICKNESS * (0.7f + 0.3f * fade)),
@@ -1507,22 +1966,11 @@ private fun DrawScope.drawBossTelegraphs(engine: GameEngine, cache: RenderCache)
                     )
                 }
                 BossAttackType.POUNCE -> {
-                    // Keep exact landing marker bright while Demir Kurt is airborne
                     val target = Offset(atk.targetX, atk.targetY)
-                    drawCircle(
-                        color = Color(0xFFE11D48).copy(alpha = 0.34f),
-                        radius = atk.maxRadius,
-                        center = target,
-                    )
-                    drawCircle(
-                        color = COLOR_ELITE_GOLD,
-                        radius = atk.maxRadius,
-                        center = target,
-                        style = cache.stroke4,
-                    )
+                    drawCircle(color = Color(0xFFE11D48).copy(alpha = 0.34f), radius = atk.maxRadius, center = target)
+                    drawCircle(color = COLOR_ELITE_GOLD, radius = atk.maxRadius, center = target, style = cache.stroke4)
                 }
                 BossAttackType.CHARGE -> {
-                    // Motion streak along locked lunge vector
                     drawLine(
                         color = Color(0x66FF4D6D),
                         start = Offset(atk.originX, atk.originY),
@@ -1536,6 +1984,52 @@ private fun DrawScope.drawBossTelegraphs(engine: GameEngine, cache: RenderCache)
                     drawCircle(color = Color(0xFFDC2626).copy(alpha = 0.22f + 0.22f * p), radius = atk.maxRadius, center = target)
                     drawCircle(color = COLOR_ELITE_GOLD, radius = atk.maxRadius, center = target, style = cache.stroke4)
                     drawCircle(color = Color(0xFFFB923C).copy(alpha = 0.45f), radius = atk.currentRadius, center = target)
+                }
+                BossAttackType.FIRE_BREATH_CONE -> {
+                    val startDeg = Math.toDegrees((atan2(atk.dirY, atk.dirX) - atk.arcHalfAngle).toDouble()).toFloat()
+                    val sweepDeg = Math.toDegrees((atk.arcHalfAngle * 2f).toDouble()).toFloat()
+                    val fade = (1f - p * 0.4f).coerceIn(0.4f, 1f)
+                    drawArc(
+                        color = Color(0xFFEA580C).copy(alpha = 0.62f * fade),
+                        startAngle = startDeg,
+                        sweepAngle = sweepDeg,
+                        useCenter = true,
+                        topLeft = Offset(boss.x - atk.maxRadius, boss.y - atk.maxRadius),
+                        size = Size(atk.maxRadius * 2f, atk.maxRadius * 2f),
+                    )
+                    drawArc(
+                        color = Color(0xFFFEF08A).copy(alpha = 0.90f * fade),
+                        startAngle = startDeg,
+                        sweepAngle = sweepDeg,
+                        useCenter = false,
+                        topLeft = Offset(boss.x - atk.maxRadius, boss.y - atk.maxRadius),
+                        size = Size(atk.maxRadius * 2f, atk.maxRadius * 2f),
+                        style = cache.stroke4,
+                    )
+                }
+                BossAttackType.STORM_LANE -> {
+                    val fade = (1f - p * 0.5f).coerceIn(0.35f, 1f)
+                    val endX = atk.originX + atk.dirX * atk.maxRadius
+                    val endY = atk.originY + atk.dirY * atk.maxRadius
+                    drawLine(
+                        color = Color(0xFF38BDF8).copy(alpha = 0.72f * fade),
+                        start = Offset(atk.originX, atk.originY),
+                        end = Offset(endX, endY),
+                        strokeWidth = atk.laneHalfWidth * 2f,
+                        cap = StrokeCap.Butt,
+                    )
+                    drawLine(
+                        color = Color.White.copy(alpha = 0.95f * fade),
+                        start = Offset(atk.originX, atk.originY),
+                        end = Offset(endX, endY),
+                        strokeWidth = 6f,
+                    )
+                }
+                BossAttackType.FINAL_CATACLYSM -> {
+                    val fade = (1f - p * 0.6f).coerceIn(0.25f, 1f)
+                    val center = Offset(atk.originX, atk.originY)
+                    drawCircle(color = Color(0xFFBE123C).copy(alpha = 0.68f * fade), radius = atk.currentRadius, center = center, style = cache.stroke6)
+                    drawCircle(color = Color(0xFFFDE047).copy(alpha = 0.92f * fade), radius = atk.currentRadius, center = center, style = cache.stroke4)
                 }
                 else -> Unit
             }
@@ -1747,6 +2241,104 @@ private fun DrawScope.drawRegionalHazards(engine: GameEngine, cache: RenderCache
                     else -> Unit
                 }
             }
+
+            HazardKind.LAVA_FISSURE -> {
+                val dx = kotlin.math.cos(h.rotationAngle) * h.radius
+                val dy = kotlin.math.sin(h.rotationAngle) * h.radius
+                when (h.state) {
+                    HazardState.TELEGRAPH -> {
+                        val pulse = 0.65f + 0.35f * sin(engine.worldTime * 16f + h.seed)
+                        drawCircle(color = Color(0xFFEA580C).copy(alpha = 0.14f + 0.14f * p), radius = h.radius, center = center)
+                        drawCircle(color = Color(0xFFFDE047).copy(alpha = 0.72f * pulse), radius = h.radius, center = center, style = cache.stroke2)
+                        drawLine(Color(0xFFFACC15).copy(alpha = 0.85f * pulse), Offset(h.x - dx, h.y - dy), Offset(h.x + dx, h.y + dy), 4f, StrokeCap.Round)
+                    }
+                    HazardState.ACTIVE -> {
+                        val fade = (1f - p * 0.3f).coerceIn(0.45f, 1f)
+                        drawCircle(color = Color(0xFF9A3412).copy(alpha = 0.34f * fade), radius = h.radius, center = center)
+                        drawCircle(color = Color(0xFFF97316).copy(alpha = 0.88f * fade), radius = h.radius, center = center, style = cache.stroke4)
+                        drawLine(Color(0xFFEA580C).copy(alpha = 0.92f * fade), Offset(h.x - dx, h.y - dy), Offset(h.x + dx, h.y + dy), 10f, StrokeCap.Round)
+                        drawLine(Color(0xFFFEF08A).copy(alpha = 0.95f * fade), Offset(h.x - dx * 0.85f, h.y - dy * 0.85f), Offset(h.x + dx * 0.85f, h.y + dy * 0.85f), 3.5f, StrokeCap.Round)
+                    }
+                    else -> Unit
+                }
+            }
+
+            HazardKind.POISON_POOL_AND_ROOTS -> {
+                val baseColor = Color(0xFF65A30D)
+                val edgeColor = Color(0xFFBEF264)
+                when (h.state) {
+                    HazardState.TELEGRAPH -> {
+                        val pulse = 0.6f + 0.4f * sin(engine.worldTime * 14f + h.seed)
+                        drawCircle(color = baseColor.copy(alpha = 0.14f + 0.12f * p), radius = h.radius * p, center = center)
+                        drawCircle(color = edgeColor.copy(alpha = 0.78f * pulse), radius = h.radius, center = center, style = cache.stroke2)
+                    }
+                    HazardState.ACTIVE -> {
+                        val fade = (1f - p * 0.25f).coerceIn(0.45f, 1f)
+                        drawCircle(color = baseColor.copy(alpha = 0.30f * fade), radius = h.radius, center = center)
+                        drawCircle(color = edgeColor.copy(alpha = 0.82f * fade), radius = h.radius, center = center, style = cache.stroke3)
+                        if (h.secondaryState == 1) {
+                            val ep = h.secondaryProgress
+                            drawCircle(color = Color(0xFFA3E635).copy(alpha = 0.18f + 0.2f * ep), radius = h.eruptionRadius * ep, center = center)
+                            drawCircle(color = Color(0xFFECFCCB).copy(alpha = 0.9f), radius = h.eruptionRadius, center = center, style = cache.stroke3)
+                        } else if (h.secondaryState == 2) {
+                            val bFade = (1f - h.secondaryProgress).coerceIn(0f, 1f)
+                            for (k in 0 until 6) {
+                                val c = HEX_COS[k]
+                                val s = HEX_SIN[k]
+                                drawLine(Color(0xFF422F1B).copy(alpha = 0.9f * bFade), center, Offset(h.x + c * h.eruptionRadius, h.y + s * h.eruptionRadius), 5f, StrokeCap.Round)
+                            }
+                        }
+                    }
+                    else -> Unit
+                }
+            }
+
+            HazardKind.LIGHTNING_STRIKE_ZONE -> {
+                val skyBlue = Color(0xFF38BDF8)
+                val boltYellow = Color(0xFFFDE047)
+                when (h.state) {
+                    HazardState.TELEGRAPH -> {
+                        val pulse = 0.65f + 0.35f * sin(engine.worldTime * 22f + h.seed)
+                        drawCircle(color = skyBlue.copy(alpha = 0.14f + 0.18f * p), radius = h.radius * p, center = center)
+                        drawCircle(color = boltYellow.copy(alpha = 0.85f * pulse), radius = h.radius, center = center, style = cache.stroke3)
+                    }
+                    HazardState.ACTIVE -> {
+                        val fade = (1f - p * 0.45f).coerceIn(0.3f, 1f)
+                        drawCircle(color = skyBlue.copy(alpha = 0.50f * fade), radius = h.radius, center = center)
+                        drawCircle(color = Color.White.copy(alpha = 0.95f * fade), radius = h.radius, center = center, style = cache.stroke6)
+                        drawLine(boltYellow.copy(alpha = 0.95f * fade), Offset(h.x - 10f, h.y - h.radius * 1.4f), Offset(h.x + 6f, h.y - h.radius * 0.2f), 5f, StrokeCap.Round)
+                        drawLine(Color.White.copy(alpha = 0.95f * fade), Offset(h.x + 6f, h.y - h.radius * 0.2f), center, 4f, StrokeCap.Round)
+                    }
+                    else -> Unit
+                }
+            }
+
+            HazardKind.SOUL_DRAIN_RING -> {
+                val crimson = Color(0xFFBE123C)
+                val gold = Color(0xFFF2C94C)
+                when (h.state) {
+                    HazardState.TELEGRAPH -> {
+                        val pulse = 0.65f + 0.35f * sin(engine.worldTime * 15f + h.seed)
+                        drawCircle(color = crimson.copy(alpha = 0.14f), radius = h.radius, center = center)
+                        drawCircle(color = gold.copy(alpha = 0.78f * pulse), radius = h.radius, center = center, style = cache.stroke3)
+                        val rIn = (h.radius * (1f - p)).coerceAtLeast(10f)
+                        drawCircle(color = Color(0xFFFB7185).copy(alpha = 0.75f), radius = rIn, center = center, style = cache.stroke2)
+                    }
+                    HazardState.ACTIVE -> {
+                        val fade = (1f - p * 0.3f).coerceIn(0.45f, 1f)
+                        drawCircle(color = crimson.copy(alpha = 0.18f * fade), radius = h.radius, center = center)
+                        drawCircle(color = gold.copy(alpha = 0.62f * fade), radius = h.radius, center = center, style = cache.stroke2)
+                        val ringR = h.pulseRadius.coerceIn(12f, h.radius)
+                        drawCircle(color = Color(0xFFFB7185).copy(alpha = 0.55f * fade), radius = ringR, center = center, style = cache.stroke6)
+                        drawCircle(color = gold.copy(alpha = 0.92f * fade), radius = ringR, center = center, style = cache.stroke3)
+                        val rx = kotlin.math.cos(h.rotationAngle) * h.radius
+                        val ry = kotlin.math.sin(h.rotationAngle) * h.radius
+                        drawCircle(gold.copy(alpha = 0.85f * fade), radius = 4f, center = Offset(h.x + rx, h.y + ry))
+                        drawCircle(gold.copy(alpha = 0.85f * fade), radius = 4f, center = Offset(h.x - rx, h.y - ry))
+                    }
+                    else -> Unit
+                }
+            }
         }
     }
 }
@@ -1776,6 +2368,51 @@ private fun DrawScope.drawBossZones(engine: GameEngine, cache: RenderCache) {
             }
             BossZoneKind.BURROW_RUMBLE -> {
                 drawCircle(color = Color(0xFFDC2626).copy(alpha = 0.30f), radius = z.radius, center = center, style = cache.stroke3)
+            }
+            BossZoneKind.LAVA_ERUPTION -> {
+                if (z.isTelegraphing) {
+                    drawCircle(color = Color(0xFFEA580C).copy(alpha = 0.18f + 0.25f * p), radius = z.radius * p, center = center)
+                    drawCircle(color = Color(0xFFFDE047).copy(alpha = 0.9f), radius = z.radius, center = center, style = cache.stroke3)
+                } else {
+                    val fade = (1f - p).coerceIn(0f, 1f)
+                    drawCircle(color = Color(0xFFEA580C).copy(alpha = 0.62f * fade), radius = z.radius, center = center)
+                    drawCircle(color = Color(0xFFFEF08A).copy(alpha = 0.95f * fade), radius = z.radius, center = center, style = cache.stroke4)
+                }
+            }
+            BossZoneKind.POISON_POOL -> {
+                val fade = (1f - p * 0.45f).coerceIn(0.35f, 1f)
+                drawCircle(color = Color(0xFF65A30D).copy(alpha = 0.34f * fade), radius = z.radius, center = center)
+                drawCircle(color = Color(0xFFBEF264).copy(alpha = 0.80f * fade), radius = z.radius, center = center, style = cache.stroke3)
+            }
+            BossZoneKind.ROOT_ZONE -> {
+                if (z.isTelegraphing) {
+                    drawCircle(color = Color(0xFF4D7C0F).copy(alpha = 0.2f + 0.22f * p), radius = z.radius * p, center = center)
+                    drawCircle(color = Color(0xFFA3E635).copy(alpha = 0.9f), radius = z.radius, center = center, style = cache.stroke3)
+                } else {
+                    val fade = (1f - p * 0.5f).coerceIn(0.3f, 1f)
+                    drawCircle(color = Color(0xFF3F6212).copy(alpha = 0.5f * fade), radius = z.radius, center = center)
+                    drawCircle(color = Color(0xFFBEF264).copy(alpha = 0.88f * fade), radius = z.radius, center = center, style = cache.stroke4)
+                }
+            }
+            BossZoneKind.LIGHTNING_MARKER -> {
+                if (z.isTelegraphing) {
+                    drawCircle(color = Color(0xFF38BDF8).copy(alpha = 0.16f + 0.26f * p), radius = z.radius * p, center = center)
+                    drawCircle(color = Color(0xFFFDE047).copy(alpha = 0.92f), radius = z.radius, center = center, style = cache.stroke3)
+                } else {
+                    val fade = (1f - p).coerceIn(0f, 1f)
+                    drawCircle(color = Color(0xFF38BDF8).copy(alpha = 0.65f * fade), radius = z.radius, center = center)
+                    drawCircle(color = Color.White.copy(alpha = 0.95f * fade), radius = z.radius, center = center, style = cache.stroke4)
+                }
+            }
+            BossZoneKind.CITADEL_JUDGMENT -> {
+                if (z.isTelegraphing) {
+                    drawCircle(color = Color(0xFFBE123C).copy(alpha = 0.18f + 0.24f * p), radius = z.radius * p, center = center)
+                    drawCircle(color = Color(0xFFF2C94C).copy(alpha = 0.94f), radius = z.radius, center = center, style = cache.stroke4)
+                } else {
+                    val fade = (1f - p).coerceIn(0f, 1f)
+                    drawCircle(color = Color(0xFFBE123C).copy(alpha = 0.64f * fade), radius = z.radius, center = center)
+                    drawCircle(color = Color(0xFFFDE047).copy(alpha = 0.95f * fade), radius = z.radius, center = center, style = cache.stroke4)
+                }
             }
         }
     }
@@ -2152,10 +2789,10 @@ private fun DrawScope.drawOrbitingBlades(engine: GameEngine, atlas: PixelSpriteA
         val angle = slot.orbitAngle + (TWO_PI * b / bladeCount)
         val bx = p.x + cos(angle) * orbitR
         val by = p.y + sin(angle) * orbitR
-        val tangentDeg = Math.toDegrees((angle + (PI * 0.5)).toDouble()).toFloat()
+        val tangentDeg = Math.toDegrees(angle + (PI * 0.5)).toFloat()
 
         // Motion arc trail behind each blade
-        val startDeg = Math.toDegrees((angle - 0.52f).toDouble()).toFloat()
+        val startDeg = Math.toDegrees(angle.toDouble() - 0.52).toFloat()
         drawArc(
             color = trailColor,
             startAngle = startDeg,

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -173,6 +174,7 @@ fun RegionSelectOverlay(
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .heightIn(min = 48.dp)
                         .clickable { onToggleCurses(!cursesEnabled) }
                         .testTag("regions_curse_toggle"),
                 ) {
@@ -406,23 +408,44 @@ private fun RegionCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
+                    if (region.id == RegionId.ERLIKIN_TAHTI) {
+                        Surface(
+                            shape = RoundedCornerShape(3.dp),
+                            color = Color(0xFFBE123C).copy(alpha = 0.28f),
+                            border = BorderStroke(1.dp, AntiqueGold.copy(alpha = 0.7f)),
+                        ) {
+                            Text(
+                                text = strings.endgameTag,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = AntiqueGold,
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
+                            )
+                        }
+                        Spacer(modifier = Modifier.size(3.dp))
+                    }
                     Text(
                         text = strings.regionDifficultyLabel,
                         style = MaterialTheme.typography.labelSmall,
                         color = MutedSteel,
                     )
-                    Spacer(modifier = Modifier.size(3.dp))
-                    repeat(4) { idx ->
-                        Icon(
-                            imageVector = Icons.Filled.Star,
-                            contentDescription = null,
-                            tint = if (idx < region.difficultyStars) {
-                                if (isUnlocked) AntiqueGold else MutedSteel.copy(alpha = 0.55f)
-                            } else {
-                                AbyssNight.copy(alpha = 0.7f)
-                            },
-                            modifier = Modifier.size(13.dp),
-                        )
+                    Spacer(modifier = Modifier.size(2.dp))
+                    val starCount = RegionCatalog.regions.maxOf { it.difficultyStars }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(1.dp),
+                    ) {
+                        repeat(starCount) { idx ->
+                            Icon(
+                                imageVector = Icons.Filled.Star,
+                                contentDescription = null,
+                                tint = if (idx < region.difficultyStars) {
+                                    if (isUnlocked) AntiqueGold else MutedSteel.copy(alpha = 0.55f)
+                                } else {
+                                    AbyssNight.copy(alpha = 0.7f)
+                                },
+                                modifier = Modifier.size(10.dp),
+                            )
+                        }
                     }
                 }
             }

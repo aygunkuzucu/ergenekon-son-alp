@@ -196,10 +196,26 @@ data class BestiaryStats(
     val frostHoundKills: Int = 0,
     val steppeRaiderKills: Int = 0,
     val shadowWraithKills: Int = 0,
+    val ashStalkerKills: Int = 0,
+    val magmaBruteKills: Int = 0,
+    val emberWraithKills: Int = 0,
+    val mireLurkerKills: Int = 0,
+    val bogStalkerKills: Int = 0,
+    val plagueWraithKills: Int = 0,
+    val stormSentinelKills: Int = 0,
+    val skyRaiderKills: Int = 0,
+    val thunderSpiritKills: Int = 0,
+    val abyssGuardKills: Int = 0,
+    val soulDevourerKills: Int = 0,
+    val erliksChosenKills: Int = 0,
 ) {
     val totalKills: Int
         get() = karaburaKills + alkarisiKills + gulyabaniKills +
-            rootStalkerKills + frostHoundKills + steppeRaiderKills + shadowWraithKills
+            rootStalkerKills + frostHoundKills + steppeRaiderKills + shadowWraithKills +
+            ashStalkerKills + magmaBruteKills + emberWraithKills +
+            mireLurkerKills + bogStalkerKills + plagueWraithKills +
+            stormSentinelKills + skyRaiderKills + thunderSpiritKills +
+            abyssGuardKills + soulDevourerKills + erliksChosenKills
 
     fun countFor(type: EnemyType): Int = when (type) {
         EnemyType.KARABURA -> karaburaKills
@@ -209,6 +225,18 @@ data class BestiaryStats(
         EnemyType.FROST_HOUND -> frostHoundKills
         EnemyType.STEPPE_RAIDER -> steppeRaiderKills
         EnemyType.SHADOW_WRAITH -> shadowWraithKills
+        EnemyType.ASH_STALKER -> ashStalkerKills
+        EnemyType.MAGMA_BRUTE -> magmaBruteKills
+        EnemyType.EMBER_WRAITH -> emberWraithKills
+        EnemyType.MIRE_LURKER -> mireLurkerKills
+        EnemyType.BOG_STALKER -> bogStalkerKills
+        EnemyType.PLAGUE_WRAITH -> plagueWraithKills
+        EnemyType.STORM_SENTINEL -> stormSentinelKills
+        EnemyType.SKY_RAIDER -> skyRaiderKills
+        EnemyType.THUNDER_SPIRIT -> thunderSpiritKills
+        EnemyType.ABYSS_GUARD -> abyssGuardKills
+        EnemyType.SOUL_DEVOURER -> soulDevourerKills
+        EnemyType.ERLIKS_CHOSEN -> erliksChosenKills
     }
 
     operator fun plus(other: BestiaryStats): BestiaryStats = BestiaryStats(
@@ -220,6 +248,18 @@ data class BestiaryStats(
         frostHoundKills = frostHoundKills + other.frostHoundKills,
         steppeRaiderKills = steppeRaiderKills + other.steppeRaiderKills,
         shadowWraithKills = shadowWraithKills + other.shadowWraithKills,
+        ashStalkerKills = ashStalkerKills + other.ashStalkerKills,
+        magmaBruteKills = magmaBruteKills + other.magmaBruteKills,
+        emberWraithKills = emberWraithKills + other.emberWraithKills,
+        mireLurkerKills = mireLurkerKills + other.mireLurkerKills,
+        bogStalkerKills = bogStalkerKills + other.bogStalkerKills,
+        plagueWraithKills = plagueWraithKills + other.plagueWraithKills,
+        stormSentinelKills = stormSentinelKills + other.stormSentinelKills,
+        skyRaiderKills = skyRaiderKills + other.skyRaiderKills,
+        thunderSpiritKills = thunderSpiritKills + other.thunderSpiritKills,
+        abyssGuardKills = abyssGuardKills + other.abyssGuardKills,
+        soulDevourerKills = soulDevourerKills + other.soulDevourerKills,
+        erliksChosenKills = erliksChosenKills + other.erliksChosenKills,
     )
 }
 
@@ -381,6 +421,59 @@ object GearCatalog {
             bonusMaxHp = 30f,
             bonusMoveSpeed = 18f,
             bonusPickupRadius = 56f,
+        ),
+        // Phase 9: Region 5-8 First-Clear Regional Rewards
+        GearItemDef(
+            id = "wpn_kul_ejder_kilici",
+            slot = GearSlot.WEAPON,
+            rarity = GearRarity.LEGENDARY,
+            nameTr = "Kor Ejder Kılıcı",
+            nameEn = "Cinder Wyrm Blade",
+            descTr = "Kül Dağları'nın lav ocağında dövülmüş kor çelik yatağan.",
+            descEn = "Magma-forged sabre tempered in the Ashen Mountains.",
+            shortCode = "KE",
+            bonusDamage = 17f,
+            bonusAttackSpeedPct = 0.12f,
+        ),
+        GearItemDef(
+            id = "tal_bataklik_muska",
+            slot = GearSlot.TALISMAN,
+            rarity = GearRarity.EPIC,
+            nameTr = "Bataklık Muskası",
+            nameEn = "Mire Ward Amulet",
+            descTr = "Unutulmuş Bataklık sislerinden koruyan kadim zümrüt tılsım.",
+            descEn = "Emerald charm shielding against forgotten swamp miasma.",
+            shortCode = "BM",
+            bonusMaxHp = 45f,
+            bonusMoveSpeed = 22f,
+            bonusPickupRadius = 55f,
+        ),
+        GearItemDef(
+            id = "arm_gok_zirhi",
+            slot = GearSlot.ARMOR,
+            rarity = GearRarity.LEGENDARY,
+            nameTr = "Fırtına Zırhı",
+            nameEn = "Stormforged Aegis",
+            descTr = "Göklerin Tahtı'ndan inme yıldırım rünlü göğüslük.",
+            descEn = "Thunder-etched breastplate forged atop the Throne of the Skies.",
+            shortCode = "FZ",
+            bonusDamage = 6f,
+            bonusMaxHp = 95f,
+            bonusMoveSpeed = 24f,
+        ),
+        GearItemDef(
+            id = "tal_erlik_tac_muhru",
+            slot = GearSlot.TALISMAN,
+            rarity = GearRarity.LEGENDARY,
+            nameTr = "Erlik Taç Mührü",
+            nameEn = "Crown Seal of Erlik",
+            descTr = "Yeraltı efendisinin tahtından alınan nihai egemenlik mührü.",
+            descEn = "Final sovereign seal claimed from the Throne of Erlik.",
+            shortCode = "EM",
+            bonusDamage = 14f,
+            bonusMaxHp = 60f,
+            bonusAttackSpeedPct = 0.12f,
+            bonusPickupRadius = 60f,
         ),
     )
 

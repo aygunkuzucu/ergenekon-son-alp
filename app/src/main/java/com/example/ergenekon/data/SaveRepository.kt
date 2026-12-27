@@ -148,6 +148,18 @@ class SaveRepository(context: Context) {
                 putInt(KEY_BESTIARY_FROST_HOUND, updated.bestiaryStats.frostHoundKills)
                 putInt(KEY_BESTIARY_STEPPE_RAIDER, updated.bestiaryStats.steppeRaiderKills)
                 putInt(KEY_BESTIARY_SHADOW_WRAITH, updated.bestiaryStats.shadowWraithKills)
+                putInt(KEY_BESTIARY_ASH_STALKER, updated.bestiaryStats.ashStalkerKills)
+                putInt(KEY_BESTIARY_MAGMA_BRUTE, updated.bestiaryStats.magmaBruteKills)
+                putInt(KEY_BESTIARY_EMBER_WRAITH, updated.bestiaryStats.emberWraithKills)
+                putInt(KEY_BESTIARY_MIRE_LURKER, updated.bestiaryStats.mireLurkerKills)
+                putInt(KEY_BESTIARY_BOG_STALKER, updated.bestiaryStats.bogStalkerKills)
+                putInt(KEY_BESTIARY_PLAGUE_WRAITH, updated.bestiaryStats.plagueWraithKills)
+                putInt(KEY_BESTIARY_STORM_SENTINEL, updated.bestiaryStats.stormSentinelKills)
+                putInt(KEY_BESTIARY_SKY_RAIDER, updated.bestiaryStats.skyRaiderKills)
+                putInt(KEY_BESTIARY_THUNDER_SPIRIT, updated.bestiaryStats.thunderSpiritKills)
+                putInt(KEY_BESTIARY_ABYSS_GUARD, updated.bestiaryStats.abyssGuardKills)
+                putInt(KEY_BESTIARY_SOUL_DEVOURER, updated.bestiaryStats.soulDevourerKills)
+                putInt(KEY_BESTIARY_ERLIKS_CHOSEN, updated.bestiaryStats.erliksChosenKills)
             }
         }
         return updated
@@ -188,16 +200,20 @@ class SaveRepository(context: Context) {
             }
         }
 
+        val achievedCampaignVictory = prev.meta.campaignVictoryAchieved || regionId == RegionId.ERLIKIN_TAHTI
         val updatedMeta = prev.meta.copy(
             totalGoldEarned = (prev.meta.totalGoldEarned + grantedGold).coerceAtLeast(prev.meta.totalGoldEarned),
+            campaignVictoryAchieved = achievedCampaignVictory,
         )
+        val reconciledRelics = MetaProgressionEngine.computeUnlockedRelics(updatedMeta, updatedCompleted)
+        val finalMeta = updatedMeta.copy(unlockedRelicIds = reconciledRelics)
         val updated = prev.copy(
             ownedItemIds = updatedOwned,
             unlockedRegionIds = updatedUnlocked,
             completedRegionIds = updatedCompleted,
             claimedFirstClearIds = updatedClaimed,
             gold = (prev.gold + grantedGold).coerceAtLeast(0),
-            meta = updatedMeta,
+            meta = finalMeta,
         )
         cachedRecord = updated
         runCatching {
@@ -208,6 +224,8 @@ class SaveRepository(context: Context) {
                 putString(KEY_CLAIMED_FIRST_CLEARS, updated.claimedFirstClearIds.joinToString(","))
                 putInt(KEY_GOLD, updated.gold)
                 putInt(KEY_META_GOLD_EARNED, updated.meta.totalGoldEarned)
+                putBoolean(KEY_META_CAMPAIGN_VICTORY, updated.meta.campaignVictoryAchieved)
+                putString(KEY_META_UNLOCKED_RELICS, updated.meta.unlockedRelicIds.joinToString(",") { it.name })
             }
         }
         return RegionClearOutcome(
@@ -465,7 +483,22 @@ class SaveRepository(context: Context) {
             frostHoundKills = readIntSafely(KEY_BESTIARY_FROST_HOUND, defaultValue = 0, minValue = 0),
             steppeRaiderKills = readIntSafely(KEY_BESTIARY_STEPPE_RAIDER, defaultValue = 0, minValue = 0),
             shadowWraithKills = readIntSafely(KEY_BESTIARY_SHADOW_WRAITH, defaultValue = 0, minValue = 0),
+            ashStalkerKills = readIntSafely(KEY_BESTIARY_ASH_STALKER, defaultValue = 0, minValue = 0),
+            magmaBruteKills = readIntSafely(KEY_BESTIARY_MAGMA_BRUTE, defaultValue = 0, minValue = 0),
+            emberWraithKills = readIntSafely(KEY_BESTIARY_EMBER_WRAITH, defaultValue = 0, minValue = 0),
+            mireLurkerKills = readIntSafely(KEY_BESTIARY_MIRE_LURKER, defaultValue = 0, minValue = 0),
+            bogStalkerKills = readIntSafely(KEY_BESTIARY_BOG_STALKER, defaultValue = 0, minValue = 0),
+            plagueWraithKills = readIntSafely(KEY_BESTIARY_PLAGUE_WRAITH, defaultValue = 0, minValue = 0),
+            stormSentinelKills = readIntSafely(KEY_BESTIARY_STORM_SENTINEL, defaultValue = 0, minValue = 0),
+            skyRaiderKills = readIntSafely(KEY_BESTIARY_SKY_RAIDER, defaultValue = 0, minValue = 0),
+            thunderSpiritKills = readIntSafely(KEY_BESTIARY_THUNDER_SPIRIT, defaultValue = 0, minValue = 0),
+            abyssGuardKills = readIntSafely(KEY_BESTIARY_ABYSS_GUARD, defaultValue = 0, minValue = 0),
+            soulDevourerKills = readIntSafely(KEY_BESTIARY_SOUL_DEVOURER, defaultValue = 0, minValue = 0),
+            erliksChosenKills = readIntSafely(KEY_BESTIARY_ERLIKS_CHOSEN, defaultValue = 0, minValue = 0),
         )
+
+        val migratedCampaignVictory = readBooleanSafely(KEY_META_CAMPAIGN_VICTORY, defaultValue = false) ||
+            completedSet.contains(RegionId.ERLIKIN_TAHTI.code)
 
         val baseMeta = MetaProgressionState(
             talentRanks = talentRanks,
@@ -484,6 +517,7 @@ class SaveRepository(context: Context) {
             totalGoldEarned = readIntSafely(KEY_META_GOLD_EARNED, defaultValue = 0, minValue = 0),
             totalGoldSpent = readIntSafely(KEY_META_GOLD_SPENT, defaultValue = 0, minValue = 0),
             achievementGoldClaimed = readIntSafely(KEY_META_ACHIEVEMENT_GOLD_CLAIMED, defaultValue = 0, minValue = 0),
+            campaignVictoryAchieved = migratedCampaignVictory,
         )
         // Reconcile relic unlocks for migrated older saves (e.g., already cleared regions)
         val reconciledRelics = MetaProgressionEngine.computeUnlockedRelics(baseMeta, completedSet)
@@ -640,6 +674,18 @@ class SaveRepository(context: Context) {
         internal const val KEY_BESTIARY_FROST_HOUND = "bestiary_frost_hound"
         internal const val KEY_BESTIARY_STEPPE_RAIDER = "bestiary_steppe_raider"
         internal const val KEY_BESTIARY_SHADOW_WRAITH = "bestiary_shadow_wraith"
+        internal const val KEY_BESTIARY_ASH_STALKER = "bestiary_ash_stalker"
+        internal const val KEY_BESTIARY_MAGMA_BRUTE = "bestiary_magma_brute"
+        internal const val KEY_BESTIARY_EMBER_WRAITH = "bestiary_ember_wraith"
+        internal const val KEY_BESTIARY_MIRE_LURKER = "bestiary_mire_lurker"
+        internal const val KEY_BESTIARY_BOG_STALKER = "bestiary_bog_stalker"
+        internal const val KEY_BESTIARY_PLAGUE_WRAITH = "bestiary_plague_wraith"
+        internal const val KEY_BESTIARY_STORM_SENTINEL = "bestiary_storm_sentinel"
+        internal const val KEY_BESTIARY_SKY_RAIDER = "bestiary_sky_raider"
+        internal const val KEY_BESTIARY_THUNDER_SPIRIT = "bestiary_thunder_spirit"
+        internal const val KEY_BESTIARY_ABYSS_GUARD = "bestiary_abyss_guard"
+        internal const val KEY_BESTIARY_SOUL_DEVOURER = "bestiary_soul_devourer"
+        internal const val KEY_BESTIARY_ERLIKS_CHOSEN = "bestiary_erliks_chosen"
         internal const val KEY_UNLOCKED_REGIONS = "unlocked_region_ids"
         internal const val KEY_COMPLETED_REGIONS = "completed_region_ids"
         internal const val KEY_CLAIMED_FIRST_CLEARS = "claimed_first_clear_ids"
@@ -658,5 +704,7 @@ class SaveRepository(context: Context) {
         internal const val KEY_META_GOLD_EARNED = "meta_total_gold_earned"
         internal const val KEY_META_GOLD_SPENT = "meta_total_gold_spent"
         internal const val KEY_META_ACHIEVEMENT_GOLD_CLAIMED = "meta_achievement_gold_claimed"
+        // Phase 9 endgame campaign flag
+        internal const val KEY_META_CAMPAIGN_VICTORY = "meta_campaign_victory"
     }
 }

@@ -23,7 +23,12 @@ enum class AchievementId(
     FIRST_CURSED_VICTORY(180, 1, unlockRelicId = RelicId.SHADOW_CROWN, accentHex = 0xFFC084FC),
     THREE_CURSED_VICTORIES(300, 3, accentHex = 0xFFA855F7),
     ALL_RELICS_UNLOCKED(250, RelicId.entries.size, accentHex = 0xFF22D3EE),
-    MASTER_OF_ERGENEKON(500, 9, accentHex = 0xFFF2C94C); // 4 regions + 5 weapon evolutions
+    MASTER_OF_ERGENEKON(500, 9, accentHex = 0xFFF2C94C), // 4 original regions + 5 weapon evolutions
+    ASHEN_MOUNTAINS_CLEARED(280, 1, unlockRelicId = RelicId.CINDER_HEART, accentHex = 0xFFFF6B35),
+    FORGOTTEN_SWAMP_CLEARED(320, 1, unlockRelicId = RelicId.SWAMP_CROWN, accentHex = 0xFF22C55E),
+    THRONE_OF_SKIES_CLEARED(380, 1, unlockRelicId = RelicId.THUNDER_SIGIL, accentHex = 0xFF38BDF8),
+    THRONE_OF_ERLIK_CLEARED(500, 1, unlockRelicId = RelicId.ERLIKS_EYE, accentHex = 0xFFDC2626),
+    CONQUEROR_OF_EIGHT_LANDS(800, 8, accentHex = 0xFFF2C94C);
 
     companion object {
         fun fromName(raw: String?): AchievementId? =
@@ -160,15 +165,50 @@ object AchievementCatalog {
             id = AchievementId.ALL_RELICS_UNLOCKED,
             titleEn = "All Relics Unlocked",
             titleTr = "Tüm Yadigârlar Açıldı",
-            descEn = "Unlock all 8 Ancient Relics.",
-            descTr = "8 Kadim Yadigârın tamamını aç.",
+            descEn = "Unlock all 12 Ancient Relics.",
+            descTr = "12 Kadim Yadigârın tamamını aç.",
         ),
         AchievementDefinition(
             id = AchievementId.MASTER_OF_ERGENEKON,
             titleEn = "Master of Ergenekon",
             titleTr = "Ergenekon Üstadı",
-            descEn = "Clear all 4 regions and evolve all 5 weapons.",
+            descEn = "Clear 4 regions and evolve all 5 weapons.",
             descTr = "4 bölgeyi tamamla ve 5 silahın tamamını evrimleştir.",
+        ),
+        AchievementDefinition(
+            id = AchievementId.ASHEN_MOUNTAINS_CLEARED,
+            titleEn = "Ashen Mountains Cleared",
+            titleTr = "Kül Dağları Fethedildi",
+            descEn = "Clear Region 5: Ashen Mountains.",
+            descTr = "5. Bölge Kül Dağları'nı temizle.",
+        ),
+        AchievementDefinition(
+            id = AchievementId.FORGOTTEN_SWAMP_CLEARED,
+            titleEn = "Forgotten Swamp Cleared",
+            titleTr = "Unutulmuş Bataklık Fethedildi",
+            descEn = "Clear Region 6: Forgotten Swamp.",
+            descTr = "6. Bölge Unutulmuş Bataklık'ı temizle.",
+        ),
+        AchievementDefinition(
+            id = AchievementId.THRONE_OF_SKIES_CLEARED,
+            titleEn = "Throne of the Skies Cleared",
+            titleTr = "Göklerin Tahtı Fethedildi",
+            descEn = "Clear Region 7: Throne of the Skies.",
+            descTr = "7. Bölge Göklerin Tahtı'nı temizle.",
+        ),
+        AchievementDefinition(
+            id = AchievementId.THRONE_OF_ERLIK_CLEARED,
+            titleEn = "Throne of Erlik Cleared",
+            titleTr = "Erlik'in Tahtı Fethedildi",
+            descEn = "Defeat Erlik Han in Region 8: Throne of Erlik.",
+            descTr = "8. Bölge Erlik'in Tahtı'nda Erlik Han'ı alt et.",
+        ),
+        AchievementDefinition(
+            id = AchievementId.CONQUEROR_OF_EIGHT_LANDS,
+            titleEn = "Conqueror of the Eight Lands",
+            titleTr = "Sekiz Diyarın Fatihi",
+            descEn = "Clear all 8 regions of the Ancient Lands campaign.",
+            descTr = "Kadim Topraklar seferindeki 8 bölgenin tamamını fethet.",
         ),
     )
 

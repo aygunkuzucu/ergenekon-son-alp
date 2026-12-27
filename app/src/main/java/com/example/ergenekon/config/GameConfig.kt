@@ -89,6 +89,82 @@ object GameConfig {
     const val SHADOW_WRAITH_RADIUS = 18f
     const val SHADOW_WRAITH_XP = 46
 
+    // Phase 9: Region 5 (Kül Dağları / Ashen Mountains) enemies
+    const val ASH_STALKER_HP = 122f
+    const val ASH_STALKER_SPEED = 128f
+    const val ASH_STALKER_DAMAGE = 23f
+    const val ASH_STALKER_RADIUS = 17f
+    const val ASH_STALKER_XP = 54
+
+    const val MAGMA_BRUTE_HP = 168f
+    const val MAGMA_BRUTE_SPEED = 90f
+    const val MAGMA_BRUTE_DAMAGE = 28f
+    const val MAGMA_BRUTE_RADIUS = 23f
+    const val MAGMA_BRUTE_XP = 64
+
+    const val EMBER_WRAITH_HP = 128f
+    const val EMBER_WRAITH_SPEED = 124f
+    const val EMBER_WRAITH_DAMAGE = 24f
+    const val EMBER_WRAITH_RADIUS = 18f
+    const val EMBER_WRAITH_XP = 58
+
+    // Region 6 (Unutulmuş Bataklık / Forgotten Swamp) enemies
+    const val MIRE_LURKER_HP = 138f
+    const val MIRE_LURKER_SPEED = 112f
+    const val MIRE_LURKER_DAMAGE = 25f
+    const val MIRE_LURKER_RADIUS = 18f
+    const val MIRE_LURKER_XP = 62
+
+    const val BOG_STALKER_HP = 152f
+    const val BOG_STALKER_SPEED = 126f
+    const val BOG_STALKER_DAMAGE = 26f
+    const val BOG_STALKER_RADIUS = 19f
+    const val BOG_STALKER_XP = 66
+
+    const val PLAGUE_WRAITH_HP = 142f
+    const val PLAGUE_WRAITH_SPEED = 122f
+    const val PLAGUE_WRAITH_DAMAGE = 27f
+    const val PLAGUE_WRAITH_RADIUS = 19f
+    const val PLAGUE_WRAITH_XP = 68
+
+    // Region 7 (Göklerin Tahtı / Throne of the Skies) enemies
+    const val STORM_SENTINEL_HP = 176f
+    const val STORM_SENTINEL_SPEED = 104f
+    const val STORM_SENTINEL_DAMAGE = 29f
+    const val STORM_SENTINEL_RADIUS = 21f
+    const val STORM_SENTINEL_XP = 74
+
+    const val SKY_RAIDER_HP = 156f
+    const val SKY_RAIDER_SPEED = 136f
+    const val SKY_RAIDER_DAMAGE = 28f
+    const val SKY_RAIDER_RADIUS = 18f
+    const val SKY_RAIDER_XP = 72
+
+    const val THUNDER_SPIRIT_HP = 148f
+    const val THUNDER_SPIRIT_SPEED = 130f
+    const val THUNDER_SPIRIT_DAMAGE = 30f
+    const val THUNDER_SPIRIT_RADIUS = 18f
+    const val THUNDER_SPIRIT_XP = 76
+
+    // Region 8 (Erlik'in Tahtı / Throne of Erlik) enemies
+    const val ABYSS_GUARD_HP = 210f
+    const val ABYSS_GUARD_SPEED = 108f
+    const val ABYSS_GUARD_DAMAGE = 32f
+    const val ABYSS_GUARD_RADIUS = 22f
+    const val ABYSS_GUARD_XP = 86
+
+    const val SOUL_DEVOURER_HP = 184f
+    const val SOUL_DEVOURER_SPEED = 132f
+    const val SOUL_DEVOURER_DAMAGE = 33f
+    const val SOUL_DEVOURER_RADIUS = 19f
+    const val SOUL_DEVOURER_XP = 88
+
+    const val ERLIKS_CHOSEN_HP = 228f
+    const val ERLIKS_CHOSEN_SPEED = 122f
+    const val ERLIKS_CHOSEN_DAMAGE = 35f
+    const val ERLIKS_CHOSEN_RADIUS = 21f
+    const val ERLIKS_CHOSEN_XP = 96
+
     // Experience progression curve
     const val XP_BASE_TO_LEVEL = 45
     const val XP_LEVEL_STEP = 28
