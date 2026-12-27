@@ -926,6 +926,50 @@ fun PauseOverlay(
                     formatTime(state.elapsedSeconds.toInt()),
                 )
 
+                if (state.activeBlessings.isNotEmpty() || state.activeSynergies.isNotEmpty()) {
+                    val isTr = strings.language == AppLanguage.TR
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = AbyssNight.copy(alpha = 0.72f),
+                        border = BorderStroke(1.dp, BronzeBorder.copy(alpha = 0.7f)),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            if (state.activeBlessings.isNotEmpty()) {
+                                Text(
+                                    text = if (isTr) "AKTİF LÜTUFLAR (${state.activeBlessings.size})" else "ACTIVE BLESSINGS (${state.activeBlessings.size})",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = AntiqueGold,
+                                )
+                                Text(
+                                    text = state.activeBlessings.joinToString(" • ") {
+                                        "${it.shortCode} ${it.rank}/${it.maxRank}"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = ParchmentWhite,
+                                )
+                            }
+                            if (state.activeSynergies.isNotEmpty()) {
+                                Text(
+                                    text = if (isTr) "SİNERJİLER:" else "SYNERGIES:",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TurquoiseGlow,
+                                )
+                                state.activeSynergies.forEach { syn ->
+                                    Text(
+                                        text = "✦ ${syn.displayName(strings.language)} — ${syn.displayBonus(strings.language)}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color(syn.accentHex),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 AudioToggleChip(
                     label = strings.sfxLabel,
                     enabled = state.soundEnabled,

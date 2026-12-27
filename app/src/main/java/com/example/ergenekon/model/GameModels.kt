@@ -1,6 +1,11 @@
 package com.example.ergenekon.model
 
 import androidx.compose.runtime.Immutable
+import com.example.ergenekon.engine.blessings.BlessingBadgeSnapshot
+import com.example.ergenekon.engine.blessings.BlessingOption
+import com.example.ergenekon.engine.blessings.SynergySnapshot
+import com.example.ergenekon.engine.curses.CursePhase
+import com.example.ergenekon.engine.curses.RegionCurseDef
 
 enum class AppLanguage(val code: String) {
     TR("tr"),
@@ -19,6 +24,7 @@ enum class GamePhase {
     MAIN_MENU,
     PLAYING,
     LEVEL_UP,
+    BLESSING_SELECT,
     CHEST_REWARD,
     STAGE_CLEAR,
     PAUSED,
@@ -211,6 +217,17 @@ data class GameUiState(
     val clearedStageGold: Int = 0,
     val clearedStageWasFirstClear: Boolean = false,
     val pendingStageItemCount: Int = 0,
+    // Phase 7: Ancient Blessings, Synergies & Optional Region Curses (run-scoped, never permanently saved)
+    val blessingChoices: List<BlessingOption> = emptyList(),
+    val activeBlessings: List<BlessingBadgeSnapshot> = emptyList(),
+    val activeSynergies: List<SynergySnapshot> = emptyList(),
+    val spiritShieldHp: Float = 0f,
+    val spiritShieldMaxHp: Float = 0f,
+    val wolfInstinctActive: Boolean = false,
+    val cursesEnabled: Boolean = false,
+    val activeCurse: RegionCurseDef? = null,
+    val cursePhase: CursePhase = CursePhase.INACTIVE,
+    val curseWarningTimer: Float = 0f,
 )
 
 data class ArenaBrazier(

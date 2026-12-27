@@ -53,7 +53,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.ergenekon.engine.blessings.BlessingBadgeSnapshot
+import com.example.ergenekon.engine.curses.CursePhase
 import com.example.ergenekon.i18n.LocalGameStrings
+import com.example.ergenekon.model.AppLanguage
 import com.example.ergenekon.model.GameUiState
 import com.example.ergenekon.model.MapChestLootSnapshot
 import com.example.ergenekon.model.PassiveBadgeSnapshot
@@ -232,6 +235,36 @@ fun GameHud(
                         style = MaterialTheme.typography.labelSmall,
                         color = MutedSteel,
                     )
+                    if (state.spiritShieldMaxHp > 0f) {
+                        Surface(
+                            shape = RoundedCornerShape(3.dp),
+                            color = Color(0xFF0C4A6E).copy(alpha = 0.85f),
+                            border = BorderStroke(1.dp, Color(0xFF7DD3FC)),
+                            modifier = Modifier.testTag("hud_spirit_shield"),
+                        ) {
+                            Text(
+                                text = "⛨ ${state.spiritShieldHp.roundToInt()}/${state.spiritShieldMaxHp.roundToInt()}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFFE0F2FE),
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                            )
+                        }
+                    }
+                    if (state.wolfInstinctActive) {
+                        Surface(
+                            shape = RoundedCornerShape(3.dp),
+                            color = Color(0xFF064E3B).copy(alpha = 0.85f),
+                            border = BorderStroke(1.dp, Color(0xFF34D399)),
+                            modifier = Modifier.testTag("hud_wolf_instinct"),
+                        ) {
+                            Text(
+                                text = if (strings.language == AppLanguage.TR) "HIZ+" else "SPD+",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFF34D399),
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                            )
+                        }
+                    }
                 }
             }
 
@@ -324,6 +357,31 @@ fun GameHud(
                         ) {
                             state.passives.forEach { badge ->
                                 PassiveBadgeChip(badge)
+                            }
+                        }
+                    }
+                    if (state.activeBlessings.isNotEmpty() || state.activeSynergies.isNotEmpty()) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            state.activeBlessings.forEach { badge ->
+                                BlessingBadgeChip(badge)
+                            }
+                            if (state.activeSynergies.isNotEmpty()) {
+                                Surface(
+                                    shape = RoundedCornerShape(4.dp),
+                                    color = AntiqueGold.copy(alpha = 0.16f),
+                                    border = BorderStroke(1.dp, AntiqueGold),
+                                    modifier = Modifier.testTag("hud_synergy_count"),
+                                ) {
+                                    Text(
+                                        text = "✦ ${state.activeSynergies.size}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = AntiqueGold,
+                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                                    )
+                                }
                             }
                         }
                     }
@@ -622,6 +680,48 @@ fun GameHud(
             }
         }
 
+        // Region Curse warning banner or active compact indicator
+        val activeCurse = state.activeCurse
+        if (activeCurse != null && state.cursePhase == CursePhase.WARNING) {
+            Spacer(modifier = Modifier.height(6.dp))
+            val curseColor = Color(activeCurse.accentHex)
+            Surface(
+                shape = RoundedCornerShape(6.dp),
+                color = AbyssNight.copy(alpha = 0.94f),
+                border = BorderStroke(1.5.dp, curseColor),
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .testTag("hud_curse_warning_banner"),
+            ) {
+                Text(
+                    text = "⚠ ${activeCurse.displayWarning(strings.language)} • %.1fs".format(state.curseWarningTimer),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = curseColor,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                )
+            }
+        } else if (activeCurse != null && state.cursePhase == CursePhase.ACTIVE) {
+            Spacer(modifier = Modifier.height(4.dp))
+            val curseColor = Color(activeCurse.accentHex)
+            Surface(
+                shape = RoundedCornerShape(4.dp),
+                color = AbyssNight.copy(alpha = 0.84f),
+                border = BorderStroke(1.dp, curseColor.copy(alpha = 0.78f)),
+                modifier = Modifier
+                    .align(Alignment.Start)
+                    .testTag("hud_curse_active_badge"),
+            ) {
+                Text(
+                    text = "☠ ${activeCurse.displayName(strings.language)}: ${activeCurse.displayDesc(strings.language)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = curseColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                )
+            }
+        }
+
         // Non-blocking toast banner when a random map supply chest is opened
         val mapChestToast = state.mapChestToast
         if (mapChestToast != null) {
@@ -875,6 +975,35 @@ private fun PassiveBadgeChip(badge: PassiveBadgeSnapshot) {
                 text = "${badge.level}",
                 style = MaterialTheme.typography.labelSmall,
                 color = MutedSteel,
+            )
+        }
+    }
+}
+
+@Composable
+private fun BlessingBadgeChip(badge: BlessingBadgeSnapshot) {
+    val accent = Color(badge.accentHex)
+    Surface(
+        shape = RoundedCornerShape(4.dp),
+        color = MidnightStone.copy(alpha = 0.90f),
+        border = BorderStroke(1.dp, Color(badge.rarity.accentHex)),
+        modifier = Modifier.testTag("hud_blessing_${badge.id.name.lowercase()}"),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Icon(
+                imageVector = blessingIcon(badge.id),
+                contentDescription = badge.shortCode,
+                tint = accent,
+                modifier = Modifier.size(11.dp),
+            )
+            Text(
+                text = "${badge.rank}",
+                style = MaterialTheme.typography.labelSmall,
+                color = ParchmentWhite,
             )
         }
     }

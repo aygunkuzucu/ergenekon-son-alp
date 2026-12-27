@@ -3,10 +3,13 @@ package com.example.ergenekon.engine
 import androidx.compose.ui.graphics.Color
 import com.example.ergenekon.audio.SoundPlayer
 import com.example.ergenekon.config.GameConfig
+import com.example.ergenekon.engine.blessings.BlessingOption
+import com.example.ergenekon.engine.blessings.BlessingSystem
 import com.example.ergenekon.engine.boss.BossCallbacks
 import com.example.ergenekon.engine.boss.BossController
 import com.example.ergenekon.engine.boss.BossPhase
 import com.example.ergenekon.engine.boss.DemirKurtConfig
+import com.example.ergenekon.engine.curses.RegionCurseSystem
 import com.example.ergenekon.engine.hazards.HazardCallbacks
 import com.example.ergenekon.engine.hazards.HazardSystem
 import com.example.ergenekon.engine.weapons.WeaponManager
@@ -53,6 +56,13 @@ class GameEngine(
     val hazardSystem = HazardSystem(random = random)
     val combatSystem = CombatSystem(random = random)
     val experienceSystem = ExperienceSystem(random = random)
+    val blessingSystem = BlessingSystem(random = random)
+    val regionCurseSystem = RegionCurseSystem()
+    var blessingMilestonesEnabled: Boolean = true
+    var cursesEnabled: Boolean = false
+        private set
+    private var lastOfferedBlessingLevel: Int = 0
+    private var currentEquippedGear: EquippedGear = EquippedGear()
 
     val enemyPool = ObjectPool(GameConfig.MAX_ACTIVE_ENEMIES) { EnemyEntity() }
     val gemPool = ObjectPool(GameConfig.MAX_ACTIVE_GEMS) { XpGem() }
@@ -150,6 +160,8 @@ class GameEngine(
         private set
     var pendingChoices: List<UpgradeOption> = emptyList()
         private set
+    var pendingBlessingChoices: List<BlessingOption> = emptyList()
+        private set
     var pendingChestReward: ChestRewardSnapshot? = null
         private set
 
@@ -167,6 +179,7 @@ class GameEngine(
     private var onChestRewardCallback: ((reward: ChestRewardSnapshot) -> Unit)? = null
     private var onMapChestLootCallback: ((loot: MapChestLootSnapshot) -> Unit)? = null
     private var onStageClearCallback: ((stageNumber: Int) -> Unit)? = null
+    private var onBlessingSelectCallback: ((choices: List<BlessingOption>) -> Unit)? = null
     private var gameOverDispatched: Boolean = false
 
     // Pre-allocated callbacks object to avoid allocating every frame inside step()
@@ -174,6 +187,7 @@ class GameEngine(
         onEnemyHit = { soundEngine.playHit() },
         onEnemyKilled = { soundEngine.playKill() },
         onPlayerHurt = {
+            blessingSystem.onPlayerDamaged(player)
             soundEngine.playHurt()
             triggerImpactFlash(COLOR_CRIMSON, 0.32f)
         },
@@ -200,6 +214,11 @@ class GameEngine(
         comboDamageMultiplier = { comboDamageMultiplier },
         bossIgnoreDamage = { enemy -> bossController.shouldIgnoreDamage(enemy) },
         bossShieldAbsorb = { enemy, dmg -> bossController.absorbShieldDamage(enemy, dmg) },
+        critChanceBonus = { blessingSystem.modifiers.critChanceBonus },
+        globalDamageMultiplier = { blessingSystem.modifiers.globalDamageMult },
+        woundedDamageBonus = { blessingSystem.modifiers.woundedDamageBonus },
+        slowedDamageBonus = { blessingSystem.modifiers.slowedDamageBonus },
+        enemyContactDamageMultiplier = { regionCurseSystem.enemyDamageMultiplier },
     )
 
     init {
@@ -233,6 +252,7 @@ class GameEngine(
                     crit = true,
                     random = random,
                 )
+                blessingSystem.onPlayerDamaged(player)
                 soundEngine.playHurt()
                 triggerImpactFlash(COLOR_CRIMSON, 0.28f)
                 screenShake = maxOf(screenShake, 5.5f)
@@ -351,6 +371,7 @@ class GameEngine(
                     size = 5.5f,
                     random = random,
                 )
+                blessingSystem.onPlayerDamaged(player)
                 soundEngine.playHurt()
                 triggerImpactFlash(COLOR_CRIMSON, 0.36f)
             }
@@ -523,7 +544,9 @@ class GameEngine(
     }
 
     fun setEquippedGear(equipped: EquippedGear) {
+        currentEquippedGear = equipped
         equippedBonuses = equipped.computeBonuses()
+        syncBlessingModifiers()
     }
 
     /**
@@ -532,8 +555,10 @@ class GameEngine(
      */
     fun applyLiveGearChange(newEquipped: EquippedGear) {
         val oldB = equippedBonuses
+        currentEquippedGear = newEquipped
         val newB = newEquipped.computeBonuses()
         equippedBonuses = newB
+        syncBlessingModifiers()
 
         val deltaDmg = newB.bonusDamage - oldB.bonusDamage
         if (deltaDmg != 0f) {
@@ -558,6 +583,26 @@ class GameEngine(
         if (deltaPull != 0f) {
             player.pickupRadius = (player.pickupRadius + deltaPull).coerceIn(60f, 280f)
         }
+    }
+
+    /**
+     * Recomputes Ancient Blessing bonuses & real synergies and pushes scalar floats
+     * to WeaponManager, ExperienceSystem, and PlayerEntity (zero per-frame allocation).
+     */
+    fun syncBlessingModifiers() {
+        blessingSystem.recompute(player, weaponManager, currentEquippedGear)
+        val m = blessingSystem.modifiers
+        weaponManager.globalDamageMultiplier = m.globalDamageMult
+        weaponManager.cooldownMultiplier = m.cooldownMult
+        weaponManager.chainDamageMultiplier = m.chainDamageMult
+        weaponManager.chainRangeMultiplier = m.chainRangeMult
+        weaponManager.woundedDamageBonus = m.woundedDamageBonus
+        weaponManager.slowedDamageBonus = m.slowedDamageBonus
+        experienceSystem.xpGainMultiplier = m.xpMult
+    }
+
+    fun setCursesEnabled(enabled: Boolean) {
+        cursesEnabled = enabled
     }
 
     fun setOwnedItemIds(ids: Set<String>) {
@@ -652,15 +697,21 @@ class GameEngine(
         onChestReward: (reward: ChestRewardSnapshot) -> Unit = {},
         onMapChestLoot: (loot: MapChestLootSnapshot) -> Unit = {},
         onStageClear: (stageNumber: Int) -> Unit = {},
+        onBlessingSelect: (choices: List<BlessingOption>) -> Unit = {},
     ) {
         onGameOverCallback = onGameOver
         onLevelUpCallback = onLevelUp
         onChestRewardCallback = onChestReward
         onMapChestLootCallback = onMapChestLoot
         onStageClearCallback = onStageClear
+        onBlessingSelectCallback = onBlessingSelect
     }
 
-    fun startNewRun(startRegion: RegionId = RegionId.KARA_ORMAN) {
+    fun startNewRun(
+        startRegion: RegionId = RegionId.KARA_ORMAN,
+        enableCurses: Boolean = cursesEnabled,
+    ) {
+        cursesEnabled = enableCurses
         currentStage = startRegion.stageNumber
         stageKills = 0
         bossSpawned = false
@@ -676,6 +727,10 @@ class GameEngine(
         bossController.reset()
         hazardSystem.reset()
         experienceSystem.reset()
+        blessingSystem.resetRun()
+        lastOfferedBlessingLevel = 0
+        syncBlessingModifiers()
+        regionCurseSystem.startForRegion(startRegion, cursesEnabled, player)
         applyEquippedGearBonuses()
         mapChestSystem.reset(player.x, player.y)
         enemyPool.releaseAll()
@@ -706,6 +761,7 @@ class GameEngine(
         moveInputX = 0f
         moveInputY = 0f
         pendingChoices = emptyList()
+        pendingBlessingChoices = emptyList()
         pendingChestReward = null
         gameOverDispatched = false
         phase = GamePhase.PLAYING
@@ -730,6 +786,9 @@ class GameEngine(
         stageClearPending = false
         bossController.reset()
         hazardSystem.reset()
+        blessingSystem.resetStageTimers(player)
+        syncBlessingModifiers()
+        regionCurseSystem.startForRegion(currentRegion.id, cursesEnabled, player)
 
         enemyPool.releaseAll()
         gemPool.releaseAll()
@@ -751,6 +810,7 @@ class GameEngine(
         moveInputX = 0f
         moveInputY = 0f
         pendingChoices = emptyList()
+        pendingBlessingChoices = emptyList()
         pendingChestReward = null
         mapChestSystem.reset(0f, 0f)
         phase = GamePhase.PLAYING
@@ -821,6 +881,7 @@ class GameEngine(
         weaponManager.releaseVisualsOnly()
         mapChestSystem.releaseVisualsOnly()
         pendingChoices = emptyList()
+        pendingBlessingChoices = emptyList()
         pendingChestReward = null
         moveInputX = 0f
         moveInputY = 0f
@@ -837,6 +898,10 @@ class GameEngine(
         activeBossMaxHp = 0f
         bossBannerTimer = 0f
         stageClearPending = false
+        lastOfferedBlessingLevel = 0
+        blessingSystem.resetRun()
+        syncBlessingModifiers()
+        regionCurseSystem.clear(player)
         bossController.reset()
         hazardSystem.stopAndClear()
         gameOverDispatched = false
@@ -862,6 +927,7 @@ class GameEngine(
         if (phase != GamePhase.CHEST_REWARD) return
         soundEngine.playButton()
         pendingChestReward = null
+        syncBlessingModifiers() // Evolution may activate Relic Resonance or weapon synergies
         if (experienceSystem.pendingLevelUps > 0) {
             experienceSystem.pendingLevelUps--
             pendingChoices = experienceSystem.rollUpgradeChoices(player, weaponSystem, weaponManager)
@@ -878,13 +944,68 @@ class GameEngine(
         if (pendingChoices.none { it.id == option.id }) return
 
         experienceSystem.applyUpgrade(option, player, weaponSystem, weaponManager)
+        syncBlessingModifiers() // Passive/weapon upgrades may activate real synergies
         soundEngine.playButton()
         if (experienceSystem.pendingLevelUps > 0) {
             experienceSystem.pendingLevelUps--
             pendingChoices = experienceSystem.rollUpgradeChoices(player, weaponSystem, weaponManager)
             onLevelUpCallback?.invoke(pendingChoices)
+        } else if (
+            blessingMilestonesEnabled &&
+            experienceSystem.level >= BLESSING_MILESTONE_INTERVAL &&
+            experienceSystem.level % BLESSING_MILESTONE_INTERVAL == 0 &&
+            lastOfferedBlessingLevel != experienceSystem.level &&
+            blessingSystem.hasAvailableChoices()
+        ) {
+            pendingChoices = emptyList()
+            lastOfferedBlessingLevel = experienceSystem.level
+            triggerBlessingSelection()
         } else {
             pendingChoices = emptyList()
+            phase = GamePhase.PLAYING
+        }
+    }
+
+    /**
+     * Pauses gameplay and presents up to 3 distinct Ancient Blessing choices.
+     * Safely stays in PLAYING if no eligible blessings remain.
+     */
+    fun triggerBlessingSelection(): Boolean {
+        val rolled = blessingSystem.rollChoices(
+            weaponManager = weaponManager,
+            equippedGear = currentEquippedGear,
+            count = 3,
+        )
+        if (rolled.isEmpty()) {
+            pendingBlessingChoices = emptyList()
+            phase = GamePhase.PLAYING
+            return false
+        }
+        moveInputX = 0f
+        moveInputY = 0f
+        pendingBlessingChoices = rolled
+        phase = GamePhase.BLESSING_SELECT
+        soundEngine.playLevelUp()
+        onBlessingSelectCallback?.invoke(rolled)
+        return true
+    }
+
+    fun selectBlessing(option: BlessingOption) {
+        if (phase != GamePhase.BLESSING_SELECT) return
+        if (pendingBlessingChoices.none { it.id == option.id }) return
+
+        val applied = blessingSystem.applyBlessing(option.id, player, weaponManager, currentEquippedGear)
+        if (applied) {
+            syncBlessingModifiers()
+        }
+        soundEngine.playButton()
+        pendingBlessingChoices = emptyList()
+        if (experienceSystem.pendingLevelUps > 0) {
+            experienceSystem.pendingLevelUps--
+            pendingChoices = experienceSystem.rollUpgradeChoices(player, weaponSystem, weaponManager)
+            phase = GamePhase.LEVEL_UP
+            onLevelUpCallback?.invoke(pendingChoices)
+        } else {
             phase = GamePhase.PLAYING
         }
     }
@@ -933,8 +1054,10 @@ class GameEngine(
             bossBannerTimer = (bossBannerTimer - dt).coerceAtLeast(0f)
         }
 
-        // 1. Evaluate regional environmental hazards before player movement so temporary slow applies fairly
+        // 1. Evaluate regional environmental hazards & optional region curse before movement
         hazardSystem.update(dt, currentRegion.hazardConfig, player, stageClearPending)
+        regionCurseSystem.update(dt, player, hazardSystem, stageClearPending)
+        blessingSystem.update(dt, player, regionCurseSystem.regenMultiplier)
 
         // 2. Update player movement & bounds
         player.update(dt, moveInputX, moveInputY)
@@ -944,7 +1067,7 @@ class GameEngine(
         enemySpawner.update(dt, elapsedSeconds, player.x, player.y, enemyPool, maxActiveCap = spawnCap, region = currentRegion)
 
         // 4. Update enemy chase AI (normal enemies) & dedicated Boss combat controller
-        enemySystem.update(dt, enemyPool.active, player.x, player.y)
+        enemySystem.update(dt, enemyPool.active, player.x, player.y, speedMultiplier = regionCurseSystem.enemySpeedMultiplier)
         if (bossSpawned && !stageClearPending) {
             bossController.syncEchoCount(countActiveBossEchoes())
             bossController.update(dt, player, stageClearPending)
@@ -1013,6 +1136,7 @@ class GameEngine(
             impactRingPool = impactRingPool,
             soundEngine = soundEngine,
             chestWeights = currentRegion.chestWeights,
+            goldMultiplier = blessingSystem.modifiers.goldMult,
             onLootOpened = { loot ->
                 onMapChestLootCallback?.invoke(loot)
             },
@@ -1041,6 +1165,8 @@ class GameEngine(
             moveInputX = 0f
             moveInputY = 0f
             hazardSystem.stopAndClear()
+            regionCurseSystem.clear(player)
+            pendingBlessingChoices = emptyList()
             phase = GamePhase.GAME_OVER
             soundEngine.setMusicContext(inBattle = false)
             if (!gameOverDispatched) {
@@ -1060,6 +1186,7 @@ class GameEngine(
             moveInputX = 0f
             moveInputY = 0f
             hazardSystem.stopAndClear()
+            regionCurseSystem.clear(player)
             phase = GamePhase.STAGE_CLEAR
             soundEngine.playStageClear()
             soundEngine.setMusicContext(inBattle = false)
@@ -1166,6 +1293,7 @@ class GameEngine(
     companion object {
         const val MAX_IMPACT_RINGS = 64
         const val COMBO_DURATION_SEC = 3.2f
+        const val BLESSING_MILESTONE_INTERVAL = 3
         private const val MAX_HITSTOP_SEC = 0.036f
         private const val HITSTOP_COOLDOWN_SEC = 0.16f
 

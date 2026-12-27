@@ -65,12 +65,14 @@ class ExperienceSystem(
     var currentXp: Int = 0
     var xpToNextLevel: Int = GameConfig.XP_BASE_TO_LEVEL
     var pendingLevelUps: Int = 0
+    var xpGainMultiplier: Float = 1f
 
     fun reset() {
         level = 1
         currentXp = 0
         xpToNextLevel = computeThreshold(1)
         pendingLevelUps = 0
+        xpGainMultiplier = 1f
     }
 
     fun computeThreshold(lvl: Int): Int {
@@ -144,7 +146,9 @@ class ExperienceSystem(
 
     private fun addXp(amount: Int) {
         if (amount <= 0) return
-        currentXp += amount
+        val safeMult = if (xpGainMultiplier.isFinite()) xpGainMultiplier.coerceIn(1f, 1.50f) else 1f
+        val scaledAmount = if (safeMult > 1f) (amount * safeMult).roundToInt().coerceAtLeast(amount) else amount
+        currentXp += scaledAmount
         while (currentXp >= xpToNextLevel) {
             currentXp -= xpToNextLevel
             level++

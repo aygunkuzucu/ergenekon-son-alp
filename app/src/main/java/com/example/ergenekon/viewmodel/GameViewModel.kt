@@ -112,6 +112,15 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                         maxCombo = engine.maxCombo,
                         comboTimerRatio = 0f,
                         comboTier = 0,
+                        blessingChoices = emptyList(),
+                        activeBlessings = emptyList(),
+                        activeSynergies = emptyList(),
+                        spiritShieldHp = 0f,
+                        spiritShieldMaxHp = 0f,
+                        wolfInstinctActive = false,
+                        activeCurse = null,
+                        cursePhase = engine.regionCurseSystem.phase,
+                        curseWarningTimer = 0f,
                     )
                 }
             },
@@ -179,7 +188,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 }
 
                 // Record region completion, unlock next region, and grant first-clear reward STRICTLY ONCE
-                val replayBonusGold = (regionDef.chestWeights.goldMin + regionDef.chestWeights.goldMax) / 2
+                val baseReplayGold = (regionDef.chestWeights.goldMin + regionDef.chestWeights.goldMax) / 2
+                val goldMult = engine.blessingSystem.modifiers.goldMult.coerceIn(1f, 1.60f)
+                val replayBonusGold = kotlin.math.round(baseReplayGold * goldMult).toInt()
                 val clearOutcome = saveRepository.recordRegionCleared(
                     regionId = clearedRegionId,
                     bonusGold = replayBonusGold + pendingStageGold,
@@ -242,6 +253,16 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 hudSyncAccumulator = 0f
                 syncHudNow()
             },
+            onBlessingSelect = { choices ->
+                hudSyncAccumulator = 0f
+                _uiState.update { state ->
+                    state.copy(
+                        phase = GamePhase.BLESSING_SELECT,
+                        blessingChoices = choices,
+                    )
+                }
+                syncHudNow()
+            },
         )
     }
 
@@ -269,7 +290,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         pendingEquippedGear = committedEquippedGear
         engine.setEquippedGear(committedEquippedGear)
         engine.setOwnedItemIds(committedOwnedIds)
-        engine.startNewRun(startRegion = safeRegion)
+        engine.startNewRun(startRegion = safeRegion, enableCurses = _uiState.value.cursesEnabled)
         _uiState.update {
             it.copy(
                 phase = GamePhase.PLAYING,
@@ -403,6 +424,18 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         syncHudNow()
     }
 
+    fun selectBlessing(option: com.example.ergenekon.engine.blessings.BlessingOption) {
+        hudSyncAccumulator = 0f
+        engine.selectBlessing(option)
+        syncHudNow()
+    }
+
+    fun setCursesEnabled(enabled: Boolean) {
+        soundEngine.playButton()
+        engine.setCursesEnabled(enabled)
+        _uiState.update { it.copy(cursesEnabled = enabled) }
+    }
+
     fun dismissChestReward() {
         hudSyncAccumulator = 0f
         engine.dismissChestReward()
@@ -534,6 +567,16 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 unlockedRegionIds = state.saveRecord.unlockedRegionIds,
                 completedRegionIds = state.saveRecord.completedRegionIds,
                 gold = state.saveRecord.gold,
+                blessingChoices = engine.pendingBlessingChoices,
+                activeBlessings = engine.blessingSystem.buildBadges(),
+                activeSynergies = engine.blessingSystem.buildSynergySnapshots(),
+                spiritShieldHp = engine.player.spiritShieldHp,
+                spiritShieldMaxHp = engine.player.spiritShieldMaxHp,
+                wolfInstinctActive = engine.blessingSystem.wolfInstinctTimer > 0f,
+                cursesEnabled = engine.cursesEnabled,
+                activeCurse = engine.regionCurseSystem.activeCurse,
+                cursePhase = engine.regionCurseSystem.phase,
+                curseWarningTimer = engine.regionCurseSystem.warningTimer,
             )
         }
     }

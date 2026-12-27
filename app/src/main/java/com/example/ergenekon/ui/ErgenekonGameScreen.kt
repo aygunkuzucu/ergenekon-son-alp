@@ -41,6 +41,7 @@ import com.example.ergenekon.model.GamePhase
 import com.example.ergenekon.renderer.GameCanvas
 import com.example.ergenekon.renderer.PixelSpriteAtlas
 import com.example.ergenekon.ui.components.BestiaryOverlay
+import com.example.ergenekon.ui.components.BlessingSelectOverlay
 import com.example.ergenekon.ui.components.ChestRewardOverlay
 import com.example.ergenekon.ui.components.GameHud
 import com.example.ergenekon.ui.components.GameOverOverlay
@@ -96,6 +97,7 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
             state.phase == GamePhase.PAUSED -> viewModel.resumeGame()
             state.phase == GamePhase.GAME_OVER -> viewModel.returnToMenu()
             state.phase == GamePhase.LEVEL_UP -> Unit // Player picks one blessing to continue
+            state.phase == GamePhase.BLESSING_SELECT -> Unit // Player chooses one Ancient Blessing
             state.phase == GamePhase.CHEST_REWARD -> viewModel.dismissChestReward()
             state.phase == GamePhase.STAGE_CLEAR -> Unit // Player chooses next map or menu
             state.phase == GamePhase.MAIN_MENU -> Unit
@@ -248,6 +250,8 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
                         completedRegionIds = state.completedRegionIds,
                         claimedFirstClearIds = state.saveRecord.claimedFirstClearIds,
                         gold = state.gold,
+                        cursesEnabled = state.cursesEnabled,
+                        onToggleCurses = { viewModel.setCursesEnabled(it) },
                         onSelectAndEnter = { regionId ->
                             viewModel.selectRegion(regionId)
                             showRegionsOverlay = false
@@ -290,6 +294,20 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
                     level = state.level,
                     choices = state.upgradeChoices,
                     onSelectUpgrade = { viewModel.selectUpgrade(it) },
+                )
+            }
+
+            GamePhase.BLESSING_SELECT -> {
+                GameHud(
+                    state = state,
+                    onPauseClick = {},
+                    onSoundToggle = { viewModel.toggleSound() },
+                    modifier = Modifier.align(Alignment.TopCenter),
+                )
+                BlessingSelectOverlay(
+                    level = state.level,
+                    choices = state.blessingChoices,
+                    onSelectBlessing = { viewModel.selectBlessing(it) },
                 )
             }
 

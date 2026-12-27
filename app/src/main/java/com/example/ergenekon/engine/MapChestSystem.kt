@@ -107,6 +107,7 @@ class MapChestSystem(
         impactRingPool: ObjectPool<ImpactRing>,
         soundEngine: SoundPlayer,
         chestWeights: ChestRewardWeights = RegionCatalog.get(RegionId.KARA_ORMAN).chestWeights,
+        goldMultiplier: Float = 1f,
         onLootOpened: (MapChestLootSnapshot) -> Unit,
     ) {
         if (!dt.isFinite() || dt <= 0f) return
@@ -142,6 +143,7 @@ class MapChestSystem(
                     experienceSystem = experienceSystem,
                     ownedItemIds = ownedItemIds,
                     chestWeights = chestWeights,
+                    goldMultiplier = goldMultiplier,
                 )
                 if (loot != null) {
                     soundEngine.playChestOpen()
@@ -214,6 +216,7 @@ class MapChestSystem(
         experienceSystem: ExperienceSystem,
         ownedItemIds: Set<String>,
         chestWeights: ChestRewardWeights = RegionCatalog.get(RegionId.KARA_ORMAN).chestWeights,
+        goldMultiplier: Float = 1f,
     ): MapChestLootSnapshot? {
         if (!chest.active || chest.granted) return null
         chest.granted = true
@@ -226,6 +229,7 @@ class MapChestSystem(
             experienceSystem = experienceSystem,
             ownedItemIds = ownedItemIds,
             chestWeights = chestWeights,
+            goldMultiplier = goldMultiplier,
         )
 
         if (loot.healAmount > 0) {
@@ -244,6 +248,7 @@ class MapChestSystem(
         experienceSystem: ExperienceSystem,
         ownedItemIds: Set<String>,
         chestWeights: ChestRewardWeights,
+        goldMultiplier: Float = 1f,
     ): MapChestLootSnapshot {
         val combinedOwned = HashSet<String>(ownedItemIds.size + droppedItemIdsThisRun.size).apply {
             addAll(ownedItemIds)
@@ -297,6 +302,10 @@ class MapChestSystem(
                     }
                 }
                 else -> null
+            }
+            val safeGoldMult = if (goldMultiplier.isFinite()) goldMultiplier.coerceIn(1f, 1.60f) else 1f
+            if (goldAmount > 0 && safeGoldMult > 1f) {
+                goldAmount = (goldAmount * safeGoldMult).roundToInt().coerceAtLeast(goldAmount)
             }
 
             signature = buildSignature(chosenArchetype, healAmount, xpAmount, goldAmount, item)

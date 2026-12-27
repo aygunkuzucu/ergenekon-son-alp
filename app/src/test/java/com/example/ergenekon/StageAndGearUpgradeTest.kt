@@ -153,6 +153,10 @@ class StageAndGearUpgradeTest {
                 engine.selectUpgrade(engine.pendingChoices.first())
                 return@repeat
             }
+            if (engine.phase == GamePhase.BLESSING_SELECT && engine.pendingBlessingChoices.isNotEmpty()) {
+                engine.selectBlessing(engine.pendingBlessingChoices.first())
+                return@repeat
+            }
             boss.x = engine.player.x + 28f
             boss.y = engine.player.y
             engine.step(0.02f)
@@ -162,6 +166,8 @@ class StageAndGearUpgradeTest {
             if (engine.phase == GamePhase.STAGE_CLEAR) return@repeat
             if (engine.phase == GamePhase.LEVEL_UP && engine.pendingChoices.isNotEmpty()) {
                 engine.selectUpgrade(engine.pendingChoices.first())
+            } else if (engine.phase == GamePhase.BLESSING_SELECT && engine.pendingBlessingChoices.isNotEmpty()) {
+                engine.selectBlessing(engine.pendingBlessingChoices.first())
             } else {
                 boss.x = engine.player.x + 28f
                 boss.y = engine.player.y

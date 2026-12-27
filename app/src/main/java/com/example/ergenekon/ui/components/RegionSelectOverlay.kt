@@ -41,7 +41,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.ergenekon.engine.curses.RegionCurseCatalog
 import com.example.ergenekon.i18n.LocalGameStrings
+import com.example.ergenekon.model.AppLanguage
 import com.example.ergenekon.model.GearCatalog
 import com.example.ergenekon.model.RegionCatalog
 import com.example.ergenekon.model.RegionDefinition
@@ -67,6 +69,8 @@ fun RegionSelectOverlay(
     completedRegionIds: Set<String>,
     claimedFirstClearIds: Set<String>,
     gold: Int,
+    cursesEnabled: Boolean = false,
+    onToggleCurses: (Boolean) -> Unit = {},
     onSelectAndEnter: (RegionId) -> Unit,
     onClose: () -> Unit,
 ) {
@@ -151,6 +155,62 @@ fun RegionSelectOverlay(
                                 imageVector = Icons.Filled.Close,
                                 contentDescription = strings.cdClose,
                                 tint = ParchmentWhite,
+                            )
+                        }
+                    }
+                }
+
+                // Optional Region Curse toggle (non-permanent challenge modifier)
+                val isTr = strings.language == AppLanguage.TR
+                val previewCurse = RegionCurseCatalog.forRegion(selectedRegionId)
+                val curseAccent = Color(previewCurse.accentHex)
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = if (cursesEnabled) curseAccent.copy(alpha = 0.14f) else ElevatedStone.copy(alpha = 0.65f),
+                    border = BorderStroke(
+                        1.dp,
+                        if (cursesEnabled) curseAccent else BronzeBorder.copy(alpha = 0.6f),
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onToggleCurses(!cursesEnabled) }
+                        .testTag("regions_curse_toggle"),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isTr) "☠ BÖLGE LANETLERİ (İSTEĞE BAĞLI)" else "☠ REGION CURSES (OPTIONAL)",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (cursesEnabled) curseAccent else ParchmentWhite,
+                            )
+                            Text(
+                                text = "${previewCurse.displayName(strings.language)}: ${previewCurse.displayDesc(strings.language)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MutedSteel,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(4.dp),
+                            color = if (cursesEnabled) curseAccent else AbyssNight,
+                            border = BorderStroke(1.dp, if (cursesEnabled) curseAccent else BronzeBorder),
+                        ) {
+                            Text(
+                                text = if (cursesEnabled) {
+                                    if (isTr) "AÇIK" else "ON"
+                                } else {
+                                    if (isTr) "KAPALI" else "OFF"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (cursesEnabled) AbyssNight else MutedSteel,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                             )
                         }
                     }

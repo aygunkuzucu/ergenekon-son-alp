@@ -431,6 +431,7 @@ class BossCombatPhase3Test {
         for (i in 0 until 35) {
             engine.step(0.03f)
             if (engine.phase == GamePhase.LEVEL_UP) engine.selectUpgrade(engine.pendingChoices.first())
+            if (engine.phase == GamePhase.BLESSING_SELECT) engine.selectBlessing(engine.pendingBlessingChoices.first())
             if (boss.hp < hpBefore * 0.99f && engine.bossController.phase == BossPhase.PHASE_2_BLOOD_MOON) break
         }
         assertTrue(boss.hp < hpBefore)

@@ -2,6 +2,7 @@ package com.example.ergenekon.engine
 
 import androidx.compose.ui.graphics.Color
 import com.example.ergenekon.config.GameConfig
+import com.example.ergenekon.engine.blessings.BlessingCaps
 import com.example.ergenekon.model.EnemyType
 import kotlin.math.PI
 import kotlin.math.abs
@@ -33,6 +34,11 @@ class CombatSystem(
         val comboDamageMultiplier: () -> Float = { 1f },
         val bossIgnoreDamage: (EnemyEntity) -> Boolean = { false },
         val bossShieldAbsorb: (EnemyEntity, Float) -> Float = { _, dmg -> dmg },
+        val critChanceBonus: () -> Float = { 0f },
+        val globalDamageMultiplier: () -> Float = { 1f },
+        val woundedDamageBonus: () -> Float = { 0f },
+        val slowedDamageBonus: () -> Float = { 0f },
+        val enemyContactDamageMultiplier: () -> Float = { 1f },
     )
 
     fun resolve(
@@ -77,9 +83,15 @@ class CombatSystem(
                             continue
                         }
 
-                        val isCrit = random.nextFloat() < 0.14f
+                        val totalCritChance = (BlessingCaps.BASE_CRIT_CHANCE + callbacks.critChanceBonus())
+                            .coerceIn(0f, BlessingCaps.MAX_TOTAL_CRIT_CHANCE)
+                        val isCrit = random.nextFloat() < totalCritChance
                         val comboMult = callbacks.comboDamageMultiplier()
-                        val rawDamage = slash.damage * comboMult * if (isCrit) 1.5f else 1f
+                        val globalMult = callbacks.globalDamageMultiplier().coerceIn(0.5f, 2.0f)
+                        val isWounded = enemy.maxHp > 0f && (enemy.hp / enemy.maxHp) <= BlessingCaps.WOUNDED_HP_RATIO_THRESHOLD
+                        val woundedMult = if (isWounded) 1f + callbacks.woundedDamageBonus().coerceIn(0f, BlessingCaps.MAX_WOUNDED_DMG_BONUS) else 1f
+                        val slowedMult = if (enemy.slowTimer > 0f) 1f + callbacks.slowedDamageBonus().coerceIn(0f, BlessingCaps.MAX_SLOWED_DMG_BONUS) else 1f
+                        val rawDamage = slash.damage * comboMult * globalMult * woundedMult * slowedMult * if (isCrit) 1.5f else 1f
                         if (enemy.isBoss && callbacks.bossIgnoreDamage(enemy)) {
                             damageTextPool.obtain()?.init(
                                 spawnX = enemy.x,
@@ -213,11 +225,13 @@ class CombatSystem(
                 val dy = player.y - enemy.y
                 val combined = player.radius + enemy.radius - 4f
                 if (dx * dx + dy * dy <= combined * combined) {
-                    if (player.takeDamage(enemy.contactDamage)) {
+                    val dmgMult = callbacks.enemyContactDamageMultiplier().coerceIn(0.5f, 1.6f)
+                    val incomingDmg = enemy.contactDamage * dmgMult
+                    if (player.takeDamage(incomingDmg)) {
                         damageTextPool.obtain()?.init(
                             spawnX = player.x,
                             spawnY = player.y - 22f,
-                            valueText = "-${enemy.contactDamage.roundToInt()}",
+                            valueText = "-${incomingDmg.roundToInt()}",
                             tint = COLOR_DAMAGE_RED,
                             crit = true,
                             random = random,

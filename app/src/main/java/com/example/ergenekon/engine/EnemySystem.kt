@@ -213,8 +213,10 @@ class EnemySystem {
         enemies: List<EnemyEntity>,
         playerX: Float,
         playerY: Float,
+        speedMultiplier: Float = 1f,
     ) {
         if (!dt.isFinite() || dt <= 0f) return
+        val safeGlobalSpeedMult = if (speedMultiplier.isFinite()) speedMultiplier.coerceIn(0.6f, 1.4f) else 1f
         val safePlayerX = if (playerX.isFinite()) playerX else 0f
         val safePlayerY = if (playerY.isFinite()) playerY else 0f
 
@@ -254,7 +256,7 @@ class EnemySystem {
                 e.slowTimer = (e.slowTimer - dt).coerceAtLeast(0f)
                 if (e.slowTimer <= 0f) e.slowMultiplier = 1f
             }
-            val effectiveSpeed = e.speed * e.slowMultiplier
+            val effectiveSpeed = e.speed * e.slowMultiplier * (if (e.isBoss) 1f else safeGlobalSpeedMult)
             e.animTime += dt * when {
                 e.isBoss -> 7.2f
                 e.type == EnemyType.KARABURA || e.type == EnemyType.FROST_HOUND -> 9.5f

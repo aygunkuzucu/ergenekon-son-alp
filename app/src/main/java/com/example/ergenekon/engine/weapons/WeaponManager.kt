@@ -52,6 +52,14 @@ class WeaponManager(
     var bossIgnoreDamage: ((EnemyEntity) -> Boolean)? = null
     var bossShieldAbsorb: ((EnemyEntity, Float) -> Float)? = null
 
+    // Phase 7: Blessing & synergy multipliers (mutated on discrete events, never allocated per frame)
+    var globalDamageMultiplier: Float = 1f
+    var cooldownMultiplier: Float = 1f
+    var chainDamageMultiplier: Float = 1f
+    var chainRangeMultiplier: Float = 1f
+    var woundedDamageBonus: Float = 0f
+    var slowedDamageBonus: Float = 0f
+
     // Reusable output slot set by update() when a chest is opened (avoids per-frame Pair allocation)
     var lastClaimedChestReward: ChestRewardSnapshot? = null
         private set
@@ -69,6 +77,12 @@ class WeaponManager(
         lastChestSpawnTime = -100f
         firstEliteDroppedChest = false
         lastClaimedChestReward = null
+        globalDamageMultiplier = 1f
+        cooldownMultiplier = 1f
+        chainDamageMultiplier = 1f
+        chainRangeMultiplier = 1f
+        woundedDamageBonus = 0f
+        slowedDamageBonus = 0f
 
         // Alp begins his run bearing Gök Kılıcı Lv 1 alongside his classic curved sabre
         unlockWeapon(WeaponId.GOK_KILICI)
@@ -326,7 +340,7 @@ class WeaponManager(
         val bladeCount = stats.count
         val orbitR = stats.range
         val hitRadiusSq = (if (slot.isEvolved) 32f else 25f).let { it * it }
-        val perEnemyCd = (stats.cooldown * passives.attackCooldownMult()).coerceAtLeast(0.14f)
+        val perEnemyCd = (stats.cooldown * passives.attackCooldownMult() * cooldownMultiplier).coerceAtLeast(0.14f)
 
         var kills = 0
         val activeEnemies = enemyPool.active
@@ -439,7 +453,7 @@ class WeaponManager(
             )
         }
 
-        slot.cooldownTimer = (stats.cooldown * passives.attackCooldownMult()).coerceAtLeast(0.18f)
+        slot.cooldownTimer = (stats.cooldown * passives.attackCooldownMult() * cooldownMultiplier).coerceAtLeast(0.18f)
         soundEngine.playArrowLaunch()
         return 0
     }
@@ -470,8 +484,8 @@ class WeaponManager(
         }
 
         val chainLimit = stats.count
-        val jumpRange = stats.areaRadius * passives.lightningRangeMult()
-        val dmg = stats.damage * passives.lightningDamageMult()
+        val jumpRange = stats.areaRadius * passives.lightningRangeMult() * chainRangeMultiplier
+        val dmg = stats.damage * passives.lightningDamageMult() * chainDamageMultiplier
         val bolt = lightningPool.obtain()
         bolt?.start(evolved = slot.isEvolved, life = if (slot.isEvolved) 0.34f else 0.26f)
         bolt?.addPoint(player.x, player.y - 18f)
@@ -511,7 +525,7 @@ class WeaponManager(
             onScreenShake?.invoke(3.5f)
         }
 
-        slot.cooldownTimer = (stats.cooldown * passives.attackCooldownMult()).coerceAtLeast(0.28f)
+        slot.cooldownTimer = (stats.cooldown * passives.attackCooldownMult() * cooldownMultiplier).coerceAtLeast(0.28f)
         soundEngine.playLightning()
         return kills
     }
@@ -577,7 +591,7 @@ class WeaponManager(
 
         if (lashed > 0) {
             soundEngine.playSpectralChain()
-            slot.cooldownTimer = (stats.cooldown * passives.attackCooldownMult()).coerceAtLeast(0.35f)
+            slot.cooldownTimer = (stats.cooldown * passives.attackCooldownMult() * cooldownMultiplier).coerceAtLeast(0.35f)
         } else {
             slot.cooldownTimer = 0.2f
         }
@@ -631,7 +645,7 @@ class WeaponManager(
             )
         }
 
-        slot.cooldownTimer = (stats.cooldown * passives.attackCooldownMult()).coerceAtLeast(0.42f)
+        slot.cooldownTimer = (stats.cooldown * passives.attackCooldownMult() * cooldownMultiplier).coerceAtLeast(0.42f)
         soundEngine.playSlash()
         return 0
     }
@@ -878,10 +892,14 @@ class WeaponManager(
         if (enemy.isBoss && bossIgnoreDamage?.invoke(enemy) == true) {
             return false
         }
+        val isWounded = enemy.maxHp > 0f && (enemy.hp / enemy.maxHp) <= 0.50f
+        val woundedMult = if (isWounded) 1f + woundedDamageBonus.coerceIn(0f, 0.65f) else 1f
+        val slowedMult = if (enemy.slowTimer > 0f) 1f + slowedDamageBonus.coerceIn(0f, 0.30f) else 1f
+        val scaledDamage = damage * globalDamageMultiplier.coerceIn(0.5f, 2.0f) * woundedMult * slowedMult
         val hpDamage = if (enemy.isBoss) {
-            bossShieldAbsorb?.invoke(enemy, damage) ?: damage
+            bossShieldAbsorb?.invoke(enemy, scaledDamage) ?: scaledDamage
         } else {
-            damage
+            scaledDamage
         }
         enemy.hp = (enemy.hp - hpDamage).coerceAtLeast(0f)
         enemy.hitFlashTimer = 0.12f
@@ -898,7 +916,7 @@ class WeaponManager(
         damageTextPool.obtain()?.init(
             spawnX = enemy.x,
             spawnY = enemy.y - enemy.radius,
-            valueText = damage.roundToInt().toString(),
+            valueText = hpDamage.roundToInt().toString(),
             tint = tint,
             crit = false,
             random = random,

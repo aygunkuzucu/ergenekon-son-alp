@@ -29,6 +29,15 @@ class PlayerEntity {
     var hurtFlashTimer: Float = 0f
     var terrainSlowMultiplier: Float = 1f
 
+    // Phase 7: Temporary non-mutating blessing/curse modifiers (cleared on reset/run end)
+    var blessingSpeedMultiplier: Float = 1f
+    var wolfInstinctSpeedBonus: Float = 0f
+    var curseSpeedMultiplier: Float = 1f
+    var flatArmor: Float = 0f
+    var damageMitigationPct: Float = 0f
+    var spiritShieldHp: Float = 0f
+    var spiritShieldMaxHp: Float = 0f
+
     // Upgrade levels
     var damageRank: Int = 1
     var speedRank: Int = 1
@@ -54,6 +63,13 @@ class PlayerEntity {
         invulnTimer = 0f
         hurtFlashTimer = 0f
         terrainSlowMultiplier = 1f
+        blessingSpeedMultiplier = 1f
+        wolfInstinctSpeedBonus = 0f
+        curseSpeedMultiplier = 1f
+        flatArmor = 0f
+        damageMitigationPct = 0f
+        spiritShieldHp = 0f
+        spiritShieldMaxHp = 0f
         damageRank = 1
         speedRank = 1
         attackSpeedRank = 1
@@ -77,8 +93,12 @@ class PlayerEntity {
             val nx = safeInX / mag
             val ny = safeInY / mag
             val slowMult = if (terrainSlowMultiplier.isFinite()) terrainSlowMultiplier.coerceIn(0.35f, 1.0f) else 1f
-            vx = nx * moveSpeed * slowMult * clamped
-            vy = ny * moveSpeed * slowMult * clamped
+            val curseMult = if (curseSpeedMultiplier.isFinite()) curseSpeedMultiplier.coerceIn(0.55f, 1.0f) else 1f
+            val blessMult = if (blessingSpeedMultiplier.isFinite()) blessingSpeedMultiplier.coerceIn(1.0f, 1.40f) else 1f
+            val wolfMult = 1f + (if (wolfInstinctSpeedBonus.isFinite()) wolfInstinctSpeedBonus.coerceIn(0f, 0.30f) else 0f)
+            val effectiveSpeed = (moveSpeed * blessMult * wolfMult * slowMult * curseMult).coerceIn(85f, 440f)
+            vx = nx * effectiveSpeed * clamped
+            vy = ny * effectiveSpeed * clamped
             facingX = nx
             facingY = ny
             if (nx > 0.08f) facingRight = true
@@ -107,7 +127,24 @@ class PlayerEntity {
     fun takeDamage(amount: Float): Boolean {
         if (!amount.isFinite() || amount <= 0f) return false
         if (invulnTimer > 0f || hp <= 0f) return false
-        hp = (hp - amount).coerceIn(0f, maxHp)
+
+        val safeArmor = if (flatArmor.isFinite()) flatArmor.coerceAtLeast(0f) else 0f
+        val safeMitigation = if (damageMitigationPct.isFinite()) damageMitigationPct.coerceIn(0f, 0.45f) else 0f
+        val mitigated = if (safeArmor > 0f || safeMitigation > 0f) {
+            ((amount - safeArmor) * (1f - safeMitigation)).coerceAtLeast(1f)
+        } else {
+            amount
+        }
+
+        val remainingAfterShield = if (spiritShieldHp > 0f) {
+            val absorbed = minOf(spiritShieldHp, mitigated)
+            spiritShieldHp = (spiritShieldHp - absorbed).coerceAtLeast(0f)
+            (mitigated - absorbed).coerceAtLeast(0f)
+        } else {
+            mitigated
+        }
+
+        hp = (hp - remainingAfterShield).coerceIn(0f, maxHp)
         invulnTimer = GameConfig.PLAYER_INVULN_DURATION
         hurtFlashTimer = 0.22f
         return true
