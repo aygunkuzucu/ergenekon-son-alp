@@ -12,6 +12,13 @@ import com.example.ergenekon.engine.boss.DemirKurtConfig
 import com.example.ergenekon.engine.curses.RegionCurseSystem
 import com.example.ergenekon.engine.hazards.HazardCallbacks
 import com.example.ergenekon.engine.hazards.HazardSystem
+import com.example.ergenekon.engine.modes.EndlessDirector
+import com.example.ergenekon.engine.modes.EndlessHudSnapshot
+import com.example.ergenekon.engine.modes.GameMode
+import com.example.ergenekon.engine.modes.TrialController
+import com.example.ergenekon.engine.modes.TrialDifficulty
+import com.example.ergenekon.engine.modes.TrialId
+import com.example.ergenekon.engine.modes.TrialProgressSnapshot
 import com.example.ergenekon.engine.weapons.WeaponId
 import com.example.ergenekon.engine.weapons.WeaponManager
 import com.example.ergenekon.meta.PermanentModifiers
@@ -60,6 +67,13 @@ class GameEngine(
     val experienceSystem = ExperienceSystem(random = random)
     val blessingSystem = BlessingSystem(random = random)
     val regionCurseSystem = RegionCurseSystem()
+    // Phase 12: Replayable game modes (zero-allocation directors)
+    var gameMode: GameMode = GameMode.CAMPAIGN
+        private set
+    val trialController = TrialController()
+    val endlessDirector = EndlessDirector()
+    private var endlessBossActiveRegionId: RegionId? = null
+    private var shadowZoneTimerTrial: Float = 6.5f
     var blessingMilestonesEnabled: Boolean = true
     var cursesEnabled: Boolean = false
         private set
@@ -203,7 +217,10 @@ class GameEngine(
     private var onMapChestLootCallback: ((loot: MapChestLootSnapshot) -> Unit)? = null
     private var onStageClearCallback: ((stageNumber: Int) -> Unit)? = null
     private var onBlessingSelectCallback: ((choices: List<BlessingOption>) -> Unit)? = null
+    private var onTrialCompleteCallback: ((trialId: TrialId, difficulty: TrialDifficulty, timeSeconds: Int, kills: Int, eliteKills: Int, bossDefeated: Boolean) -> Unit)? = null
+    private var onEndlessGameOverCallback: ((timeSeconds: Int, wave: Int, kills: Int, eliteKills: Int, bossesDefeated: Int, level: Int, weaponsEvolved: Int) -> Unit)? = null
     private var gameOverDispatched: Boolean = false
+    private var trialCompleteDispatched: Boolean = false
 
     // Pre-allocated callbacks object to avoid allocating every frame inside step()
     private val combatCallbacks = CombatSystem.CombatCallbacks(
@@ -244,7 +261,7 @@ class GameEngine(
         },
         woundedDamageBonus = { blessingSystem.modifiers.woundedDamageBonus },
         slowedDamageBonus = { blessingSystem.modifiers.slowedDamageBonus },
-        enemyContactDamageMultiplier = { regionCurseSystem.enemyDamageMultiplier },
+        enemyContactDamageMultiplier = { effectiveEnemyDamageMultiplier() },
     )
 
     init {
@@ -607,13 +624,91 @@ class GameEngine(
                 enemyPool.releaseAtActiveIndex(i)
             }
         }
-        stageClearPending = true
         runBossesDefeated++
-        runRegionsCleared++
         activeBossHp = 0f
+        activeBossMaxHp = 0f
         bossBannerTimer = 0f
+        bossSpawned = false
         triggerImpactFlash(COLOR_GOLD, 0.40f)
+
+        when (gameMode) {
+            GameMode.ENDLESS -> {
+                endlessBossActiveRegionId = null
+                val shouldHeal = endlessDirector.onBossDefeated()
+                if (shouldHeal && player.isAlive()) {
+                    val healAmount = player.maxHp * EndlessDirector.RECOVERY_HEAL_RATIO
+                    player.hp = (player.hp + healAmount).coerceAtMost(player.maxHp)
+                    impactRingPool.obtain()?.init(player.x, player.y, 18f, 150f, 8f, 0.50f, COLOR_TURQUOISE, true)
+                    damageTextPool.obtain()?.init(
+                        spawnX = player.x,
+                        spawnY = player.y - 36f,
+                        valueText = "+${healAmount.toInt()} HP",
+                        tint = COLOR_TURQUOISE,
+                        crit = true,
+                        random = random,
+                    )
+                    soundEngine.playStageClear()
+                }
+            }
+            GameMode.TRIAL -> {
+                trialController.markBossDefeated()
+                if (trialController.completed) {
+                    stageClearPending = true
+                }
+            }
+            GameMode.CAMPAIGN -> {
+                bossSpawned = true
+                stageClearPending = true
+                runRegionsCleared++
+            }
+        }
     }
+
+    private fun effectiveEnemyHpMultiplier(): Float = when (gameMode) {
+        GameMode.TRIAL -> trialController.enemyHpMultiplier
+        GameMode.ENDLESS -> endlessDirector.enemyHpMultiplier
+        GameMode.CAMPAIGN -> 1f
+    }
+
+    private fun effectiveEnemyDamageMultiplier(): Float {
+        val base = regionCurseSystem.enemyDamageMultiplier
+        return when (gameMode) {
+            GameMode.TRIAL -> (base * trialController.enemyDamageMultiplier).coerceIn(0.5f, 2.6f)
+            GameMode.ENDLESS -> (base * endlessDirector.enemyDamageMultiplier).coerceIn(0.5f, 2.8f)
+            GameMode.CAMPAIGN -> base
+        }
+    }
+
+    private fun effectiveBossDamageMultiplier(): Float {
+        val base = regionCurseSystem.enemyDamageMultiplier
+        return when (gameMode) {
+            GameMode.TRIAL -> (base * trialController.enemyDamageMultiplier).coerceIn(0.5f, 2.3f)
+            GameMode.ENDLESS -> (base * endlessDirector.bossDamageScaleMultiplier).coerceIn(0.5f, 2.2f)
+            GameMode.CAMPAIGN -> base
+        }
+    }
+
+    private fun effectiveEnemySpeedMultiplier(): Float {
+        val base = regionCurseSystem.enemySpeedMultiplier
+        return when (gameMode) {
+            GameMode.TRIAL -> (base * trialController.enemySpeedMultiplier).coerceIn(0.6f, 1.45f)
+            GameMode.ENDLESS -> (base * endlessDirector.enemySpeedMultiplier).coerceIn(0.6f, 1.40f)
+            GameMode.CAMPAIGN -> base
+        }
+    }
+
+    private fun effectiveRegenMultiplier(): Float {
+        val base = regionCurseSystem.regenMultiplier
+        return if (gameMode == GameMode.TRIAL) {
+            (base * trialController.healMultiplier).coerceIn(0.25f, 1.0f)
+        } else {
+            base
+        }
+    }
+
+    fun currentEndlessHudSnapshot(): EndlessHudSnapshot = endlessDirector.buildHudSnapshot()
+
+    fun currentTrialProgressSnapshot(): TrialProgressSnapshot? = trialController.buildProgressSnapshot()
 
     fun setEquippedGear(equipped: EquippedGear) {
         currentEquippedGear = equipped
@@ -746,7 +841,12 @@ class GameEngine(
             EnemyType.SOUL_DEVOURER -> runSoulDevourerKills++
             EnemyType.ERLIKS_CHOSEN -> runErliksChosenKills++
         }
-        if (isElite) runEliteKills++
+        if (isElite) {
+            runEliteKills++
+            if (gameMode == GameMode.ENDLESS) {
+                endlessDirector.onEliteDefeated()
+            }
+        }
     }
 
     private fun recordComboKill() {
@@ -814,6 +914,8 @@ class GameEngine(
         onMapChestLoot: (loot: MapChestLootSnapshot) -> Unit = {},
         onStageClear: (stageNumber: Int) -> Unit = {},
         onBlessingSelect: (choices: List<BlessingOption>) -> Unit = {},
+        onTrialComplete: (trialId: TrialId, difficulty: TrialDifficulty, timeSeconds: Int, kills: Int, eliteKills: Int, bossDefeated: Boolean) -> Unit = { _, _, _, _, _, _ -> },
+        onEndlessGameOver: (timeSeconds: Int, wave: Int, kills: Int, eliteKills: Int, bossesDefeated: Int, level: Int, weaponsEvolved: Int) -> Unit = { _, _, _, _, _, _, _ -> },
     ) {
         onGameOverCallback = onGameOver
         onLevelUpCallback = onLevelUp
@@ -821,12 +923,20 @@ class GameEngine(
         onMapChestLootCallback = onMapChestLoot
         onStageClearCallback = onStageClear
         onBlessingSelectCallback = onBlessingSelect
+        onTrialCompleteCallback = onTrialComplete
+        onEndlessGameOverCallback = onEndlessGameOver
     }
 
     fun startNewRun(
         startRegion: RegionId = RegionId.KARA_ORMAN,
         enableCurses: Boolean = cursesEnabled,
     ) {
+        gameMode = GameMode.CAMPAIGN
+        trialController.clear()
+        endlessDirector.reset()
+        endlessBossActiveRegionId = null
+        shadowZoneTimerTrial = 6.5f
+        trialCompleteDispatched = false
         cursesEnabled = enableCurses
         currentStage = startRegion.stageNumber
         stageKills = 0
@@ -898,6 +1008,30 @@ class GameEngine(
         gameOverDispatched = false
         phase = GamePhase.PLAYING
         soundEngine.setMusicContext(inBattle = true)
+    }
+
+    /**
+     * Starts an Ancestors' Trial run reusing the campaign engine, enemies, bosses, and hazards.
+     */
+    fun startTrialRun(
+        trialId: TrialId,
+        difficulty: TrialDifficulty = TrialDifficulty.STANDARD,
+    ) {
+        val trialDef = com.example.ergenekon.engine.modes.TrialCatalog.get(trialId)
+        startNewRun(startRegion = trialDef.regionId, enableCurses = false)
+        gameMode = GameMode.TRIAL
+        trialController.start(trialId, difficulty)
+        shadowZoneTimerTrial = RegionCurseSystem.SHADOW_ZONE_FIRST_DELAY_SEC
+    }
+
+    /**
+     * Starts an Endless Survival run reusing the campaign engine with the EndlessDirector.
+     */
+    fun startEndlessRun() {
+        startNewRun(startRegion = RegionId.KARA_ORMAN, enableCurses = false)
+        gameMode = GameMode.ENDLESS
+        endlessDirector.start()
+        endlessBossActiveRegionId = null
     }
 
     /**
@@ -981,6 +1115,41 @@ class GameEngine(
         soundEngine.playBossHorn()
     }
 
+    fun spawnEndlessMilestoneBoss(regionId: RegionId) {
+        if (bossSpawned || stageClearPending || bossController.isEncounterActive) return
+        val boss = enemyPool.obtain() ?: return
+        val stageDef = StageCatalog.forStage(regionId.stageNumber)
+        val angle = kotlin.math.PI.toFloat() * 1.5f
+        val dist = 340f
+        val bx = (player.x + cos(angle) * dist).coerceIn(
+            -GameConfig.ARENA_HALF_WIDTH + GameConfig.ARENA_WALL_THICKNESS + 60f,
+            GameConfig.ARENA_HALF_WIDTH - GameConfig.ARENA_WALL_THICKNESS - 60f,
+        )
+        val by = (player.y + sin(angle) * dist).coerceIn(
+            -GameConfig.ARENA_HALF_HEIGHT + GameConfig.ARENA_WALL_THICKNESS + 60f,
+            GameConfig.ARENA_HALF_HEIGHT - GameConfig.ARENA_WALL_THICKNESS - 60f,
+        )
+        boss.initAsBoss(
+            nextId = enemySpawner.allocateBossId(),
+            stageDef = stageDef,
+            spawnX = bx,
+            spawnY = by,
+        )
+        val hpMult = endlessDirector.bossHpScaleMultiplier
+        boss.maxHp = (boss.maxHp * hpMult).coerceAtLeast(1f)
+        boss.hp = boss.maxHp
+        bossController.startEncounter(boss, stageDef)
+        endlessBossActiveRegionId = regionId
+        bossSpawned = true
+        activeBossHp = boss.hp
+        activeBossMaxHp = boss.maxHp
+        bossBannerTimer = GameConfig.BOSS_BANNER_DURATION_SEC
+        screenShake = maxOf(screenShake, 10f)
+        triggerImpactFlash(COLOR_CRIMSON, 0.36f)
+        impactRingPool.obtain()?.init(bx, by, 18f, 160f, 9f, 0.45f, COLOR_GOLD, true)
+        soundEngine.playBossHorn()
+    }
+
     private fun applyEquippedGearBonuses() {
         val b = equippedBonuses
         if (b.bonusDamage > 0f) {
@@ -1035,7 +1204,12 @@ class GameEngine(
         regionCurseSystem.clear(player)
         bossController.reset()
         hazardSystem.stopAndClear()
+        trialController.clear()
+        endlessDirector.reset()
+        endlessBossActiveRegionId = null
+        gameMode = GameMode.CAMPAIGN
         gameOverDispatched = false
+        trialCompleteDispatched = false
         phase = GamePhase.MAIN_MENU
         soundEngine.setMusicContext(inBattle = false)
     }
@@ -1197,13 +1371,46 @@ class GameEngine(
             bossBannerTimer = (bossBannerTimer - dt).coerceAtLeast(0f)
         }
 
-        // 1. Evaluate regional environmental hazards & optional region curse before movement
-        hazardSystem.update(dt, currentRegion.hazardConfig, player, stageClearPending)
+        // 1. Evaluate active game mode directors, hazards & curses before movement
+        if (gameMode == GameMode.TRIAL) {
+            trialController.update(dt)
+            if (trialController.spawnsShadowZones && !stageClearPending && player.isAlive()) {
+                shadowZoneTimerTrial -= dt
+                if (shadowZoneTimerTrial <= 0f) {
+                    shadowZoneTimerTrial = RegionCurseSystem.SHADOW_ZONE_INTERVAL_SEC
+                    val offsetX = if (player.x >= 0f) -130f else 130f
+                    val offsetY = if (player.y >= 0f) -110f else 110f
+                    hazardSystem.spawnDirect(
+                        x = player.x + offsetX,
+                        y = player.y + offsetY,
+                        config = RegionCurseSystem.SHADOW_CORRUPTION_HAZARD,
+                    )
+                }
+            }
+        } else if (gameMode == GameMode.ENDLESS) {
+            endlessDirector.update(dt)
+            val milestoneRegion = endlessDirector.consumePendingBossMilestoneRegion()
+            if (milestoneRegion != null && !bossSpawned && !stageClearPending) {
+                spawnEndlessMilestoneBoss(milestoneRegion)
+            }
+        }
+
+        val hazDmgMult = if (gameMode == GameMode.TRIAL) trialController.hazardDamageMultiplier else 1f
+        val hazIntMult = if (gameMode == GameMode.TRIAL) trialController.hazardIntervalMultiplier else 1f
+        hazardSystem.update(
+            rawDt = dt,
+            config = currentRegion.hazardConfig,
+            player = player,
+            stageClearPending = stageClearPending,
+            damageMultiplier = hazDmgMult,
+            intervalMultiplier = hazIntMult,
+        )
         regionCurseSystem.update(dt, player, hazardSystem, stageClearPending)
-        blessingSystem.update(dt, player, regionCurseSystem.regenMultiplier)
-        // Permanent Eternal Recovery / Eternal Flame regen (respects Cursed Ground)
+        val regenMult = effectiveRegenMultiplier()
+        blessingSystem.update(dt, player, regenMult)
+        // Permanent Eternal Recovery / Eternal Flame regen (respects Cursed Ground & Spirit Trial)
         if (permanentModifiers.regenPerSec > 0f && player.isAlive() && player.hp < player.maxHp) {
-            val safeRegenMult = regionCurseSystem.regenMultiplier.coerceIn(0.25f, 1.0f)
+            val safeRegenMult = regenMult.coerceIn(0.25f, 1.0f)
             permanentRegenRemainder += permanentModifiers.regenPerSec * safeRegenMult * dt
             if (permanentRegenRemainder >= 0.25f) {
                 val heal = permanentRegenRemainder
@@ -1233,20 +1440,48 @@ class GameEngine(
         // 2. Update player movement & bounds
         player.update(dt, moveInputX, moveInputY)
 
-        // 3. Spawn continuous region-weighted waves around player
-        val spawnCap = if (bossSpawned) GameConfig.BOSS_MAX_ESCORT_ENEMIES else GameConfig.MAX_ACTIVE_ENEMIES
-        enemySpawner.update(dt, elapsedSeconds, player.x, player.y, enemyPool, maxActiveCap = spawnCap, region = currentRegion)
+        // 3. Spawn continuous region-weighted waves around player (mode-aware scaling & caps)
+        val spawnCap = when (gameMode) {
+            GameMode.ENDLESS -> endlessDirector.recommendedSpawnCap(bossSpawned)
+            else -> if (bossSpawned) GameConfig.BOSS_MAX_ESCORT_ENEMIES else GameConfig.MAX_ACTIVE_ENEMIES
+        }
+        val spawnIntervalMult = if (gameMode == GameMode.ENDLESS) endlessDirector.spawnIntervalMultiplier else 1f
+        val eliteIntervalSec = when (gameMode) {
+            GameMode.TRIAL -> (GameConfig.ELITE_SPAWN_INTERVAL_SEC * trialController.eliteIntervalMultiplier).coerceAtLeast(6f)
+            GameMode.ENDLESS -> endlessDirector.eliteIntervalSec
+            GameMode.CAMPAIGN -> GameConfig.ELITE_SPAWN_INTERVAL_SEC
+        }
+        val waveOverride = if (gameMode == GameMode.ENDLESS) endlessDirector.currentWave else -1
+        val spawnRegion = if (gameMode == GameMode.ENDLESS) {
+            RegionCatalog.get(endlessDirector.regionThemeForCurrentWave())
+        } else {
+            currentRegion
+        }
+        enemySpawner.update(
+            dt = dt,
+            elapsedSeconds = elapsedSeconds,
+            playerX = player.x,
+            playerY = player.y,
+            enemyPool = enemyPool,
+            maxActiveCap = spawnCap,
+            region = spawnRegion,
+            enemyHpMultiplier = effectiveEnemyHpMultiplier(),
+            spawnIntervalMultiplier = spawnIntervalMult,
+            eliteIntervalSecOverride = eliteIntervalSec,
+            waveOverride = waveOverride,
+        )
 
         // 4. Update enemy chase AI (normal enemies) & dedicated Boss combat controller
-        enemySystem.update(dt, enemyPool.active, player.x, player.y, speedMultiplier = regionCurseSystem.enemySpeedMultiplier)
+        val enemySpdMult = effectiveEnemySpeedMultiplier()
+        enemySystem.update(dt, enemyPool.active, player.x, player.y, speedMultiplier = enemySpdMult)
         if (bossSpawned && !stageClearPending) {
             bossController.syncEchoCount(countActiveBossEchoes())
             bossController.update(
                 rawDt = dt,
                 player = player,
                 stageClearPending = stageClearPending,
-                enemyDamageMultiplier = regionCurseSystem.enemyDamageMultiplier,
-                enemySpeedMultiplier = regionCurseSystem.enemySpeedMultiplier,
+                enemyDamageMultiplier = effectiveBossDamageMultiplier(),
+                enemySpeedMultiplier = enemySpdMult,
             )
         }
 
@@ -1282,10 +1517,30 @@ class GameEngine(
         )
         kills += weaponKills
         val totalNewKills = killsDelta + weaponKills
-        if (totalNewKills > 0 && !bossSpawned && !stageClearPending) {
-            stageKills += totalNewKills
-            if (stageKills >= stageKillTarget) {
-                spawnStageBoss()
+        if (totalNewKills > 0) {
+            when (gameMode) {
+                GameMode.CAMPAIGN -> {
+                    if (!bossSpawned && !stageClearPending) {
+                        stageKills += totalNewKills
+                        if (stageKills >= stageKillTarget) {
+                            spawnStageBoss()
+                        }
+                    }
+                }
+                GameMode.TRIAL -> {
+                    val elitesDelta = (runEliteKills - trialController.eliteKills).coerceAtLeast(0)
+                    trialController.recordKills(totalNewKills, elitesDelta)
+                    stageKills += totalNewKills
+                }
+                GameMode.ENDLESS -> {
+                    stageKills += totalNewKills
+                }
+            }
+        }
+        if (gameMode == GameMode.TRIAL && trialController.shouldSpawnBoss() && !bossSpawned && !stageClearPending) {
+            spawnStageBoss()
+            if (bossSpawned) {
+                trialController.markBossSpawned()
             }
         }
         // Keep active boss HP synced directly from BossController without scanning enemyPool
@@ -1301,10 +1556,11 @@ class GameEngine(
         val chestReward = weaponManager.lastClaimedChestReward
 
         // 5c. Update random valley supply chests (HP / XP / Gear with anti-repeat guarantee)
+        val hpBeforeChest = player.hp
         mapChestSystem.update(
             dt = dt,
             elapsedSeconds = elapsedSeconds,
-            waveReached = enemySpawner.currentWave(elapsedSeconds),
+            waveReached = if (gameMode == GameMode.ENDLESS) endlessDirector.currentWave else enemySpawner.currentWave(elapsedSeconds),
             player = player,
             experienceSystem = experienceSystem,
             ownedItemIds = ownedItemIdsSnapshot,
@@ -1319,6 +1575,11 @@ class GameEngine(
                 onMapChestLootCallback?.invoke(loot)
             },
         )
+        // Enforce Spirit Trial healing reduction on supply chest heals
+        if (gameMode == GameMode.TRIAL && player.hp > hpBeforeChest && trialController.healMultiplier < 1f) {
+            val rawGain = player.hp - hpBeforeChest
+            player.hp = (hpBeforeChest + rawGain * trialController.healMultiplier).coerceAtMost(player.maxHp)
+        }
 
         // 6. Update XP gems magnetic pull & collection
         experienceSystem.updateGems(dt, player, gemPool) {
@@ -1350,16 +1611,39 @@ class GameEngine(
             soundEngine.setMusicContext(inBattle = false)
             if (!gameOverDispatched) {
                 gameOverDispatched = true
-                onGameOverCallback?.invoke(
-                    elapsedSeconds.toInt(),
-                    kills,
-                    experienceSystem.level,
-                )
+                when (gameMode) {
+                    GameMode.ENDLESS -> {
+                        onEndlessGameOverCallback?.invoke(
+                            elapsedSeconds.toInt(),
+                            endlessDirector.currentWave,
+                            kills,
+                            runEliteKills,
+                            endlessDirector.bossesDefeated,
+                            experienceSystem.level,
+                            runEvolvedWeaponIds.size,
+                        )
+                    }
+                    GameMode.TRIAL -> {
+                        trialController.markFailed()
+                        onGameOverCallback?.invoke(
+                            elapsedSeconds.toInt(),
+                            kills,
+                            experienceSystem.level,
+                        )
+                    }
+                    GameMode.CAMPAIGN -> {
+                        onGameOverCallback?.invoke(
+                            elapsedSeconds.toInt(),
+                            kills,
+                            experienceSystem.level,
+                        )
+                    }
+                }
             }
             return
         }
 
-        // 9a. Check Stage Clear (Boss defeated -> commit stage loot & transition modal)
+        // 9a. Check Stage Clear / Trial Victory (Boss defeated -> exact-once dispatch)
         if (stageClearPending) {
             stageClearPending = false
             moveInputX = 0f
@@ -1369,7 +1653,22 @@ class GameEngine(
             phase = GamePhase.STAGE_CLEAR
             soundEngine.playStageClear()
             soundEngine.setMusicContext(inBattle = false)
-            onStageClearCallback?.invoke(currentStage)
+            if (gameMode == GameMode.TRIAL) {
+                val activeTrial = trialController.activeTrial
+                if (activeTrial != null && !trialCompleteDispatched) {
+                    trialCompleteDispatched = true
+                    onTrialCompleteCallback?.invoke(
+                        activeTrial.id,
+                        trialController.activeDifficulty,
+                        elapsedSeconds.toInt(),
+                        kills,
+                        runEliteKills,
+                        trialController.bossDefeated,
+                    )
+                }
+            } else {
+                onStageClearCallback?.invoke(currentStage)
+            }
             return
         }
 

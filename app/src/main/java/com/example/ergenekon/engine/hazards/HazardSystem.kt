@@ -143,6 +143,8 @@ class HazardSystem(
         config: HazardConfig,
         player: PlayerEntity,
         stageClearPending: Boolean,
+        damageMultiplier: Float = 1f,
+        intervalMultiplier: Float = 1f,
     ) {
         player.terrainSlowMultiplier = 1f
         if (stageClearPending || !player.isAlive()) {
@@ -150,6 +152,8 @@ class HazardSystem(
         }
         if (!rawDt.isFinite() || rawDt <= 0f) return
         val dt = rawDt.coerceIn(0f, GameConfig.MAX_DELTA_SECONDS)
+        val safeDmgMult = if (damageMultiplier.isFinite()) damageMultiplier.coerceIn(0.5f, 2.5f) else 1f
+        val safeIntMult = if (intervalMultiplier.isFinite()) intervalMultiplier.coerceIn(0.5f, 1.5f) else 1f
 
         if (globalCooldownTimer > 0f) {
             globalCooldownTimer = (globalCooldownTimer - dt).coerceAtLeast(0f)
@@ -294,8 +298,12 @@ class HazardSystem(
         if (spawnTimer <= 0f && globalCooldownTimer <= 0f && activeHazardCount < config.maxActive) {
             val slot = findFreeSlot()
             if (slot != null && spawnAtSafePosition(slot, config, player.x, player.y)) {
-                spawnTimer = config.spawnIntervalSec
-                globalCooldownTimer = config.spawnIntervalSec * 0.28f
+                if (safeDmgMult != 1f) {
+                    slot.damage *= safeDmgMult
+                }
+                val scaledInterval = (config.spawnIntervalSec * safeIntMult).coerceAtLeast(1.4f)
+                spawnTimer = scaledInterval
+                globalCooldownTimer = scaledInterval * 0.28f
             } else {
                 spawnTimer = 0.75f
             }

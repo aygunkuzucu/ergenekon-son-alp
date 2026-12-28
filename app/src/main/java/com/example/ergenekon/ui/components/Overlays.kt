@@ -37,6 +37,8 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.AllInclusive
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CardGiftcard
@@ -47,6 +49,7 @@ import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.MonetizationOn
 import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.outlined.Radar
+import androidx.compose.material.icons.outlined.Whatshot
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -112,6 +115,8 @@ fun MainMenuOverlay(
     onOpenBestiary: () -> Unit,
     onOpenRegions: () -> Unit,
     onOpenHallOfAncestors: () -> Unit,
+    onOpenTrials: () -> Unit = {},
+    onOpenEndless: () -> Unit = {},
 ) {
     val strings = LocalGameStrings.current
     val previewPainter = if (LocalInspectionMode.current) {
@@ -383,6 +388,63 @@ fun MainMenuOverlay(
                         style = MaterialTheme.typography.labelLarge,
                         color = AntiqueGold,
                     )
+                }
+
+                // Phase 12: Ancestors' Trials & Endless Survival mode entries
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedButton(
+                        onClick = onOpenTrials,
+                        shape = RoundedCornerShape(6.dp),
+                        border = BorderStroke(1.3.dp, Color(0xFFA855F7).copy(alpha = 0.85f)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("menu_trials_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Whatshot,
+                            contentDescription = null,
+                            tint = Color(0xFFD8B4FE),
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.size(5.dp))
+                        Text(
+                            text = if (isTrMenu) "SINAVLAR" else "TRIALS",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color(0xFFD8B4FE),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+
+                    val endlessAccent = if (state.isEndlessUnlocked) Color(0xFF38BDF8) else MutedSteel
+                    OutlinedButton(
+                        onClick = onOpenEndless,
+                        shape = RoundedCornerShape(6.dp),
+                        border = BorderStroke(1.3.dp, endlessAccent.copy(alpha = if (state.isEndlessUnlocked) 0.9f else 0.55f)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("menu_endless_button"),
+                    ) {
+                        Icon(
+                            imageVector = if (state.isEndlessUnlocked) Icons.Filled.AllInclusive else Icons.Filled.Lock,
+                            contentDescription = null,
+                            tint = endlessAccent,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.size(5.dp))
+                        Text(
+                            text = if (isTrMenu) "SONSUZ" else "ENDLESS",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = endlessAccent,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
 
                 // Hero badge + Controls hint
@@ -1101,10 +1163,16 @@ fun GameOverOverlay(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                val gameOverHeadline = when {
+                    state.endlessSummary != null -> strings.endlessSummaryTitle
+                    state.trialResult?.succeeded == false -> strings.trialFailedTitle
+                    else -> strings.gameOverTitle
+                }
                 Text(
-                    text = strings.gameOverTitle,
+                    text = gameOverHeadline,
                     style = MaterialTheme.typography.displayLarge,
-                    color = CrimsonHealth,
+                    color = if (state.endlessSummary != null) Color(0xFF38BDF8) else CrimsonHealth,
+                    textAlign = TextAlign.Center,
                 )
                 if (state.isNewBestTime || state.isNewBestKills) {
                     Surface(
@@ -1164,8 +1232,18 @@ fun GameOverOverlay(
                     StageDropsCard(items = state.lastDroppedItems)
                 }
 
+                state.endlessSummary?.let { endlessSum ->
+                    EndlessSummaryBox(summary = endlessSum)
+                }
+
+                state.trialResult?.let { trialRes ->
+                    TrialResultSummaryBox(result = trialRes)
+                }
+
                 state.runSummary?.let { summary ->
-                    RunSummaryCard(summary = summary)
+                    if (state.endlessSummary == null && state.trialResult == null) {
+                        RunSummaryCard(summary = summary)
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(4.dp))
@@ -1226,7 +1304,8 @@ fun StageClearOverlay(
     onReplayFinalRegion: () -> Unit = {},
 ) {
     val strings = LocalGameStrings.current
-    val isFinalRegion = state.isCampaignFinalVictory || state.stageNumber >= RegionCatalog.regions.size
+    val isTrialVictory = state.trialResult?.succeeded == true
+    val isFinalRegion = !isTrialVictory && (state.isCampaignFinalVictory || state.stageNumber >= RegionCatalog.regions.size)
     val nextStage = StageCatalog.forStage((state.stageNumber + 1).coerceAtMost(RegionCatalog.regions.size))
     Box(
         modifier = Modifier
@@ -1243,7 +1322,13 @@ fun StageClearOverlay(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = if (isFinalRegion) 460.dp else 420.dp)
-                .testTag(if (isFinalRegion) "campaign_victory_overlay" else "stage_clear_overlay"),
+                .testTag(
+                    when {
+                        isTrialVictory -> "trial_victory_overlay"
+                        isFinalRegion -> "campaign_victory_overlay"
+                        else -> "stage_clear_overlay"
+                    },
+                ),
         ) {
             Column(
                 modifier = Modifier
@@ -1258,7 +1343,11 @@ fun StageClearOverlay(
                     border = BorderStroke(1.dp, if (isFinalRegion) AntiqueGold else Color(0xFF34D399)),
                 ) {
                     Text(
-                        text = if (isFinalRegion) strings.endgameTag else strings.stageItemsSavedLabel,
+                        text = when {
+                            isTrialVictory -> strings.trialClearedBadge
+                            isFinalRegion -> strings.endgameTag
+                            else -> strings.stageItemsSavedLabel
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = if (isFinalRegion) AntiqueGold else Color(0xFF34D399),
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -1266,24 +1355,36 @@ fun StageClearOverlay(
                 }
 
                 Text(
-                    text = if (isFinalRegion) strings.campaignVictoryTitle else strings.stageClearTitle,
+                    text = when {
+                        isTrialVictory -> strings.trialVictoryTitle
+                        isFinalRegion -> strings.campaignVictoryTitle
+                        else -> strings.stageClearTitle
+                    },
                     style = MaterialTheme.typography.displayMedium,
                     color = AntiqueGold,
                     textAlign = TextAlign.Center,
                 )
 
                 Text(
-                    text = if (isFinalRegion) {
-                        strings.campaignVictorySubtitle
-                    } else {
-                        strings.stageClearSubtitleFormat.format(nextStage.displayName(strings.language))
+                    text = when {
+                        isTrialVictory -> {
+                            val res = state.trialResult
+                            val def = com.example.ergenekon.engine.modes.TrialCatalog.get(res.trialId)
+                            "${def.displayName(strings.language)} • ${res.difficulty.displayLabel(strings.language)}"
+                        }
+                        isFinalRegion -> strings.campaignVictorySubtitle
+                        else -> strings.stageClearSubtitleFormat.format(nextStage.displayName(strings.language))
                     },
                     style = MaterialTheme.typography.titleMedium,
-                    color = if (isFinalRegion) TurquoiseGlow else Color(nextStage.runeAccentHex),
+                    color = when {
+                        isTrialVictory -> Color(0xFF34D399)
+                        isFinalRegion -> TurquoiseGlow
+                        else -> Color(nextStage.runeAccentHex)
+                    },
                     textAlign = TextAlign.Center,
                 )
 
-                if (state.clearedStageGold > 0) {
+                if (!isTrialVictory && state.clearedStageGold > 0) {
                     Surface(
                         shape = RoundedCornerShape(6.dp),
                         color = if (state.clearedStageWasFirstClear) AntiqueGold.copy(alpha = 0.2f) else SlateBlue.copy(alpha = 0.7f),
@@ -1372,12 +1473,15 @@ fun StageClearOverlay(
                     )
                 }
 
-                if (state.clearedStageItems.isNotEmpty()) {
-                    StageDropsCard(items = state.clearedStageItems)
-                }
-
-                state.runSummary?.let { summary ->
-                    RunSummaryCard(summary = summary)
+                if (isTrialVictory) {
+                    TrialResultSummaryBox(result = state.trialResult)
+                } else {
+                    if (state.clearedStageItems.isNotEmpty()) {
+                        StageDropsCard(items = state.clearedStageItems)
+                    }
+                    state.runSummary?.let { summary ->
+                        RunSummaryCard(summary = summary)
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(4.dp))
@@ -1437,6 +1541,27 @@ fun StageClearOverlay(
                             strings.mainMenuButton,
                             style = MaterialTheme.typography.titleMedium,
                             color = MutedSteel,
+                        )
+                    }
+                } else if (isTrialVictory) {
+                    Button(
+                        onClick = onMainMenu,
+                        shape = RoundedCornerShape(6.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = AntiqueGold,
+                            contentColor = AbyssNight,
+                        ),
+                        border = BorderStroke(1.5.dp, Color(0xFF34D399)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(54.dp)
+                            .testTag("trial_victory_menu_button"),
+                    ) {
+                        Icon(Icons.Outlined.Home, contentDescription = null)
+                        Spacer(Modifier.size(8.dp))
+                        Text(
+                            text = strings.mainMenuButton,
+                            style = MaterialTheme.typography.titleLarge,
                         )
                     }
                 } else {

@@ -23,6 +23,11 @@ data class MetaProgressionState(
     val totalGoldSpent: Int = 0,
     val achievementGoldClaimed: Int = 0,
     val campaignVictoryAchieved: Boolean = false,
+    // Phase 12: Trial & Endless achievement tracking counters (persisted safely)
+    val completedTrialCount: Int = 0,
+    val endlessBestWave: Int = 0,
+    val endlessBestBosses: Int = 0,
+    val endlessBestTimeSeconds: Int = 0,
 ) {
     val maxRelicSlots: Int
         get() = (PermanentCaps.BASE_RELIC_SLOTS + (talentRanks[TalentId.RELIC_SLOTS] ?: 0))
@@ -259,6 +264,12 @@ object MetaProgressionEngine {
                 AchievementId.THRONE_OF_SKIES_CLEARED -> if (completedRegionCodes.contains(RegionId.GOKLERIN_TAHTI.code)) 1 else 0
                 AchievementId.THRONE_OF_ERLIK_CLEARED -> if (completedRegionCodes.contains(RegionId.ERLIKIN_TAHTI.code)) 1 else 0
                 AchievementId.CONQUEROR_OF_EIGHT_LANDS -> regionClearsCount.coerceAtMost(8)
+                AchievementId.FIRST_TRIAL_VICTORY -> meta.completedTrialCount.coerceAtMost(1)
+                AchievementId.ALL_FIVE_TRIALS_CLEARED -> meta.completedTrialCount.coerceAtMost(5)
+                AchievementId.ENDLESS_WAVE_10 -> meta.endlessBestWave.coerceAtMost(10)
+                AchievementId.ENDLESS_WAVE_20 -> meta.endlessBestWave.coerceAtMost(20)
+                AchievementId.ENDLESS_BOSS_SLAYER -> meta.endlessBestBosses.coerceAtMost(3)
+                AchievementId.ENDLESS_SURVIVOR_10M -> meta.endlessBestTimeSeconds.coerceAtMost(600)
             }
             val target = def.id.targetValue
             val status = when {

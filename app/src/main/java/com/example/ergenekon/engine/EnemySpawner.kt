@@ -49,18 +49,25 @@ class EnemySpawner(
         enemyPool: ObjectPool<EnemyEntity>,
         maxActiveCap: Int = GameConfig.MAX_ACTIVE_ENEMIES,
         region: RegionDefinition = RegionCatalog.get(RegionId.KARA_ORMAN),
+        enemyHpMultiplier: Float = 1f,
+        spawnIntervalMultiplier: Float = 1f,
+        eliteIntervalSecOverride: Float = GameConfig.ELITE_SPAWN_INTERVAL_SEC,
+        waveOverride: Int = -1,
     ) {
         if (!dt.isFinite() || dt <= 0f) return
         val safeElapsed = if (elapsedSeconds.isFinite()) elapsedSeconds.coerceAtLeast(0f) else 0f
         val safePlayerX = if (playerX.isFinite()) playerX else 0f
         val safePlayerY = if (playerY.isFinite()) playerY else 0f
+        val safeHpMult = if (enemyHpMultiplier.isFinite()) enemyHpMultiplier.coerceIn(0.5f, 6.0f) else 1f
+        val safeIntervalMult = if (spawnIntervalMultiplier.isFinite()) spawnIntervalMultiplier.coerceIn(0.45f, 1.5f) else 1f
+        val safeEliteInterval = if (eliteIntervalSecOverride.isFinite()) eliteIntervalSecOverride.coerceIn(4f, 60f) else GameConfig.ELITE_SPAWN_INTERVAL_SEC
 
         spawnTimer -= dt
         if (spawnTimer > 0f) return
 
-        val wave = currentWave(safeElapsed)
-        val interval = (GameConfig.SPAWN_BASE_INTERVAL - safeElapsed * 0.0085f)
-            .coerceAtLeast(GameConfig.SPAWN_MIN_INTERVAL)
+        val wave = if (waveOverride > 0) waveOverride else currentWave(safeElapsed)
+        val interval = ((GameConfig.SPAWN_BASE_INTERVAL - safeElapsed * 0.0085f) * safeIntervalMult)
+            .coerceAtLeast(GameConfig.SPAWN_MIN_INTERVAL * 0.72f)
         spawnTimer = interval
 
         val burstCount = when {
@@ -92,7 +99,7 @@ class EnemySpawner(
             val entity = enemyPool.obtain() ?: return
             val isElite = safeElapsed >= nextEliteSpawnSec && i == 0
             val type = if (isElite) {
-                nextEliteSpawnSec = safeElapsed + GameConfig.ELITE_SPAWN_INTERVAL_SEC
+                nextEliteSpawnSec = safeElapsed + safeEliteInterval
                 pickWeightedType(region.eliteWeights, fallback = region.bossType)
             } else {
                 pickWeightedType(region.enemyWeights, fallback = EnemyType.KARABURA)
@@ -106,6 +113,10 @@ class EnemySpawner(
                 difficultyScale = difficultyScale,
                 elite = isElite,
             )
+            if (safeHpMult != 1f) {
+                entity.maxHp = (entity.maxHp * safeHpMult).coerceAtLeast(1f)
+                entity.hp = entity.maxHp
+            }
         }
     }
 

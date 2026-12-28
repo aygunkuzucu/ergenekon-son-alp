@@ -28,7 +28,14 @@ enum class AchievementId(
     FORGOTTEN_SWAMP_CLEARED(320, 1, unlockRelicId = RelicId.SWAMP_CROWN, accentHex = 0xFF22C55E),
     THRONE_OF_SKIES_CLEARED(380, 1, unlockRelicId = RelicId.THUNDER_SIGIL, accentHex = 0xFF38BDF8),
     THRONE_OF_ERLIK_CLEARED(500, 1, unlockRelicId = RelicId.ERLIKS_EYE, accentHex = 0xFFDC2626),
-    CONQUEROR_OF_EIGHT_LANDS(800, 8, accentHex = 0xFFF2C94C);
+    CONQUEROR_OF_EIGHT_LANDS(800, 8, accentHex = 0xFFF2C94C),
+    // Phase 12: Ancestors' Trials & Endless Survival achievements
+    FIRST_TRIAL_VICTORY(220, 1, accentHex = 0xFF34D399),
+    ALL_FIVE_TRIALS_CLEARED(650, 5, accentHex = 0xFFF2C94C),
+    ENDLESS_WAVE_10(250, 10, accentHex = 0xFF38BDF8),
+    ENDLESS_WAVE_20(550, 20, accentHex = 0xFFA855F7),
+    ENDLESS_BOSS_SLAYER(400, 3, accentHex = 0xFFEF4444),
+    ENDLESS_SURVIVOR_10M(450, 600, accentHex = 0xFFF59E0B);
 
     companion object {
         fun fromName(raw: String?): AchievementId? =
@@ -209,6 +216,48 @@ object AchievementCatalog {
             titleTr = "Sekiz Diyarın Fatihi",
             descEn = "Clear all 8 regions of the Ancient Lands campaign.",
             descTr = "Kadim Topraklar seferindeki 8 bölgenin tamamını fethet.",
+        ),
+        AchievementDefinition(
+            id = AchievementId.FIRST_TRIAL_VICTORY,
+            titleEn = "First Ancestors' Trial",
+            titleTr = "İlk Ata Sınavı",
+            descEn = "Complete any Ancestors' Trial.",
+            descTr = "Herhangi bir Ataların Sınavı'nı tamamla.",
+        ),
+        AchievementDefinition(
+            id = AchievementId.ALL_FIVE_TRIALS_CLEARED,
+            titleEn = "Master of Trials",
+            titleTr = "Sınavların Üstadı",
+            descEn = "Complete all 5 distinct Ancestors' Trials.",
+            descTr = "5 farklı Ataların Sınavı'nın tamamını fethet.",
+        ),
+        AchievementDefinition(
+            id = AchievementId.ENDLESS_WAVE_10,
+            titleEn = "Endless Wave 10",
+            titleTr = "Sonsuz Dalga 10",
+            descEn = "Reach Wave 10 in Endless Survival.",
+            descTr = "Sonsuz Hayatta Kalma'da 10. dalgaya ulaş.",
+        ),
+        AchievementDefinition(
+            id = AchievementId.ENDLESS_WAVE_20,
+            titleEn = "Endless Wave 20",
+            titleTr = "Sonsuz Dalga 20",
+            descEn = "Reach Wave 20 in Endless Survival.",
+            descTr = "Sonsuz Hayatta Kalma'da 20. dalgaya ulaş.",
+        ),
+        AchievementDefinition(
+            id = AchievementId.ENDLESS_BOSS_SLAYER,
+            titleEn = "Endless Boss Slayer",
+            titleTr = "Sonsuz Boss Avcısı",
+            descEn = "Defeat 3 milestone bosses in a single Endless run.",
+            descTr = "Tek bir Sonsuz koşuda 3 dönüm noktası Boss'u alt et.",
+        ),
+        AchievementDefinition(
+            id = AchievementId.ENDLESS_SURVIVOR_10M,
+            titleEn = "10-Minute Survivor",
+            titleTr = "10 Dakika Direniş",
+            descEn = "Survive for 10 minutes in Endless Survival.",
+            descTr = "Sonsuz Hayatta Kalma'da 10 dakika hayatta kal.",
         ),
     )
 

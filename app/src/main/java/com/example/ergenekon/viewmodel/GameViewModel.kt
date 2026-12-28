@@ -6,6 +6,11 @@ import com.example.ergenekon.audio.SoundEngine
 import com.example.ergenekon.config.GameConfig
 import com.example.ergenekon.data.SaveRepository
 import com.example.ergenekon.engine.GameEngine
+import com.example.ergenekon.engine.modes.EndlessSummarySnapshot
+import com.example.ergenekon.engine.modes.GameMode
+import com.example.ergenekon.engine.modes.TrialDifficulty
+import com.example.ergenekon.engine.modes.TrialId
+import com.example.ergenekon.engine.modes.TrialResultSnapshot
 import com.example.ergenekon.meta.AchievementId
 import com.example.ergenekon.meta.AchievementStatus
 import com.example.ergenekon.meta.MetaProgressionEngine
@@ -61,6 +66,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             completedRegionIds = initialRecord.completedRegionIds,
             gold = initialRecord.gold,
             meta = initialRecord.meta,
+            isEndlessUnlocked = saveRepository.isEndlessUnlocked(initialRecord),
+            completedTrialIds = initialRecord.completedTrialIds,
+            claimedTrialRewardIds = initialRecord.claimedTrialRewardIds,
+            trialBestTimes = initialRecord.trialBestTimes,
+            trialBestKills = initialRecord.trialBestKills,
+            endlessBestRecord = initialRecord.endlessBestRecord,
         )
     )
     val uiState: StateFlow<GameUiState> = _uiState.asStateFlow()
@@ -94,7 +105,14 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 if (runAlreadyFinalized) return@setCallbacks
                 runAlreadyFinalized = true
 
-                val outcome = saveRepository.saveRunResult(timeSec, kills, level)
+                val isTrialMode = engine.gameMode == GameMode.TRIAL
+                val (_, isNewBestTimeFlag, isNewBestKillsFlag) = if (isTrialMode) {
+                    val rec = saveRepository.saveBestRecordsOnly(timeSec, kills, level)
+                    Triple(rec, false, false)
+                } else {
+                    val outcome = saveRepository.saveRunResult(timeSec, kills, level)
+                    Triple(outcome.record, outcome.isNewBestTime, outcome.isNewBestKills)
+                }
                 val fullBestiary = engine.buildRunBestiaryDelta()
                 val bestiaryDelta = fullBestiary.deltaSince(committedBestiaryInRun)
                 committedBestiaryInRun = fullBestiary
@@ -153,14 +171,32 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 pendingEquippedGear = updatedRecord.equippedGear
                 engine.setEquippedGear(updatedRecord.equippedGear)
                 engine.setOwnedItemIds(updatedRecord.ownedItemIds)
+                val isTrialFailure = engine.gameMode == GameMode.TRIAL
+                val failedTrialResult = if (isTrialFailure) {
+                    val activeTrial = engine.trialController.activeTrial
+                    if (activeTrial != null) {
+                        TrialResultSnapshot(
+                            trialId = activeTrial.id,
+                            difficulty = engine.trialController.activeDifficulty,
+                            succeeded = false,
+                            elapsedSeconds = timeSec,
+                            kills = kills,
+                            eliteKills = engine.trialController.eliteKills,
+                            bossDefeated = engine.trialController.bossDefeated,
+                            wasFirstClear = false,
+                            grantedGold = 0,
+                            isNewBestTime = false,
+                        )
+                    } else null
+                } else null
                 _uiState.update { state ->
                     state.copy(
                         phase = GamePhase.GAME_OVER,
                         saveRecord = updatedRecord,
                         meta = updatedRecord.meta,
                         gold = updatedRecord.gold,
-                        isNewBestTime = outcome.isNewBestTime,
-                        isNewBestKills = outcome.isNewBestKills,
+                        isNewBestTime = isNewBestTimeFlag,
+                        isNewBestKills = isNewBestKillsFlag,
                         hp = 0f,
                         elapsedSeconds = timeSec.toFloat(),
                         kills = kills,
@@ -188,6 +224,14 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                         curseWarningTimer = 0f,
                         runSummary = summary,
                         lastStandUsed = engine.player.lastStandUsedThisRun,
+                        trialResult = failedTrialResult,
+                        endlessSummary = null,
+                        isEndlessUnlocked = saveRepository.isEndlessUnlocked(updatedRecord),
+                        completedTrialIds = updatedRecord.completedTrialIds,
+                        claimedTrialRewardIds = updatedRecord.claimedTrialRewardIds,
+                        trialBestTimes = updatedRecord.trialBestTimes,
+                        trialBestKills = updatedRecord.trialBestKills,
+                        endlessBestRecord = updatedRecord.endlessBestRecord,
                     )
                 }
             },
@@ -376,6 +420,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                         clearedStageGold = clearOutcome.grantedGold,
                         clearedStageWasFirstClear = clearOutcome.isFirstClear,
                         isCampaignFinalVictory = (clearedRegionId == RegionId.ERLIKIN_TAHTI),
+                        isEndlessUnlocked = saveRepository.isEndlessUnlocked(finalRecord),
                         pendingStageItemCount = 0,
                         mapChestToast = null,
                         runSummary = summary,
@@ -393,6 +438,180 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
                 syncHudNow()
+            },
+            onTrialComplete = { trialId, difficulty, timeSec, kills, eliteKills, bossDefeated ->
+                if (runAlreadyFinalized) return@setCallbacks
+                runAlreadyFinalized = true
+
+                val trialOutcome = saveRepository.recordTrialCompleted(
+                    trialId = trialId,
+                    difficulty = difficulty,
+                    timeSeconds = timeSec,
+                    kills = kills,
+                )
+                runTotalGoldEarned += trialOutcome.grantedGold
+
+                val fullBestiary = engine.buildRunBestiaryDelta()
+                val bestiaryDelta = fullBestiary.deltaSince(committedBestiaryInRun)
+                committedBestiaryInRun = fullBestiary
+                val afterBestiary = saveRepository.grantItemsAndBestiary(
+                    newItemIds = emptyList(),
+                    bestiaryDelta = bestiaryDelta,
+                )
+
+                val remainingKills = (kills - runKillsCommittedToMeta).coerceAtLeast(0)
+                val remainingBosses = (engine.runBossesDefeated - runBossesCommittedToMeta).coerceAtLeast(0)
+                runKillsCommittedToMeta = kills
+                runBossesCommittedToMeta = engine.runBossesDefeated
+                val metaOutcome = saveRepository.recordRunMetaProgress(
+                    killsDelta = remainingKills,
+                    maxCombo = engine.maxCombo,
+                    bossesDefeatedDelta = remainingBosses,
+                    evolvedWeaponIds = engine.runEvolvedWeaponIds,
+                    isRegionVictory = false,
+                    wasCursedVictory = false,
+                )
+                val updatedRecord = metaOutcome.record.copy(
+                    bestiaryStats = afterBestiary.bestiaryStats,
+                    completedTrialIds = trialOutcome.record.completedTrialIds,
+                    claimedTrialRewardIds = trialOutcome.record.claimedTrialRewardIds,
+                    trialBestTimes = trialOutcome.record.trialBestTimes,
+                    trialBestKills = trialOutcome.record.trialBestKills,
+                    gold = trialOutcome.record.gold,
+                    meta = metaOutcome.record.meta.copy(
+                        completedTrialCount = trialOutcome.record.completedTrialIds.size,
+                        totalGoldEarned = trialOutcome.record.meta.totalGoldEarned,
+                    ),
+                )
+                val trialResult = TrialResultSnapshot(
+                    trialId = trialId,
+                    difficulty = difficulty,
+                    succeeded = true,
+                    elapsedSeconds = timeSec,
+                    kills = kills,
+                    eliteKills = eliteKills,
+                    bossDefeated = bossDefeated,
+                    wasFirstClear = trialOutcome.wasFirstClear,
+                    grantedGold = trialOutcome.grantedGold,
+                    isNewBestTime = trialOutcome.isNewBestTime,
+                )
+                pendingStageDrops.clear()
+                pendingStageGold = 0
+                _uiState.update { state ->
+                    state.copy(
+                        phase = GamePhase.STAGE_CLEAR,
+                        saveRecord = updatedRecord,
+                        meta = updatedRecord.meta,
+                        gold = updatedRecord.gold,
+                        bestiaryStats = updatedRecord.bestiaryStats,
+                        completedTrialIds = updatedRecord.completedTrialIds,
+                        claimedTrialRewardIds = updatedRecord.claimedTrialRewardIds,
+                        trialBestTimes = updatedRecord.trialBestTimes,
+                        trialBestKills = updatedRecord.trialBestKills,
+                        trialResult = trialResult,
+                        isCampaignFinalVictory = false,
+                        pendingStageItemCount = 0,
+                        mapChestToast = null,
+                    )
+                }
+                hudSyncAccumulator = 0f
+                syncHudNow()
+            },
+            onEndlessGameOver = { timeSec, waveReached, kills, eliteKills, bossesDefeated, level, weaponsEvolved ->
+                if (runAlreadyFinalized) return@setCallbacks
+                runAlreadyFinalized = true
+
+                val endlessOutcome = saveRepository.recordEndlessResult(
+                    timeSeconds = timeSec,
+                    waveReached = waveReached,
+                    kills = kills,
+                    eliteKills = eliteKills,
+                    bossesDefeated = bossesDefeated,
+                    level = level,
+                    weaponsEvolved = weaponsEvolved,
+                )
+                val fullBestiary = engine.buildRunBestiaryDelta()
+                val bestiaryDelta = fullBestiary.deltaSince(committedBestiaryInRun)
+                committedBestiaryInRun = fullBestiary
+                val afterBestiary = saveRepository.grantItemsAndBestiary(
+                    newItemIds = emptyList(),
+                    bestiaryDelta = bestiaryDelta,
+                )
+                val remainingKills = (kills - runKillsCommittedToMeta).coerceAtLeast(0)
+                val remainingBosses = (bossesDefeated - runBossesCommittedToMeta).coerceAtLeast(0)
+                runKillsCommittedToMeta = kills
+                runBossesCommittedToMeta = bossesDefeated
+                val metaOutcome = saveRepository.recordRunMetaProgress(
+                    killsDelta = remainingKills,
+                    maxCombo = engine.maxCombo,
+                    bossesDefeatedDelta = remainingBosses,
+                    evolvedWeaponIds = engine.runEvolvedWeaponIds,
+                    isRegionVictory = false,
+                    wasCursedVictory = false,
+                )
+                val updatedRecord = metaOutcome.record.copy(
+                    bestiaryStats = afterBestiary.bestiaryStats,
+                    endlessBestRecord = endlessOutcome.record.endlessBestRecord,
+                    gold = endlessOutcome.record.gold,
+                    meta = metaOutcome.record.meta.copy(
+                        totalGoldEarned = endlessOutcome.record.meta.totalGoldEarned,
+                        endlessBestWave = endlessOutcome.record.endlessBestRecord.bestWave,
+                        endlessBestBosses = endlessOutcome.record.endlessBestRecord.bestBossesDefeated,
+                        endlessBestTimeSeconds = endlessOutcome.record.endlessBestRecord.bestTimeSeconds,
+                    ),
+                )
+                val endlessSummary = EndlessSummarySnapshot(
+                    survivalSeconds = timeSec,
+                    waveReached = waveReached,
+                    kills = kills,
+                    eliteKills = eliteKills,
+                    bossesDefeated = bossesDefeated,
+                    level = level,
+                    weaponsEvolved = weaponsEvolved,
+                    milestoneGoldGranted = endlessOutcome.milestoneGoldGranted,
+                    runCompletionGoldGranted = endlessOutcome.runCompletionGoldGranted,
+                    newMilestonesClaimed = endlessOutcome.newMilestonesClaimed,
+                    isNewBestTime = endlessOutcome.isNewBestTime,
+                    isNewBestWave = endlessOutcome.isNewBestWave,
+                    isNewBestKills = endlessOutcome.isNewBestKills,
+                    isNewBestBosses = endlessOutcome.isNewBestBosses,
+                    bestRecord = endlessOutcome.record.endlessBestRecord,
+                )
+                pendingStageDrops.clear()
+                pendingStageGold = 0
+                _uiState.update { state ->
+                    state.copy(
+                        phase = GamePhase.GAME_OVER,
+                        saveRecord = updatedRecord,
+                        meta = updatedRecord.meta,
+                        gold = updatedRecord.gold,
+                        bestiaryStats = updatedRecord.bestiaryStats,
+                        hp = 0f,
+                        elapsedSeconds = timeSec.toFloat(),
+                        kills = kills,
+                        level = level,
+                        wave = waveReached,
+                        endlessBestRecord = updatedRecord.endlessBestRecord,
+                        endlessSummary = endlessSummary,
+                        trialResult = null,
+                        runSummary = null,
+                        pendingStageItemCount = 0,
+                        mapChestToast = null,
+                        comboCount = 0,
+                        maxCombo = engine.maxCombo,
+                        comboTimerRatio = 0f,
+                        comboTier = 0,
+                        blessingChoices = emptyList(),
+                        activeBlessings = emptyList(),
+                        activeSynergies = emptyList(),
+                        spiritShieldHp = 0f,
+                        spiritShieldMaxHp = 0f,
+                        wolfInstinctActive = false,
+                        activeCurse = null,
+                        curseWarningTimer = 0f,
+                        lastStandUsed = engine.player.lastStandUsedThisRun,
+                    )
+                }
             },
         )
     }
@@ -453,9 +672,122 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 meta = it.saveRecord.meta,
                 runSummary = null,
                 lastStandUsed = false,
+                gameMode = GameMode.CAMPAIGN,
+                trialResult = null,
+                endlessSummary = null,
+                activeTrialProgress = null,
             )
         }
         syncHudNow()
+    }
+
+    fun startTrial(
+        trialId: TrialId,
+        difficulty: TrialDifficulty = TrialDifficulty.STANDARD,
+    ) {
+        soundEngine.playButton()
+        resetRunTrackingState()
+        syncPermanentModifiers(_uiState.value.saveRecord.meta)
+        engine.setEquippedGear(committedEquippedGear)
+        engine.setOwnedItemIds(committedOwnedIds)
+        engine.startTrialRun(trialId = trialId, difficulty = difficulty)
+        _uiState.update {
+            it.copy(
+                phase = GamePhase.PLAYING,
+                gameMode = GameMode.TRIAL,
+                selectedRegionId = trialId.regionId,
+                isNewBestTime = false,
+                isNewBestKills = false,
+                upgradeChoices = emptyList(),
+                chestReward = null,
+                mapChestToast = null,
+                lastDroppedItems = emptyList(),
+                clearedStageItems = emptyList(),
+                clearedStageGold = 0,
+                clearedStageWasFirstClear = false,
+                isCampaignFinalVictory = false,
+                pendingStageItemCount = 0,
+                runSummary = null,
+                trialResult = null,
+                endlessSummary = null,
+                lastStandUsed = false,
+            )
+        }
+        syncHudNow()
+    }
+
+    /**
+     * Strictly gated: returns false and refuses entry until the 8-region campaign is cleared.
+     */
+    fun startEndless(): Boolean {
+        if (!saveRepository.isEndlessUnlocked(_uiState.value.saveRecord)) {
+            return false
+        }
+        soundEngine.playButton()
+        resetRunTrackingState()
+        syncPermanentModifiers(_uiState.value.saveRecord.meta)
+        engine.setEquippedGear(committedEquippedGear)
+        engine.setOwnedItemIds(committedOwnedIds)
+        engine.startEndlessRun()
+        _uiState.update {
+            it.copy(
+                phase = GamePhase.PLAYING,
+                gameMode = GameMode.ENDLESS,
+                selectedRegionId = RegionId.KARA_ORMAN,
+                isNewBestTime = false,
+                isNewBestKills = false,
+                upgradeChoices = emptyList(),
+                chestReward = null,
+                mapChestToast = null,
+                lastDroppedItems = emptyList(),
+                clearedStageItems = emptyList(),
+                clearedStageGold = 0,
+                clearedStageWasFirstClear = false,
+                isCampaignFinalVictory = false,
+                pendingStageItemCount = 0,
+                runSummary = null,
+                trialResult = null,
+                endlessSummary = null,
+                lastStandUsed = false,
+            )
+        }
+        syncHudNow()
+        return true
+    }
+
+    fun restartCurrentMode() {
+        when (engine.gameMode) {
+            GameMode.TRIAL -> {
+                val active = engine.trialController.activeTrial
+                if (active != null) {
+                    startTrial(active.id, engine.trialController.activeDifficulty)
+                } else {
+                    startGame()
+                }
+            }
+            GameMode.ENDLESS -> {
+                if (!startEndless()) startGame()
+            }
+            GameMode.CAMPAIGN -> startGame()
+        }
+    }
+
+    private fun resetRunTrackingState() {
+        hudSyncAccumulator = 0f
+        mapChestToastTimer = 0f
+        pendingStageDrops.clear()
+        runCommittedDrops.clear()
+        pendingStageGold = 0
+        runTotalGoldEarned = 0
+        runKillsCommittedToMeta = 0
+        runBossesCommittedToMeta = 0
+        runAlreadyFinalized = false
+        lastClearedStageInRun = -1
+        committedBestiaryInRun = BestiaryStats()
+        runNewlyUnlockedRelics.clear()
+        committedOwnedIds = _uiState.value.saveRecord.ownedItemIds
+        committedEquippedGear = _uiState.value.saveRecord.equippedGear
+        pendingEquippedGear = committedEquippedGear
     }
 
     fun proceedToNextStage() {
@@ -567,6 +899,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 ownedItemIds = committedOwnedIds,
                 equippedGear = committedEquippedGear,
                 runSummary = null,
+                gameMode = GameMode.CAMPAIGN,
+                trialResult = null,
+                endlessSummary = null,
+                activeTrialProgress = null,
+                isEndlessUnlocked = saveRepository.isEndlessUnlocked(it.saveRecord),
             )
         }
         syncHudNow()
@@ -783,6 +1120,15 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 curseWarningTimer = engine.regionCurseSystem.warningTimer,
                 meta = state.saveRecord.meta,
                 lastStandUsed = engine.player.lastStandUsedThisRun,
+                gameMode = engine.gameMode,
+                activeTrialProgress = if (engine.gameMode == GameMode.TRIAL) engine.currentTrialProgressSnapshot() else null,
+                endlessHud = if (engine.gameMode == GameMode.ENDLESS) engine.currentEndlessHudSnapshot() else state.endlessHud,
+                isEndlessUnlocked = saveRepository.isEndlessUnlocked(state.saveRecord),
+                completedTrialIds = state.saveRecord.completedTrialIds,
+                claimedTrialRewardIds = state.saveRecord.claimedTrialRewardIds,
+                trialBestTimes = state.saveRecord.trialBestTimes,
+                trialBestKills = state.saveRecord.trialBestKills,
+                endlessBestRecord = state.saveRecord.endlessBestRecord,
             )
         }
     }

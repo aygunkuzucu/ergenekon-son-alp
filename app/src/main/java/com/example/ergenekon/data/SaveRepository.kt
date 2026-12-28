@@ -3,6 +3,11 @@ package com.example.ergenekon.data
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import com.example.ergenekon.engine.modes.EndlessBestRecord
+import com.example.ergenekon.engine.modes.EndlessMilestones
+import com.example.ergenekon.engine.modes.TrialCatalog
+import com.example.ergenekon.engine.modes.TrialDifficulty
+import com.example.ergenekon.engine.modes.TrialId
 import com.example.ergenekon.meta.AchievementId
 import com.example.ergenekon.meta.MetaProgressionEngine
 import com.example.ergenekon.meta.MetaProgressionState
@@ -423,6 +428,179 @@ class SaveRepository(context: Context) {
         return AchievementClaimOutcome(updated, claimed = true, grantedGold = reward)
     }
 
+    /**
+     * Checks strictly whether Endless Survival is unlocked (requires Region 8 / campaign victory).
+     */
+    fun isEndlessUnlocked(record: SaveRecord = loadRecord()): Boolean =
+        record.meta.campaignVictoryAchieved ||
+            record.completedRegionIds.contains(RegionId.ERLIKIN_TAHTI.code)
+
+    /**
+     * Records a completed Ancestors' Trial strictly once for first-clear reward per trial+difficulty.
+     * Failed trials MUST NOT call this method — they award zero completion reward.
+     */
+    fun recordTrialCompleted(
+        trialId: TrialId,
+        difficulty: TrialDifficulty,
+        timeSeconds: Int,
+        kills: Int,
+    ): TrialCompletionOutcome = synchronized(lock) {
+        val prev = cachedRecord ?: readFromPrefsSafely()
+        val safeTime = timeSeconds.coerceAtLeast(0)
+        val safeKills = kills.coerceAtLeast(0)
+        val def = TrialCatalog.get(trialId)
+        val rewardKey = TrialCatalog.rewardKey(trialId, difficulty)
+
+        val isFirstClearForTier = !prev.claimedTrialRewardIds.contains(rewardKey)
+        val grantedGold = if (isFirstClearForTier) {
+            def.firstClearGoldFor(difficulty)
+        } else {
+            def.replayGoldFor(difficulty)
+        }
+
+        val updatedCompletedTrials = LinkedHashSet<String>(prev.completedTrialIds).apply {
+            add(trialId.name)
+        }
+        val updatedClaimedRewards = LinkedHashSet<String>(prev.claimedTrialRewardIds).apply {
+            if (isFirstClearForTier) add(rewardKey)
+        }
+
+        val updatedBestTimes = LinkedHashMap<String, Int>(prev.trialBestTimes)
+        val prevBestTime = updatedBestTimes[rewardKey]
+        val isNewBestTime = safeTime > 0 && (prevBestTime == null || safeTime < prevBestTime)
+        if (isNewBestTime) {
+            updatedBestTimes[rewardKey] = safeTime
+        }
+
+        val updatedBestKills = LinkedHashMap<String, Int>(prev.trialBestKills)
+        val prevBestKill = updatedBestKills[rewardKey] ?: 0
+        if (safeKills > prevBestKill) {
+            updatedBestKills[rewardKey] = safeKills
+        }
+
+        val updatedMeta = prev.meta.copy(
+            totalGoldEarned = safeAddNonNegative(prev.meta.totalGoldEarned, grantedGold),
+            completedTrialCount = updatedCompletedTrials.size,
+        )
+        val updated = prev.copy(
+            gold = safeAddNonNegative(prev.gold, grantedGold),
+            meta = updatedMeta,
+            completedTrialIds = updatedCompletedTrials,
+            claimedTrialRewardIds = updatedClaimedRewards,
+            trialBestTimes = updatedBestTimes,
+            trialBestKills = updatedBestKills,
+        )
+        cachedRecord = updated
+        runCatching {
+            prefs.edit {
+                putInt(KEY_GOLD, updated.gold)
+                putInt(KEY_META_GOLD_EARNED, updated.meta.totalGoldEarned)
+                putString(KEY_COMPLETED_TRIAL_IDS, updatedCompletedTrials.joinToString(","))
+                putString(KEY_CLAIMED_TRIAL_REWARDS, updatedClaimedRewards.joinToString(","))
+                putString(KEY_TRIAL_BEST_TIMES, encodeStringIntMap(updatedBestTimes))
+                putString(KEY_TRIAL_BEST_KILLS, encodeStringIntMap(updatedBestKills))
+            }
+        }
+        return TrialCompletionOutcome(
+            record = updated,
+            wasFirstClear = isFirstClearForTier,
+            grantedGold = grantedGold,
+            isNewBestTime = isNewBestTime,
+        )
+    }
+
+    /**
+     * Persists Endless Survival personal bests and grants exact-once wave milestones
+     * plus a strictly capped completion bonus (prevents unlimited gold farming).
+     * Never inflates campaign totalRuns.
+     */
+    fun recordEndlessResult(
+        timeSeconds: Int,
+        waveReached: Int,
+        kills: Int,
+        eliteKills: Int,
+        bossesDefeated: Int,
+        level: Int,
+        weaponsEvolved: Int,
+    ): EndlessSaveOutcome = synchronized(lock) {
+        val prev = cachedRecord ?: readFromPrefsSafely()
+        val prevEnd = prev.endlessBestRecord
+        val safeTime = timeSeconds.coerceAtLeast(0)
+        val safeWave = waveReached.coerceAtLeast(1)
+        val safeKills = kills.coerceAtLeast(0)
+        val safeElites = eliteKills.coerceAtLeast(0)
+        val safeBosses = bossesDefeated.coerceAtLeast(0)
+        val safeLevel = level.coerceAtLeast(1)
+        val safeEvolved = weaponsEvolved.coerceAtLeast(0)
+
+        val isNewBestTime = safeTime > prevEnd.bestTimeSeconds
+        val isNewBestWave = safeWave > prevEnd.bestWave
+        val isNewBestKills = safeKills > prevEnd.bestKills
+        val isNewBestBosses = safeBosses > prevEnd.bestBossesDefeated
+
+        val updatedMilestones = LinkedHashSet<Int>(prevEnd.claimedMilestones)
+        val newlyClaimed = ArrayList<Int>()
+        var milestoneGold = 0
+        for ((milestoneWave, reward) in EndlessMilestones.waveRewards) {
+            if (safeWave >= milestoneWave && updatedMilestones.add(milestoneWave)) {
+                newlyClaimed.add(milestoneWave)
+                milestoneGold = safeAddNonNegative(milestoneGold, reward)
+            }
+        }
+        val runCompletionGold = EndlessMilestones.completionGoldForWave(safeWave)
+        val totalGrantedGold = safeAddNonNegative(milestoneGold, runCompletionGold)
+
+        val updatedEnd = EndlessBestRecord(
+            bestTimeSeconds = maxOf(prevEnd.bestTimeSeconds, safeTime),
+            bestWave = maxOf(prevEnd.bestWave, safeWave),
+            bestKills = maxOf(prevEnd.bestKills, safeKills),
+            bestEliteKills = maxOf(prevEnd.bestEliteKills, safeElites),
+            bestBossesDefeated = maxOf(prevEnd.bestBossesDefeated, safeBosses),
+            highestLevel = maxOf(prevEnd.highestLevel, safeLevel),
+            bestWeaponsEvolved = maxOf(prevEnd.bestWeaponsEvolved, safeEvolved),
+            runsCount = safeAddNonNegative(prevEnd.runsCount, 1),
+            claimedMilestones = updatedMilestones,
+        )
+
+        val updatedMeta = prev.meta.copy(
+            totalGoldEarned = safeAddNonNegative(prev.meta.totalGoldEarned, totalGrantedGold),
+            endlessBestWave = updatedEnd.bestWave,
+            endlessBestBosses = updatedEnd.bestBossesDefeated,
+            endlessBestTimeSeconds = updatedEnd.bestTimeSeconds,
+        )
+        val updated = prev.copy(
+            gold = safeAddNonNegative(prev.gold, totalGrantedGold),
+            meta = updatedMeta,
+            endlessBestRecord = updatedEnd,
+        )
+        cachedRecord = updated
+        runCatching {
+            prefs.edit {
+                putInt(KEY_GOLD, updated.gold)
+                putInt(KEY_META_GOLD_EARNED, updated.meta.totalGoldEarned)
+                putInt(KEY_ENDLESS_BEST_TIME, updatedEnd.bestTimeSeconds)
+                putInt(KEY_ENDLESS_BEST_WAVE, updatedEnd.bestWave)
+                putInt(KEY_ENDLESS_BEST_KILLS, updatedEnd.bestKills)
+                putInt(KEY_ENDLESS_BEST_ELITES, updatedEnd.bestEliteKills)
+                putInt(KEY_ENDLESS_BEST_BOSSES, updatedEnd.bestBossesDefeated)
+                putInt(KEY_ENDLESS_HIGHEST_LEVEL, updatedEnd.highestLevel)
+                putInt(KEY_ENDLESS_BEST_EVOLVED, updatedEnd.bestWeaponsEvolved)
+                putInt(KEY_ENDLESS_RUNS_COUNT, updatedEnd.runsCount)
+                putString(KEY_ENDLESS_CLAIMED_MILESTONES, updatedMilestones.sorted().joinToString(","))
+            }
+        }
+        return EndlessSaveOutcome(
+            record = updated,
+            milestoneGoldGranted = milestoneGold,
+            runCompletionGoldGranted = runCompletionGold,
+            newMilestonesClaimed = newlyClaimed,
+            isNewBestTime = isNewBestTime,
+            isNewBestWave = isNewBestWave,
+            isNewBestKills = isNewBestKills,
+            isNewBestBosses = isNewBestBosses,
+        )
+    }
+
     private fun readFromPrefsSafely(): SaveRecord {
         val langRaw = runCatching { prefs.getString(KEY_LANGUAGE, null) }.getOrNull()
         val ownedRaw = runCatching { prefs.getString(KEY_OWNED_ITEMS, null) }.getOrNull()
@@ -573,6 +751,61 @@ class SaveRepository(context: Context) {
             equippedRelicIds = sanitizedEquippedRelics,
         )
 
+        // Phase 12: Safely read & validate Trials and Endless persistence
+        val completedTrialsRaw = runCatching { prefs.getString(KEY_COMPLETED_TRIAL_IDS, null) }.getOrNull()
+        val completedTrialsSet = if (completedTrialsRaw.isNullOrBlank()) {
+            emptySet()
+        } else {
+            completedTrialsRaw.split(",")
+                .mapNotNull { TrialId.fromName(it)?.name }
+                .toCollection(LinkedHashSet())
+        }
+
+        val claimedTrialRewardsRaw = runCatching { prefs.getString(KEY_CLAIMED_TRIAL_REWARDS, null) }.getOrNull()
+        val claimedTrialRewardsSet = if (claimedTrialRewardsRaw.isNullOrBlank()) {
+            emptySet()
+        } else {
+            claimedTrialRewardsRaw.split(",")
+                .map { it.trim() }
+                .filter { isValidTrialRewardKey(it) }
+                .toCollection(LinkedHashSet())
+        }
+
+        val trialBestTimesMap = decodeStringIntMap(
+            runCatching { prefs.getString(KEY_TRIAL_BEST_TIMES, null) }.getOrNull(),
+        )
+        val trialBestKillsMap = decodeStringIntMap(
+            runCatching { prefs.getString(KEY_TRIAL_BEST_KILLS, null) }.getOrNull(),
+        )
+
+        val endlessMilestonesRaw = runCatching { prefs.getString(KEY_ENDLESS_CLAIMED_MILESTONES, null) }.getOrNull()
+        val endlessMilestonesSet = if (endlessMilestonesRaw.isNullOrBlank()) {
+            emptySet()
+        } else {
+            endlessMilestonesRaw.split(",")
+                .mapNotNull { it.trim().toIntOrNull() }
+                .filter { EndlessMilestones.waveRewards.containsKey(it) }
+                .toCollection(LinkedHashSet())
+        }
+        val endlessRecord = EndlessBestRecord(
+            bestTimeSeconds = readIntSafely(KEY_ENDLESS_BEST_TIME, defaultValue = 0, minValue = 0),
+            bestWave = readIntSafely(KEY_ENDLESS_BEST_WAVE, defaultValue = 0, minValue = 0),
+            bestKills = readIntSafely(KEY_ENDLESS_BEST_KILLS, defaultValue = 0, minValue = 0),
+            bestEliteKills = readIntSafely(KEY_ENDLESS_BEST_ELITES, defaultValue = 0, minValue = 0),
+            bestBossesDefeated = readIntSafely(KEY_ENDLESS_BEST_BOSSES, defaultValue = 0, minValue = 0),
+            highestLevel = readIntSafely(KEY_ENDLESS_HIGHEST_LEVEL, defaultValue = 1, minValue = 1),
+            bestWeaponsEvolved = readIntSafely(KEY_ENDLESS_BEST_EVOLVED, defaultValue = 0, minValue = 0),
+            runsCount = readIntSafely(KEY_ENDLESS_RUNS_COUNT, defaultValue = 0, minValue = 0),
+            claimedMilestones = endlessMilestonesSet,
+        )
+
+        val finalMetaWithModes = finalMeta.copy(
+            completedTrialCount = completedTrialsSet.size,
+            endlessBestWave = endlessRecord.bestWave,
+            endlessBestBosses = endlessRecord.bestBossesDefeated,
+            endlessBestTimeSeconds = endlessRecord.bestTimeSeconds,
+        )
+
         return SaveRecord(
             bestTimeSeconds = readIntSafely(KEY_BEST_TIME, defaultValue = 0, minValue = 0),
             bestKills = readIntSafely(KEY_BEST_KILLS, defaultValue = 0, minValue = 0),
@@ -588,7 +821,12 @@ class SaveRepository(context: Context) {
             completedRegionIds = completedSet,
             claimedFirstClearIds = claimedSet,
             gold = readIntSafely(KEY_GOLD, defaultValue = 0, minValue = 0),
-            meta = finalMeta,
+            meta = finalMetaWithModes,
+            completedTrialIds = completedTrialsSet,
+            claimedTrialRewardIds = claimedTrialRewardsSet,
+            trialBestTimes = trialBestTimesMap,
+            trialBestKills = trialBestKillsMap,
+            endlessBestRecord = endlessRecord,
         )
     }
 
@@ -607,6 +845,30 @@ class SaveRepository(context: Context) {
             if (clamped > 0) parsed[id] = clamped
         }
         return MetaProgressionEngine.sanitizeTalentRanks(parsed)
+    }
+
+    private fun isValidTrialRewardKey(raw: String): Boolean {
+        val parts = raw.split(":")
+        if (parts.size != 2) return false
+        return TrialId.fromName(parts[0]) != null && TrialDifficulty.fromName(parts[1]) != null
+    }
+
+    private fun encodeStringIntMap(map: Map<String, Int>): String =
+        map.entries.filter { it.value >= 0 }.joinToString(",") { "${it.key}=${it.value.coerceAtLeast(0)}" }
+
+    private fun decodeStringIntMap(raw: String?): Map<String, Int> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        val parsed = LinkedHashMap<String, Int>()
+        for (entry in raw.split(",")) {
+            val parts = entry.split("=")
+            if (parts.size != 2) continue
+            val key = parts[0].trim()
+            if (!isValidTrialRewardKey(key)) continue
+            val value = parts[1].trim().toIntOrNull() ?: continue
+            if (value < 0) continue
+            parsed[key] = value
+        }
+        return parsed
     }
 
     private fun readIntSafely(key: String, defaultValue: Int, minValue: Int): Int {
@@ -692,6 +954,24 @@ class SaveRepository(context: Context) {
         val grantedGold: Int,
     )
 
+    data class TrialCompletionOutcome(
+        val record: SaveRecord,
+        val wasFirstClear: Boolean,
+        val grantedGold: Int,
+        val isNewBestTime: Boolean,
+    )
+
+    data class EndlessSaveOutcome(
+        val record: SaveRecord,
+        val milestoneGoldGranted: Int,
+        val runCompletionGoldGranted: Int,
+        val newMilestonesClaimed: List<Int>,
+        val isNewBestTime: Boolean,
+        val isNewBestWave: Boolean,
+        val isNewBestKills: Boolean,
+        val isNewBestBosses: Boolean,
+    )
+
     companion object {
         internal const val PREFS_NAME = "ergenekon_son_alp_save"
         internal const val KEY_BEST_TIME = "best_time_seconds"
@@ -745,5 +1025,19 @@ class SaveRepository(context: Context) {
         internal const val KEY_META_ACHIEVEMENT_GOLD_CLAIMED = "meta_achievement_gold_claimed"
         // Phase 9 endgame campaign flag
         internal const val KEY_META_CAMPAIGN_VICTORY = "meta_campaign_victory"
+        // Phase 12: Ancestors' Trials & Endless Survival keys
+        internal const val KEY_COMPLETED_TRIAL_IDS = "phase12_completed_trial_ids"
+        internal const val KEY_CLAIMED_TRIAL_REWARDS = "phase12_claimed_trial_rewards"
+        internal const val KEY_TRIAL_BEST_TIMES = "phase12_trial_best_times"
+        internal const val KEY_TRIAL_BEST_KILLS = "phase12_trial_best_kills"
+        internal const val KEY_ENDLESS_BEST_TIME = "phase12_endless_best_time"
+        internal const val KEY_ENDLESS_BEST_WAVE = "phase12_endless_best_wave"
+        internal const val KEY_ENDLESS_BEST_KILLS = "phase12_endless_best_kills"
+        internal const val KEY_ENDLESS_BEST_ELITES = "phase12_endless_best_elites"
+        internal const val KEY_ENDLESS_BEST_BOSSES = "phase12_endless_best_bosses"
+        internal const val KEY_ENDLESS_HIGHEST_LEVEL = "phase12_endless_highest_level"
+        internal const val KEY_ENDLESS_BEST_EVOLVED = "phase12_endless_best_evolved"
+        internal const val KEY_ENDLESS_RUNS_COUNT = "phase12_endless_runs_count"
+        internal const val KEY_ENDLESS_CLAIMED_MILESTONES = "phase12_endless_claimed_milestones"
     }
 }

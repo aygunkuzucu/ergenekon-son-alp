@@ -444,7 +444,7 @@ class Phase9AncientLandsTest {
 
         // All 5 new achievements completed and claimable strictly once
         val snapshots = MetaProgressionEngine.evaluateAchievements(after.meta, after.completedRegionIds)
-        assertEquals(20, snapshots.size)
+        assertEquals(26, snapshots.size)
         val newAchievementIds = listOf(
             AchievementId.ASHEN_MOUNTAINS_CLEARED,
             AchievementId.FORGOTTEN_SWAMP_CLEARED,
@@ -460,7 +460,7 @@ class Phase9AncientLandsTest {
             val claim2 = repo.claimAchievementReward(id)
             assertFalse("Achievement $id must not double claim", claim2.claimed)
         }
-        assertEquals(20, AchievementCatalog.achievements.size)
+        assertEquals(26, AchievementCatalog.achievements.size)
     }
 
     @Test

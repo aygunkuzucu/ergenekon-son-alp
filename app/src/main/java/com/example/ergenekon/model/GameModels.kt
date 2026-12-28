@@ -6,6 +6,12 @@ import com.example.ergenekon.engine.blessings.BlessingOption
 import com.example.ergenekon.engine.blessings.SynergySnapshot
 import com.example.ergenekon.engine.curses.CursePhase
 import com.example.ergenekon.engine.curses.RegionCurseDef
+import com.example.ergenekon.engine.modes.EndlessBestRecord
+import com.example.ergenekon.engine.modes.EndlessHudSnapshot
+import com.example.ergenekon.engine.modes.EndlessSummarySnapshot
+import com.example.ergenekon.engine.modes.GameMode
+import com.example.ergenekon.engine.modes.TrialProgressSnapshot
+import com.example.ergenekon.engine.modes.TrialResultSnapshot
 import com.example.ergenekon.meta.MetaProgressionState
 import com.example.ergenekon.meta.RunSummarySnapshot
 
@@ -166,6 +172,12 @@ data class SaveRecord(
     val claimedFirstClearIds: Set<String> = emptySet(),
     val gold: Int = 0,
     val meta: MetaProgressionState = MetaProgressionState(),
+    // Phase 12: Ancestors' Trials & Endless Survival persistence
+    val completedTrialIds: Set<String> = emptySet(),
+    val claimedTrialRewardIds: Set<String> = emptySet(),
+    val trialBestTimes: Map<String, Int> = emptyMap(),
+    val trialBestKills: Map<String, Int> = emptyMap(),
+    val endlessBestRecord: EndlessBestRecord = EndlessBestRecord(),
 )
 
 @Immutable
@@ -253,6 +265,18 @@ data class GameUiState(
     val lastStandUsed: Boolean = false,
     // Phase 9: Eight-region campaign completion state
     val isCampaignFinalVictory: Boolean = false,
+    // Phase 12: Game mode, Ancestors' Trials, and Endless Survival HUD/summary state
+    val gameMode: GameMode = GameMode.CAMPAIGN,
+    val isEndlessUnlocked: Boolean = false,
+    val completedTrialIds: Set<String> = emptySet(),
+    val claimedTrialRewardIds: Set<String> = emptySet(),
+    val trialBestTimes: Map<String, Int> = emptyMap(),
+    val trialBestKills: Map<String, Int> = emptyMap(),
+    val activeTrialProgress: TrialProgressSnapshot? = null,
+    val trialResult: TrialResultSnapshot? = null,
+    val endlessBestRecord: EndlessBestRecord = EndlessBestRecord(),
+    val endlessHud: EndlessHudSnapshot = EndlessHudSnapshot(),
+    val endlessSummary: EndlessSummarySnapshot? = null,
 )
 
 data class ArenaBrazier(

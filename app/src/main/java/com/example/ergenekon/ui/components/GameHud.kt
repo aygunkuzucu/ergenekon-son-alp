@@ -56,6 +56,8 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ergenekon.engine.blessings.BlessingBadgeSnapshot
 import com.example.ergenekon.engine.curses.CursePhase
+import com.example.ergenekon.engine.modes.GameMode
+import com.example.ergenekon.engine.modes.TrialCatalog
 import com.example.ergenekon.i18n.LocalGameStrings
 import com.example.ergenekon.model.AppLanguage
 import com.example.ergenekon.model.GameUiState
@@ -590,6 +592,162 @@ fun GameHud(
                             )
                         }
                     }
+                }
+            }
+        } else if (state.gameMode == GameMode.TRIAL && state.activeTrialProgress != null) {
+            val prog = state.activeTrialProgress
+            val trialDef = TrialCatalog.get(prog.trialId)
+            val accent = Color(trialDef.accentHex)
+            Surface(
+                shape = RoundedCornerShape(6.dp),
+                color = MidnightStone.copy(alpha = 0.90f),
+                border = BorderStroke(1.2.dp, accent),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("hud_trial_bar"),
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "${trialDef.displayName(strings.language)} • ${trialDef.displayRestrictionBadge(strings.language)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = accent,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = buildString {
+                                if (prog.killTarget > 0) append("${prog.kills.coerceAtMost(prog.killTarget)}/${prog.killTarget}")
+                                if (prog.eliteTarget > 0) {
+                                    if (isNotEmpty()) append(" • ")
+                                    append("★${prog.elites.coerceAtMost(prog.eliteTarget)}/${prog.eliteTarget}")
+                                }
+                                if (prog.surviveTargetSeconds > 0) {
+                                    if (isNotEmpty()) append(" • ")
+                                    append("${prog.elapsedSeconds.coerceAtMost(prog.surviveTargetSeconds)}s/${prog.surviveTargetSeconds}s")
+                                }
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ParchmentWhite,
+                            maxLines = 1,
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(AbyssNight),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(prog.progressRatio)
+                                .background(accent),
+                        )
+                    }
+                }
+            }
+        } else if (state.gameMode == GameMode.ENDLESS) {
+            val end = state.endlessHud
+            val accent = if (end.eliteWaveActive) Color(0xFFF59E0B) else Color(0xFF38BDF8)
+            Surface(
+                shape = RoundedCornerShape(6.dp),
+                color = MidnightStone.copy(alpha = 0.90f),
+                border = BorderStroke(1.2.dp, accent),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("hud_endless_bar"),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = "${strings.endlessWaveLabelFormat.format(end.currentWave)} • ${strings.endlessScaleLabelFormat.format(end.difficultyScale)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = accent,
+                        maxLines = 1,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(7.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(AbyssNight),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(end.waveProgress)
+                                .background(accent),
+                        )
+                    }
+                    Text(
+                        text = strings.endlessNextBossFormat.format(end.nextBossWave),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = AntiqueGold,
+                        maxLines = 1,
+                    )
+                }
+            }
+            if (end.eliteWarningTimer > 0f) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Surface(
+                    shape = RoundedCornerShape(5.dp),
+                    color = Color(0xEE451A03),
+                    border = BorderStroke(1.2.dp, Color(0xFFF59E0B)),
+                    modifier = Modifier.testTag("hud_endless_elite_warning"),
+                ) {
+                    Text(
+                        text = strings.endlessEliteWarning,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color(0xFFFDE68A),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                    )
+                }
+            }
+            if (end.bossMilestoneBannerTimer > 0f) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Surface(
+                    shape = RoundedCornerShape(5.dp),
+                    color = Color(0xEE4C0519),
+                    border = BorderStroke(1.2.dp, AntiqueGold),
+                    modifier = Modifier.testTag("hud_endless_boss_banner"),
+                ) {
+                    Text(
+                        text = strings.endlessBossMilestone,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = AntiqueGold,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                    )
+                }
+            }
+            if (end.recoveryBannerTimer > 0f) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Surface(
+                    shape = RoundedCornerShape(5.dp),
+                    color = Color(0xEE064E3B),
+                    border = BorderStroke(1.2.dp, Color(0xFF34D399)),
+                    modifier = Modifier.testTag("hud_endless_recovery_banner"),
+                ) {
+                    Text(
+                        text = strings.endlessRecoveryPulse,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color(0xFFA7F3D0),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                    )
                 }
             }
         } else {

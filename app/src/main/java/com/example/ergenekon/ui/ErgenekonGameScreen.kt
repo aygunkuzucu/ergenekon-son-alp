@@ -43,6 +43,7 @@ import com.example.ergenekon.renderer.PixelSpriteAtlas
 import com.example.ergenekon.ui.components.BestiaryOverlay
 import com.example.ergenekon.ui.components.BlessingSelectOverlay
 import com.example.ergenekon.ui.components.ChestRewardOverlay
+import com.example.ergenekon.ui.components.EndlessOverlay
 import com.example.ergenekon.ui.components.GameHud
 import com.example.ergenekon.ui.components.GameOverOverlay
 import com.example.ergenekon.ui.components.HallOfAncestorsOverlay
@@ -52,6 +53,7 @@ import com.example.ergenekon.ui.components.MainMenuOverlay
 import com.example.ergenekon.ui.components.PauseOverlay
 import com.example.ergenekon.ui.components.RegionSelectOverlay
 import com.example.ergenekon.ui.components.StageClearOverlay
+import com.example.ergenekon.ui.components.TrialsOverlay
 import com.example.ergenekon.ui.components.VirtualJoystick
 import com.example.ergenekon.viewmodel.GameViewModel
 
@@ -67,6 +69,8 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
     var showBestiaryOverlay by rememberSaveable { mutableStateOf(false) }
     var showRegionsOverlay by rememberSaveable { mutableStateOf(false) }
     var showHallOverlay by rememberSaveable { mutableStateOf(false) }
+    var showTrialsOverlay by rememberSaveable { mutableStateOf(false) }
+    var showEndlessOverlay by rememberSaveable { mutableStateOf(false) }
     var frameTick by remember { mutableLongStateOf(0L) }
     val currentPhase by rememberUpdatedState(state.phase)
     val focusRequester = remember { FocusRequester() }
@@ -95,13 +99,17 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
             showGearOverlay ||
             showBestiaryOverlay ||
             showRegionsOverlay ||
-            showHallOverlay,
+            showHallOverlay ||
+            showTrialsOverlay ||
+            showEndlessOverlay,
     ) {
         when {
             showGearOverlay -> showGearOverlay = false
             showBestiaryOverlay -> showBestiaryOverlay = false
             showRegionsOverlay -> showRegionsOverlay = false
             showHallOverlay -> showHallOverlay = false
+            showTrialsOverlay -> showTrialsOverlay = false
+            showEndlessOverlay -> showEndlessOverlay = false
             state.phase == GamePhase.PLAYING -> viewModel.pauseGame()
             state.phase == GamePhase.PAUSED -> viewModel.resumeGame()
             state.phase == GamePhase.GAME_OVER -> viewModel.returnToMenu()
@@ -242,7 +250,25 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
                         showGearOverlay = false
                         showBestiaryOverlay = false
                         showRegionsOverlay = false
+                        showTrialsOverlay = false
+                        showEndlessOverlay = false
                         showHallOverlay = true
+                    },
+                    onOpenTrials = {
+                        showGearOverlay = false
+                        showBestiaryOverlay = false
+                        showRegionsOverlay = false
+                        showHallOverlay = false
+                        showEndlessOverlay = false
+                        showTrialsOverlay = true
+                    },
+                    onOpenEndless = {
+                        showGearOverlay = false
+                        showBestiaryOverlay = false
+                        showRegionsOverlay = false
+                        showHallOverlay = false
+                        showTrialsOverlay = false
+                        showEndlessOverlay = true
                     },
                 )
                 if (showGearOverlay) {
@@ -288,6 +314,31 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
                         onToggleRelicEquip = { viewModel.toggleRelicEquip(it) },
                         onClaimAchievement = { viewModel.claimAchievement(it) },
                         onClose = { showHallOverlay = false },
+                    )
+                }
+                if (showTrialsOverlay) {
+                    TrialsOverlay(
+                        completedTrialIds = state.completedTrialIds,
+                        claimedTrialRewardIds = state.claimedTrialRewardIds,
+                        trialBestTimes = state.trialBestTimes,
+                        gold = state.gold,
+                        onStartTrial = { trialId, difficulty ->
+                            showTrialsOverlay = false
+                            viewModel.startTrial(trialId, difficulty)
+                        },
+                        onClose = { showTrialsOverlay = false },
+                    )
+                }
+                if (showEndlessOverlay) {
+                    EndlessOverlay(
+                        isUnlocked = state.isEndlessUnlocked,
+                        bestRecord = state.endlessBestRecord,
+                        onStartEndless = {
+                            if (viewModel.startEndless()) {
+                                showEndlessOverlay = false
+                            }
+                        },
+                        onClose = { showEndlessOverlay = false },
                     )
                 }
             }
@@ -398,7 +449,7 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
                 PauseOverlay(
                     state = state,
                     onResume = { viewModel.resumeGame() },
-                    onRestart = { viewModel.startGame() },
+                    onRestart = { viewModel.restartCurrentMode() },
                     onMainMenu = { viewModel.returnToMenu() },
                     onSoundToggle = { viewModel.toggleSound() },
                 )
@@ -407,7 +458,7 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
             GamePhase.GAME_OVER -> {
                 GameOverOverlay(
                     state = state,
-                    onRestart = { viewModel.startGame() },
+                    onRestart = { viewModel.restartCurrentMode() },
                     onMainMenu = { viewModel.returnToMenu() },
                 )
             }
