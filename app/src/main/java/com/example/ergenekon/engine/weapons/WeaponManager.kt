@@ -69,6 +69,13 @@ class WeaponManager(
     var permanentSpiritDamagePct: Float = 0f
     var permanentSpiritDurationPct: Float = 0f
 
+    // Phase 13: Class & mastery multipliers (strictly separate from blessings & permanents; NOT cleared in reset())
+    var classProjectileDamageMult: Float = 1f
+    var classProjectileSpeedMult: Float = 1f
+    var classAreaDamageMult: Float = 1f
+    var classEffectDurationMult: Float = 1f
+    var classAttackCooldownMult: Float = 1f
+
     // Reusable output slot set by update() when a chest is opened (avoids per-frame Pair allocation)
     var lastClaimedChestReward: ChestRewardSnapshot? = null
         private set
@@ -351,7 +358,7 @@ class WeaponManager(
         val bladeCount = stats.count
         val orbitR = stats.range
         val hitRadiusSq = (if (slot.isEvolved) 32f else 25f).let { it * it }
-        val perEnemyCd = (stats.cooldown * passives.attackCooldownMult() * cooldownMultiplier).coerceAtLeast(0.14f)
+        val perEnemyCd = (stats.cooldown * passives.attackCooldownMult() * cooldownMultiplier * classAttackCooldownMult).coerceAtLeast(0.14f)
 
         var kills = 0
         val activeEnemies = enemyPool.active
@@ -435,15 +442,16 @@ class WeaponManager(
         }
 
         val baseAngle = atan2(nearest.y - player.y, nearest.x - player.x)
-        val projSpeed = stats.projectileSpeed * passives.projectileSpeedMult()
+        val projSpeed = stats.projectileSpeed * passives.projectileSpeedMult() * classProjectileSpeedMult.coerceIn(0.90f, 1.35f)
         val count = stats.count
         val spreadStep = 0.16f
         val pierce = if (slot.isEvolved) 4 else 1
         // Fire arrow burn duration uses its own weapon progression/evolution stats (never Ruh Muskası)
-        val burnDur = stats.effectDuration
+        val burnDur = stats.effectDuration * classEffectDurationMult.coerceIn(0.85f, 1.50f)
         val burnDps = if (slot.isEvolved) stats.damage * 0.36f else stats.damage * 0.2f
 
         val evolvedMult = if (slot.isEvolved) 1f + permanentEvolvedDamagePct.coerceIn(0f, 0.26f) else 1f
+        val arrowDmg = stats.damage * evolvedMult * classProjectileDamageMult.coerceIn(0.85f, 1.42f)
         for (k in 0 until count) {
             val proj = projectilePool.obtain() ?: break
             val offset = (k - (count - 1) * 0.5f) * spreadStep
@@ -456,16 +464,16 @@ class WeaponManager(
                 velY = sin(angle) * projSpeed,
                 dirAngle = angle,
                 projRadius = if (slot.isEvolved) 12f else 9f,
-                projDamage = stats.damage * evolvedMult,
+                projDamage = arrowDmg,
                 maxDist = stats.range,
                 pierce = pierce,
                 burnDur = burnDur,
-                burnDamagePerSec = burnDps,
+                burnDamagePerSec = burnDps * classProjectileDamageMult.coerceIn(0.85f, 1.42f),
                 knock = 95f,
             )
         }
 
-        slot.cooldownTimer = (stats.cooldown * passives.attackCooldownMult() * cooldownMultiplier).coerceAtLeast(0.18f)
+        slot.cooldownTimer = (stats.cooldown * passives.attackCooldownMult() * cooldownMultiplier * classAttackCooldownMult).coerceAtLeast(0.18f)
         soundEngine.playArrowLaunch()
         return 0
     }
@@ -539,7 +547,7 @@ class WeaponManager(
             onScreenShake?.invoke(3.5f)
         }
 
-        slot.cooldownTimer = (stats.cooldown * passives.attackCooldownMult() * cooldownMultiplier).coerceAtLeast(0.28f)
+        slot.cooldownTimer = (stats.cooldown * passives.attackCooldownMult() * cooldownMultiplier * classAttackCooldownMult).coerceAtLeast(0.28f)
         soundEngine.playLightning()
         return kills
     }
@@ -566,8 +574,8 @@ class WeaponManager(
         val activeEnemies = enemyPool.active
         val range = stats.range
         val evolvedMult = if (slot.isEvolved) 1f + permanentEvolvedDamagePct.coerceIn(0f, 0.26f) else 1f
-        val dmg = stats.damage * passives.spectralDamageMult() * (1f + permanentSpiritDamagePct.coerceIn(0f, 0.16f)) * evolvedMult
-        val slowDur = stats.effectDuration * passives.spectralDurationMult() * (1f + permanentSpiritDurationPct.coerceIn(0f, 0.20f))
+        val dmg = stats.damage * passives.spectralDamageMult() * (1f + permanentSpiritDamagePct.coerceIn(0f, 0.16f)) * evolvedMult * classAreaDamageMult.coerceIn(0.85f, 1.42f)
+        val slowDur = stats.effectDuration * passives.spectralDurationMult() * (1f + permanentSpiritDurationPct.coerceIn(0f, 0.20f)) * classEffectDurationMult.coerceIn(0.85f, 1.50f)
         val slowStr = (stats.slowStrength * (1f + passives.getLevel(PassiveItemId.RUH_MUSKASI) * 0.06f))
             .coerceAtMost(0.72f)
 
@@ -606,7 +614,7 @@ class WeaponManager(
 
         if (lashed > 0) {
             soundEngine.playSpectralChain()
-            slot.cooldownTimer = (stats.cooldown * passives.attackCooldownMult() * cooldownMultiplier).coerceAtLeast(0.35f)
+            slot.cooldownTimer = (stats.cooldown * passives.attackCooldownMult() * cooldownMultiplier * classAttackCooldownMult).coerceAtLeast(0.35f)
         } else {
             slot.cooldownTimer = 0.2f
         }
@@ -634,9 +642,9 @@ class WeaponManager(
             atan2(player.facingY, player.facingX)
         }
 
-        val projSpeed = stats.projectileSpeed * passives.projectileSpeedMult()
+        val projSpeed = stats.projectileSpeed * passives.projectileSpeedMult() * classProjectileSpeedMult.coerceIn(0.90f, 1.35f)
         val evolvedMult = if (slot.isEvolved) 1f + permanentEvolvedDamagePct.coerceIn(0f, 0.26f) else 1f
-        val dmg = stats.damage * passives.heavyDamageMult() * evolvedMult
+        val dmg = stats.damage * passives.heavyDamageMult() * evolvedMult * classAreaDamageMult.coerceIn(0.85f, 1.42f)
         val areaR = stats.areaRadius * passives.heavyAreaMult()
         val count = stats.count
         val spreadStep = 0.34f
@@ -661,7 +669,7 @@ class WeaponManager(
             )
         }
 
-        slot.cooldownTimer = (stats.cooldown * passives.attackCooldownMult() * cooldownMultiplier).coerceAtLeast(0.42f)
+        slot.cooldownTimer = (stats.cooldown * passives.attackCooldownMult() * cooldownMultiplier * classAttackCooldownMult).coerceAtLeast(0.42f)
         soundEngine.playSlash()
         return 0
     }

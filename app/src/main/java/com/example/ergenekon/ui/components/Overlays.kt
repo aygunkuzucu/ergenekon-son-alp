@@ -117,6 +117,7 @@ fun MainMenuOverlay(
     onOpenHallOfAncestors: () -> Unit,
     onOpenTrials: () -> Unit = {},
     onOpenEndless: () -> Unit = {},
+    onOpenClasses: () -> Unit = {},
 ) {
     val strings = LocalGameStrings.current
     val previewPainter = if (LocalInspectionMode.current) {
@@ -363,6 +364,37 @@ fun MainMenuOverlay(
                         text = "${strings.regionsButton} • ${selectedRegion.displayName(strings.language)}",
                         style = MaterialTheme.typography.labelLarge,
                         color = Color(selectedRegion.palette.runeAccentHex),
+                    )
+                }
+
+                val activeClassDef = com.example.ergenekon.engine.classes.HeroClassCatalog.get(state.selectedClassId)
+                val activeClassAccent = Color(state.selectedClassId.accentHex)
+                val activeClassMastery = state.classMasteryMap[state.selectedClassId]?.level ?: 0
+                val activeClassSprite = atlas.heroSprites(state.selectedClassId).idle
+                OutlinedButton(
+                    onClick = onOpenClasses,
+                    shape = RoundedCornerShape(6.dp),
+                    border = BorderStroke(1.5.dp, activeClassAccent.copy(alpha = 0.9f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("menu_classes_button"),
+                ) {
+                    androidx.compose.foundation.Canvas(modifier = Modifier.size(22.dp)) {
+                        drawImage(
+                            image = activeClassSprite,
+                            dstOffset = androidx.compose.ui.unit.IntOffset.Zero,
+                            dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()),
+                            filterQuality = androidx.compose.ui.graphics.FilterQuality.None,
+                        )
+                    }
+                    Spacer(modifier = Modifier.size(8.dp))
+                    Text(
+                        text = "${strings.menuClassesButton} • ${activeClassDef.displayName(strings.language)} • LV $activeClassMastery",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = activeClassAccent,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
 
@@ -1245,6 +1277,20 @@ fun GameOverOverlay(
                         RunSummaryCard(summary = summary)
                     }
                 }
+                if (state.lastRunMasteryXp > 0) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = Color(state.selectedClassId.accentHex).copy(alpha = 0.16f),
+                        border = BorderStroke(1.dp, Color(state.selectedClassId.accentHex).copy(alpha = 0.65f)),
+                    ) {
+                        Text(
+                            text = strings.classMasteryXpGainFormat.format(state.lastRunMasteryXp),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color(state.selectedClassId.accentHex),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        )
+                    }
+                }
 
                 Spacer(modifier = Modifier.height(4.dp))
 
@@ -1481,6 +1527,20 @@ fun StageClearOverlay(
                     }
                     state.runSummary?.let { summary ->
                         RunSummaryCard(summary = summary)
+                    }
+                }
+                if (state.lastRunMasteryXp > 0) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = Color(state.selectedClassId.accentHex).copy(alpha = 0.16f),
+                        border = BorderStroke(1.dp, Color(state.selectedClassId.accentHex).copy(alpha = 0.65f)),
+                    ) {
+                        Text(
+                            text = strings.classMasteryXpGainFormat.format(state.lastRunMasteryXp),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color(state.selectedClassId.accentHex),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        )
                     }
                 }
 

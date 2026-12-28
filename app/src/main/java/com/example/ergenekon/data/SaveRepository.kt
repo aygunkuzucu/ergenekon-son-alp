@@ -8,6 +8,11 @@ import com.example.ergenekon.engine.modes.EndlessMilestones
 import com.example.ergenekon.engine.modes.TrialCatalog
 import com.example.ergenekon.engine.modes.TrialDifficulty
 import com.example.ergenekon.engine.modes.TrialId
+import com.example.ergenekon.engine.classes.ClassBestRecord
+import com.example.ergenekon.engine.classes.ClassMasteryProgress
+import com.example.ergenekon.engine.classes.ClassMasterySystem
+import com.example.ergenekon.engine.classes.HeroClassCatalog
+import com.example.ergenekon.engine.classes.HeroClassId
 import com.example.ergenekon.meta.AchievementId
 import com.example.ergenekon.meta.MetaProgressionEngine
 import com.example.ergenekon.meta.MetaProgressionState
@@ -601,6 +606,154 @@ class SaveRepository(context: Context) {
         )
     }
 
+    // =========================================================================
+    // Phase 13: Playable Hero Classes, Mastery & Best Records Persistence
+    // =========================================================================
+
+    fun selectHeroClass(classId: HeroClassId): SaveRecord = synchronized(lock) {
+        val prev = cachedRecord ?: readFromPrefsSafely()
+        val reconciledUnlocks = ClassMasterySystem.computeUnlockedClasses(
+            existingUnlocked = prev.unlockedClassIds,
+            meta = prev.meta,
+            completedRegionCodes = prev.completedRegionIds,
+        )
+        if (!reconciledUnlocks.contains(classId)) return prev
+        val updatedMeta = prev.meta.copy(unlockedClassCount = reconciledUnlocks.size)
+        val updated = prev.copy(
+            selectedClassId = classId,
+            unlockedClassIds = reconciledUnlocks,
+            meta = updatedMeta,
+        )
+        cachedRecord = updated
+        runCatching {
+            prefs.edit {
+                putString(KEY_SELECTED_CLASS_ID, classId.name)
+                putString(KEY_UNLOCKED_CLASS_IDS, reconciledUnlocks.joinToString(",") { it.name })
+            }
+        }
+        return updated
+    }
+
+    fun selectMasteryUpgrade(classId: HeroClassId, level: Int, upgradeId: String): SaveRecord = synchronized(lock) {
+        val prev = cachedRecord ?: readFromPrefsSafely()
+        val cur = prev.classMasteryMap[classId] ?: ClassMasteryProgress()
+        if (level !in 1..cur.level) return prev
+        val opt = HeroClassCatalog.findUpgrade(classId, upgradeId) ?: return prev
+        if (opt.level != level) return prev
+
+        val updatedChoices = LinkedHashMap<Int, String>(cur.selectedUpgrades)
+        updatedChoices[level] = opt.id
+        val updatedMap = LinkedHashMap<HeroClassId, ClassMasteryProgress>(prev.classMasteryMap)
+        updatedMap[classId] = cur.copy(selectedUpgrades = updatedChoices)
+
+        val updated = prev.copy(classMasteryMap = updatedMap)
+        cachedRecord = updated
+        runCatching {
+            prefs.edit {
+                putString(KEY_CLASS_MASTERY_UPGRADES, encodeMasteryUpgrades(updatedMap))
+            }
+        }
+        return updated
+    }
+
+    /**
+     * Exact-once mastery XP grant and per-class record update for a completed/ended run.
+     * Passing the same non-empty [runToken] twice is guaranteed to be a no-op for mastery XP.
+     */
+    fun recordClassRunProgress(
+        classId: HeroClassId,
+        runToken: String,
+        timeSeconds: Int,
+        kills: Int,
+        wave: Int,
+        stageCleared: Int,
+        elitesKilled: Int,
+        bossesDefeated: Int,
+        regionsCleared: Int,
+        isVictory: Boolean,
+        trialCleared: Boolean,
+        endlessWaveReached: Int,
+    ): ClassRunOutcome = synchronized(lock) {
+        val prev = cachedRecord ?: readFromPrefsSafely()
+        val lastToken = runCatching { prefs.getString(KEY_LAST_MASTERY_RUN_TOKEN, "") }.getOrNull().orEmpty()
+        val alreadyRewarded = runToken.isNotBlank() && runToken == lastToken
+
+        val masteryXpGranted = if (alreadyRewarded) {
+            0
+        } else {
+            ClassMasterySystem.calculateRunMasteryXp(
+                kills = kills,
+                elitesKilled = elitesKilled,
+                bossesDefeated = bossesDefeated,
+                regionsCleared = regionsCleared,
+                trialCleared = trialCleared,
+                endlessWaveReached = endlessWaveReached,
+            )
+        }
+
+        val prevMastery = prev.classMasteryMap[classId] ?: ClassMasteryProgress()
+        val nextXp = safeAddNonNegative(prevMastery.xp, masteryXpGranted)
+            .coerceAtMost(ClassMasterySystem.MAX_TOTAL_MASTERY_XP)
+        val nextLevel = ClassMasterySystem.levelForXp(nextXp)
+        val updatedMasteryMap = LinkedHashMap<HeroClassId, ClassMasteryProgress>(prev.classMasteryMap)
+        updatedMasteryMap[classId] = prevMastery.copy(xp = nextXp, level = nextLevel)
+
+        val prevRec = prev.classBestRecords[classId] ?: ClassBestRecord()
+        val updatedRec = ClassBestRecord(
+            bestTimeSeconds = maxOf(prevRec.bestTimeSeconds, timeSeconds.coerceAtLeast(0)),
+            bestKills = maxOf(prevRec.bestKills, kills.coerceAtLeast(0)),
+            bestWave = maxOf(prevRec.bestWave, wave.coerceAtLeast(0)),
+            bestStageCleared = maxOf(prevRec.bestStageCleared, stageCleared.coerceAtLeast(0)),
+            victories = safeAddNonNegative(prevRec.victories, if (isVictory) 1 else 0),
+            elitesKilled = safeAddNonNegative(prevRec.elitesKilled, elitesKilled.coerceAtLeast(0)),
+            trialsCompleted = safeAddNonNegative(prevRec.trialsCompleted, if (trialCleared) 1 else 0),
+        )
+        val updatedRecords = LinkedHashMap<HeroClassId, ClassBestRecord>(prev.classBestRecords)
+        updatedRecords[classId] = updatedRec
+
+        val reconciledUnlocks = ClassMasterySystem.computeUnlockedClasses(
+            existingUnlocked = prev.unlockedClassIds,
+            meta = prev.meta,
+            completedRegionCodes = prev.completedRegionIds,
+        )
+        val masteredCount = HeroClassId.entries.count { (updatedMasteryMap[it]?.level ?: 0) >= 5 }
+        val victoryIds = updatedRecords.filter { it.value.victories > 0 }.keys.map { it.name }.toSet()
+        val eliteIds = updatedRecords.filter { it.value.elitesKilled > 0 }.keys.map { it.name }.toSet()
+        val trialIds = updatedRecords.filter { it.value.trialsCompleted > 0 }.keys.map { it.name }.toSet()
+
+        val updatedMeta = prev.meta.copy(
+            unlockedClassCount = reconciledUnlocks.size,
+            masteredClassCount = masteredCount,
+            classVictoryIds = victoryIds,
+            classEliteIds = eliteIds,
+            classTrialIds = trialIds,
+        )
+        val updated = prev.copy(
+            unlockedClassIds = reconciledUnlocks,
+            classMasteryMap = updatedMasteryMap,
+            classBestRecords = updatedRecords,
+            meta = updatedMeta,
+        )
+        cachedRecord = updated
+        runCatching {
+            prefs.edit {
+                putString(KEY_UNLOCKED_CLASS_IDS, reconciledUnlocks.joinToString(",") { it.name })
+                putString(KEY_CLASS_MASTERY_XP, encodeMasteryXp(updatedMasteryMap))
+                putString(KEY_CLASS_BEST_RECORDS, encodeClassBestRecords(updatedRecords))
+                if (runToken.isNotBlank() && !alreadyRewarded) {
+                    putString(KEY_LAST_MASTERY_RUN_TOKEN, runToken)
+                }
+            }
+        }
+        return ClassRunOutcome(
+            record = updated,
+            masteryXpGranted = masteryXpGranted,
+            newLevel = nextLevel,
+            leveledUp = nextLevel > prevMastery.level,
+            duplicatePrevented = alreadyRewarded,
+        )
+    }
+
     private fun readFromPrefsSafely(): SaveRecord {
         val langRaw = runCatching { prefs.getString(KEY_LANGUAGE, null) }.getOrNull()
         val ownedRaw = runCatching { prefs.getString(KEY_OWNED_ITEMS, null) }.getOrNull()
@@ -806,6 +959,50 @@ class SaveRepository(context: Context) {
             endlessBestTimeSeconds = endlessRecord.bestTimeSeconds,
         )
 
+        // Phase 13: Safely read & validate Hero Classes, Mastery, and Class Best Records
+        val unlockedClassesRaw = runCatching { prefs.getString(KEY_UNLOCKED_CLASS_IDS, null) }.getOrNull()
+        val parsedUnlockedClasses = if (unlockedClassesRaw.isNullOrBlank()) {
+            setOf(HeroClassId.WARRIOR)
+        } else {
+            unlockedClassesRaw.split(",")
+                .mapNotNull { HeroClassId.fromName(it) }
+                .toCollection(LinkedHashSet())
+                .apply { add(HeroClassId.WARRIOR) }
+        }
+        val reconciledUnlockedClasses = ClassMasterySystem.computeUnlockedClasses(
+            existingUnlocked = parsedUnlockedClasses,
+            meta = finalMetaWithModes,
+            completedRegionCodes = completedSet,
+        )
+        val selectedClassRaw = runCatching { prefs.getString(KEY_SELECTED_CLASS_ID, null) }.getOrNull()
+        val selectedClass = HeroClassId.fromName(selectedClassRaw)
+            ?.takeIf { reconciledUnlockedClasses.contains(it) }
+            ?: HeroClassId.WARRIOR
+
+        val masteryXpMap = decodeMasteryXp(runCatching { prefs.getString(KEY_CLASS_MASTERY_XP, null) }.getOrNull())
+        val masteryUpgradesMap = decodeMasteryUpgrades(runCatching { prefs.getString(KEY_CLASS_MASTERY_UPGRADES, null) }.getOrNull())
+        val rawMasteryMap = LinkedHashMap<HeroClassId, ClassMasteryProgress>()
+        for (cid in HeroClassId.entries) {
+            val xp = masteryXpMap[cid] ?: 0
+            val lvl = ClassMasterySystem.levelForXp(xp)
+            rawMasteryMap[cid] = ClassMasteryProgress(
+                xp = xp,
+                level = lvl,
+                selectedUpgrades = masteryUpgradesMap[cid] ?: emptyMap(),
+            )
+        }
+        val sanitizedMasteryMap = ClassMasterySystem.sanitizeMasteryMap(rawMasteryMap)
+        val classBestRecords = decodeClassBestRecords(runCatching { prefs.getString(KEY_CLASS_BEST_RECORDS, null) }.getOrNull())
+
+        val masteredCount = HeroClassId.entries.count { (sanitizedMasteryMap[it]?.level ?: 0) >= 5 }
+        val finalMetaWithClasses = finalMetaWithModes.copy(
+            unlockedClassCount = reconciledUnlockedClasses.size,
+            masteredClassCount = masteredCount,
+            classVictoryIds = classBestRecords.filter { it.value.victories > 0 }.keys.map { it.name }.toSet(),
+            classEliteIds = classBestRecords.filter { it.value.elitesKilled > 0 }.keys.map { it.name }.toSet(),
+            classTrialIds = classBestRecords.filter { it.value.trialsCompleted > 0 }.keys.map { it.name }.toSet(),
+        )
+
         return SaveRecord(
             bestTimeSeconds = readIntSafely(KEY_BEST_TIME, defaultValue = 0, minValue = 0),
             bestKills = readIntSafely(KEY_BEST_KILLS, defaultValue = 0, minValue = 0),
@@ -821,12 +1018,16 @@ class SaveRepository(context: Context) {
             completedRegionIds = completedSet,
             claimedFirstClearIds = claimedSet,
             gold = readIntSafely(KEY_GOLD, defaultValue = 0, minValue = 0),
-            meta = finalMetaWithModes,
+            meta = finalMetaWithClasses,
             completedTrialIds = completedTrialsSet,
             claimedTrialRewardIds = claimedTrialRewardsSet,
             trialBestTimes = trialBestTimesMap,
             trialBestKills = trialBestKillsMap,
             endlessBestRecord = endlessRecord,
+            selectedClassId = selectedClass,
+            unlockedClassIds = reconciledUnlockedClasses,
+            classMasteryMap = sanitizedMasteryMap,
+            classBestRecords = classBestRecords,
         )
     }
 
@@ -869,6 +1070,80 @@ class SaveRepository(context: Context) {
             parsed[key] = value
         }
         return parsed
+    }
+
+    private fun encodeMasteryXp(map: Map<HeroClassId, ClassMasteryProgress>): String =
+        HeroClassId.entries.joinToString(",") { cid ->
+            "${cid.name}=${(map[cid]?.xp ?: 0).coerceIn(0, ClassMasterySystem.MAX_TOTAL_MASTERY_XP)}"
+        }
+
+    private fun decodeMasteryXp(raw: String?): Map<HeroClassId, Int> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        val out = LinkedHashMap<HeroClassId, Int>()
+        for (entry in raw.split(",")) {
+            val parts = entry.split("=")
+            if (parts.size != 2) continue
+            val cid = HeroClassId.fromName(parts[0]) ?: continue
+            val xp = parts[1].trim().toIntOrNull() ?: continue
+            if (xp < 0) continue
+            out[cid] = xp.coerceAtMost(ClassMasterySystem.MAX_TOTAL_MASTERY_XP)
+        }
+        return out
+    }
+
+    private fun encodeMasteryUpgrades(map: Map<HeroClassId, ClassMasteryProgress>): String {
+        val parts = ArrayList<String>()
+        for ((cid, prog) in map) {
+            for ((lvl, optId) in prog.selectedUpgrades) {
+                parts.add("${cid.name}:$lvl=$optId")
+            }
+        }
+        return parts.joinToString(",")
+    }
+
+    private fun decodeMasteryUpgrades(raw: String?): Map<HeroClassId, Map<Int, String>> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        val out = LinkedHashMap<HeroClassId, LinkedHashMap<Int, String>>()
+        for (entry in raw.split(",")) {
+            val eq = entry.split("=")
+            if (eq.size != 2) continue
+            val lhs = eq[0].split(":")
+            if (lhs.size != 2) continue
+            val cid = HeroClassId.fromName(lhs[0]) ?: continue
+            val lvl = lhs[1].trim().toIntOrNull() ?: continue
+            if (lvl !in 1..5) continue
+            val optId = eq[1].trim()
+            val opt = HeroClassCatalog.findUpgrade(cid, optId) ?: continue
+            if (opt.level != lvl) continue
+            out.getOrPut(cid) { LinkedHashMap() }[lvl] = opt.id
+        }
+        return out
+    }
+
+    private fun encodeClassBestRecords(map: Map<HeroClassId, ClassBestRecord>): String =
+        map.entries.joinToString(";") { (cid, r) ->
+            "${cid.name}:${r.bestTimeSeconds}:${r.bestKills}:${r.bestWave}:${r.bestStageCleared}:${r.victories}:${r.elitesKilled}:${r.trialsCompleted}"
+        }
+
+    private fun decodeClassBestRecords(raw: String?): Map<HeroClassId, ClassBestRecord> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        val out = LinkedHashMap<HeroClassId, ClassBestRecord>()
+        for (chunk in raw.split(";")) {
+            val p = chunk.split(":")
+            if (p.size != 8) continue
+            val cid = HeroClassId.fromName(p[0]) ?: continue
+            val vals = (1..7).map { idx -> p[idx].trim().toIntOrNull()?.takeIf { it >= 0 } ?: 0 }
+            out[cid] = ClassBestRecord(
+                bestTimeSeconds = vals[0],
+                bestKills = vals[1],
+                bestWave = vals[2],
+                bestStageCleared = vals[3],
+                victories = vals[4],
+                elitesKilled = vals[5],
+                trialsCompleted = vals[6],
+            )
+        }
+        return out
     }
 
     private fun readIntSafely(key: String, defaultValue: Int, minValue: Int): Int {
@@ -972,6 +1247,14 @@ class SaveRepository(context: Context) {
         val isNewBestBosses: Boolean,
     )
 
+    data class ClassRunOutcome(
+        val record: SaveRecord,
+        val masteryXpGranted: Int,
+        val newLevel: Int,
+        val leveledUp: Boolean,
+        val duplicatePrevented: Boolean,
+    )
+
     companion object {
         internal const val PREFS_NAME = "ergenekon_son_alp_save"
         internal const val KEY_BEST_TIME = "best_time_seconds"
@@ -1039,5 +1322,12 @@ class SaveRepository(context: Context) {
         internal const val KEY_ENDLESS_BEST_EVOLVED = "phase12_endless_best_evolved"
         internal const val KEY_ENDLESS_RUNS_COUNT = "phase12_endless_runs_count"
         internal const val KEY_ENDLESS_CLAIMED_MILESTONES = "phase12_endless_claimed_milestones"
+        // Phase 13: Playable Hero Classes & Mastery keys
+        internal const val KEY_SELECTED_CLASS_ID = "phase13_selected_class_id"
+        internal const val KEY_UNLOCKED_CLASS_IDS = "phase13_unlocked_class_ids"
+        internal const val KEY_CLASS_MASTERY_XP = "phase13_class_mastery_xp"
+        internal const val KEY_CLASS_MASTERY_UPGRADES = "phase13_class_mastery_upgrades"
+        internal const val KEY_CLASS_BEST_RECORDS = "phase13_class_best_records"
+        internal const val KEY_LAST_MASTERY_RUN_TOKEN = "phase13_last_mastery_run_token"
     }
 }

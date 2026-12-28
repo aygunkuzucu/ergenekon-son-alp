@@ -456,7 +456,7 @@ class Phase12TrialsAndEndlessTest {
 
     @Test
     fun phase12AchievementsEvaluateAndClaimStrictlyOnce() {
-        assertEquals(26, AchievementCatalog.achievements.size)
+        assertEquals(41, AchievementCatalog.achievements.size)
         val repo = SaveRepository(context)
         completeAllCampaignRegions(repo)
 

@@ -19,6 +19,13 @@ import com.example.ergenekon.engine.modes.TrialController
 import com.example.ergenekon.engine.modes.TrialDifficulty
 import com.example.ergenekon.engine.modes.TrialId
 import com.example.ergenekon.engine.modes.TrialProgressSnapshot
+import com.example.ergenekon.engine.classes.ClassAbilityController
+import com.example.ergenekon.engine.classes.ClassEffectiveModifiers
+import com.example.ergenekon.engine.classes.ClassMasteryProgress
+import com.example.ergenekon.engine.classes.ClassMasterySystem
+import com.example.ergenekon.engine.classes.ClassSkillHudSnapshot
+import com.example.ergenekon.engine.classes.ClassSkillId
+import com.example.ergenekon.engine.classes.HeroClassId
 import com.example.ergenekon.engine.weapons.WeaponId
 import com.example.ergenekon.engine.weapons.WeaponManager
 import com.example.ergenekon.meta.PermanentModifiers
@@ -89,6 +96,15 @@ class GameEngine(
         private set
     val runEvolvedWeaponIds: LinkedHashSet<String> = LinkedHashSet()
 
+    // Phase 13: Playable Hero Classes, Mastery modifiers & zero-allocation Active Skill controller
+    var activeHeroClassId: HeroClassId = HeroClassId.WARRIOR
+        private set
+    val classModifiers = ClassEffectiveModifiers()
+    val classAbilityController = ClassAbilityController(random = random)
+    var currentRunToken: String = ""
+        private set
+    private var runSequenceCounter: Long = 0L
+
     val enemyPool = ObjectPool(GameConfig.MAX_ACTIVE_ENEMIES) { EnemyEntity() }
     val gemPool = ObjectPool(GameConfig.MAX_ACTIVE_GEMS) { XpGem() }
     val particlePool = ObjectPool(GameConfig.MAX_ACTIVE_PARTICLES) { Particle() }
@@ -146,7 +162,8 @@ class GameEngine(
     private var runAbyssGuardKills: Int = 0
     private var runSoulDevourerKills: Int = 0
     private var runErliksChosenKills: Int = 0
-    private var runEliteKills: Int = 0
+    var runEliteKills: Int = 0
+        private set
     private var equippedBonuses: GearBonuses = GearBonuses()
     private var ownedItemIdsSnapshot: Set<String> = GearCatalog.defaultOwnedIds
 
@@ -233,6 +250,7 @@ class GameEngine(
         },
         onScreenShake = { amount -> screenShake = maxOf(screenShake, amount) },
         onEliteKilled = { ex, ey ->
+            classAbilityController.onEliteDefeated(player)
             weaponManager.maybeSpawnChestFromElite(ex, ey, elapsedSeconds)
             triggerImpactFlash(COLOR_GOLD, 0.28f)
         },
@@ -254,14 +272,22 @@ class GameEngine(
         comboDamageMultiplier = { comboDamageMultiplier },
         bossIgnoreDamage = { enemy -> bossController.shouldIgnoreDamage(enemy) },
         bossShieldAbsorb = { enemy, dmg -> bossController.absorbShieldDamage(enemy, dmg) },
-        critChanceBonus = { blessingSystem.modifiers.critChanceBonus + permanentModifiers.critChanceBonusPct },
+        critChanceBonus = {
+            blessingSystem.modifiers.critChanceBonus +
+                permanentModifiers.critChanceBonusPct +
+                classModifiers.critChanceBonus +
+                classAbilityController.archerBonusCrit()
+        },
         globalDamageMultiplier = {
             blessingSystem.modifiers.globalDamageMult *
-                (1f + permanentModifiers.globalDamageBonusPct + permanentModifiers.swordMasteryPct)
+                (1f + permanentModifiers.globalDamageBonusPct + permanentModifiers.swordMasteryPct) *
+                classModifiers.meleeDamageMult *
+                classAbilityController.berserkerRageMultiplier(player, classModifiers)
         },
         woundedDamageBonus = { blessingSystem.modifiers.woundedDamageBonus },
         slowedDamageBonus = { blessingSystem.modifiers.slowedDamageBonus },
         enemyContactDamageMultiplier = { effectiveEnemyDamageMultiplier() },
+        onTargetHit = { enemyId -> classAbilityController.onArcherHitTarget(enemyId) },
     )
 
     init {
@@ -279,6 +305,33 @@ class GameEngine(
         }
         weaponManager.bossIgnoreDamage = { enemy -> bossController.shouldIgnoreDamage(enemy) }
         weaponManager.bossShieldAbsorb = { enemy, dmg -> bossController.absorbShieldDamage(enemy, dmg) }
+        classAbilityController.onScreenShake = { amount -> screenShake = maxOf(screenShake, amount) }
+        classAbilityController.onEnemyKilledWithInfo = { type, isElite ->
+            recordBestiaryKill(type, isElite)
+            recordComboKill()
+        }
+        classAbilityController.onEliteKilled = { ex, ey ->
+            classAbilityController.onEliteDefeated(player)
+            weaponManager.maybeSpawnChestFromElite(ex, ey, elapsedSeconds)
+            triggerImpactFlash(COLOR_GOLD, 0.28f)
+        }
+        classAbilityController.onBossKilled = { _, _ -> markBossDefeated() }
+        classAbilityController.bossIgnoreDamage = { enemy -> bossController.shouldIgnoreDamage(enemy) }
+        classAbilityController.bossShieldAbsorb = { enemy, dmg -> bossController.absorbShieldDamage(enemy, dmg) }
+        classAbilityController.globalDamageSupplier = {
+            blessingSystem.modifiers.globalDamageMult *
+                (1f + permanentModifiers.globalDamageBonusPct) *
+                classAbilityController.berserkerRageMultiplier(player, classModifiers)
+        }
+        classAbilityController.regenMultiplierSupplier = { effectiveRegenMultiplier() }
+        classAbilityController.onPlaySkillSound = { skillId ->
+            when (skillId) {
+                ClassSkillId.SHIELD_STRIKE -> soundEngine.playShieldStrike()
+                ClassSkillId.EAGLE_SHOT -> soundEngine.playEagleShot()
+                ClassSkillId.SPIRIT_CIRCLE -> soundEngine.playSpiritCircle()
+                ClassSkillId.BLOOD_RUSH -> soundEngine.playBloodRush()
+            }
+        }
         hazardSystem.callbacks = object : HazardCallbacks {
             override fun onHazardActivated(kind: HazardKind, x: Float, y: Float, radius: Float) {
                 val color = when (kind) {
@@ -788,6 +841,50 @@ class GameEngine(
         syncBlessingModifiers()
     }
 
+    /**
+     * Configures the active playable Hero Class & permanent mastery modifiers
+     * without polluting temporary blessings or Hall of Ancestors permanents.
+     */
+    fun setHeroClass(
+        classId: HeroClassId,
+        mastery: ClassMasteryProgress = ClassMasteryProgress(),
+    ) {
+        activeHeroClassId = classId
+        ClassMasterySystem.computeClassModifiers(classId, mastery, classModifiers)
+        player.classHpMultiplier = classModifiers.maxHpMult
+        player.classArmorBonus = classModifiers.armorBonus
+        player.classSpeedMultiplier = classModifiers.moveSpeedMult
+        player.classHealingEfficiency = classModifiers.healingEfficiencyMult
+        player.classLowHpMitigationPct = classModifiers.lowHpMitigationPct
+        weaponManager.classProjectileDamageMult = classModifiers.projectileDamageMult
+        weaponManager.classProjectileSpeedMult = classModifiers.projectileSpeedMult
+        weaponManager.classAreaDamageMult = classModifiers.areaDamageMult
+        weaponManager.classEffectDurationMult = classModifiers.effectDurationMult
+        weaponManager.classAttackCooldownMult = classModifiers.attackCooldownMult
+        classAbilityController.configureForClass(classId)
+    }
+
+    /**
+     * Triggers the equipped class's active skill if gameplay is actively running.
+     * Strictly rejects activation during pause, overlays, stage clear, or game over.
+     */
+    fun activateClassSkill(): Boolean {
+        if (phase != GamePhase.PLAYING || stageClearPending) return false
+        return classAbilityController.activateSkill(
+            player = player,
+            mods = classModifiers,
+            enemyPool = enemyPool,
+            gemPool = gemPool,
+            particlePool = particlePool,
+            damageTextPool = damageTextPool,
+            impactRingPool = impactRingPool,
+            experienceSystem = experienceSystem,
+        )
+    }
+
+    fun classSkillHudSnapshot(): ClassSkillHudSnapshot =
+        classAbilityController.buildHudSnapshot(player, classModifiers)
+
     fun setCursesEnabled(enabled: Boolean) {
         cursesEnabled = enabled
     }
@@ -946,7 +1043,10 @@ class GameEngine(
         bossBannerTimer = 0f
         stageClearPending = false
 
+        runSequenceCounter++
+        currentRunToken = "run_${runSequenceCounter}_${startRegion.code}_${random.nextInt(1000, 9999)}"
         player.reset()
+        classAbilityController.reset(activeHeroClassId)
         enemySpawner.reset()
         weaponSystem.reset()
         weaponManager.reset()
@@ -1052,6 +1152,7 @@ class GameEngine(
         stageClearPending = false
         bossController.reset()
         hazardSystem.reset()
+        classAbilityController.clearActiveEffectsOnTransition()
         blessingSystem.resetStageTimers(player)
         syncBlessingModifiers()
         regionCurseSystem.startForRegion(currentRegion.id, cursesEnabled, player)
@@ -1156,8 +1257,9 @@ class GameEngine(
             weaponSystem.baseDamage += b.bonusDamage
         }
         val hpBase = GameConfig.PLAYER_BASE_MAX_HP + b.bonusMaxHp
-        val hpMult = 1f + permanentModifiers.maxHpBonusPct.coerceIn(0f, 0.28f)
-        player.maxHp = (hpBase * hpMult).coerceAtLeast(GameConfig.PLAYER_BASE_MAX_HP)
+        val hpMult = (1f + permanentModifiers.maxHpBonusPct.coerceIn(0f, 0.28f)) *
+            classModifiers.maxHpMult.coerceIn(0.78f, 1.45f)
+        player.maxHp = (hpBase * hpMult).coerceAtLeast(60f)
         player.hp = player.maxHp
         if (b.bonusMoveSpeed > 0f) {
             player.moveSpeed = (player.moveSpeed + b.bonusMoveSpeed).coerceAtMost(380f)
@@ -1166,6 +1268,8 @@ class GameEngine(
             weaponSystem.cooldown = (weaponSystem.cooldown * (1f - b.bonusAttackSpeedPct))
                 .coerceAtLeast(GameConfig.WEAPON_MIN_COOLDOWN)
         }
+        weaponSystem.cooldown = (weaponSystem.cooldown * classModifiers.attackCooldownMult)
+            .coerceAtLeast(GameConfig.WEAPON_MIN_COOLDOWN)
         if (b.bonusPickupRadius > 0f) {
             player.pickupRadius = (player.pickupRadius + b.bonusPickupRadius).coerceAtMost(280f)
         }
@@ -1206,6 +1310,7 @@ class GameEngine(
         hazardSystem.stopAndClear()
         trialController.clear()
         endlessDirector.reset()
+        classAbilityController.clearActiveEffectsOnTransition()
         endlessBossActiveRegionId = null
         gameMode = GameMode.CAMPAIGN
         gameOverDispatched = false
@@ -1516,7 +1621,20 @@ class GameEngine(
             soundEngine = soundEngine,
         )
         kills += weaponKills
-        val totalNewKills = killsDelta + weaponKills
+        // 5b2. Update active hero class skill effects (zero allocations, frozen while paused)
+        val skillKills = classAbilityController.update(
+            rawDt = dt,
+            player = player,
+            mods = classModifiers,
+            enemyPool = enemyPool,
+            gemPool = gemPool,
+            particlePool = particlePool,
+            damageTextPool = damageTextPool,
+            impactRingPool = impactRingPool,
+            experienceSystem = experienceSystem,
+        )
+        kills += skillKills
+        val totalNewKills = killsDelta + weaponKills + skillKills
         if (totalNewKills > 0) {
             when (gameMode) {
                 GameMode.CAMPAIGN -> {
@@ -1583,6 +1701,7 @@ class GameEngine(
 
         // 6. Update XP gems magnetic pull & collection
         experienceSystem.updateGems(dt, player, gemPool) {
+            classAbilityController.onXpGemCollected(player, classModifiers, damageTextPool)
             soundEngine.playXp()
         }
 
@@ -1605,6 +1724,7 @@ class GameEngine(
             moveInputY = 0f
             hazardSystem.stopAndClear()
             bossController.clearActiveProjectilesAndZones()
+            classAbilityController.clearActiveEffectsOnTransition()
             regionCurseSystem.clear(player)
             pendingBlessingChoices = emptyList()
             phase = GamePhase.GAME_OVER
@@ -1649,6 +1769,7 @@ class GameEngine(
             moveInputX = 0f
             moveInputY = 0f
             hazardSystem.stopAndClear()
+            classAbilityController.clearActiveEffectsOnTransition()
             regionCurseSystem.clear(player)
             phase = GamePhase.STAGE_CLEAR
             soundEngine.playStageClear()

@@ -12,6 +12,10 @@ import com.example.ergenekon.engine.modes.EndlessSummarySnapshot
 import com.example.ergenekon.engine.modes.GameMode
 import com.example.ergenekon.engine.modes.TrialProgressSnapshot
 import com.example.ergenekon.engine.modes.TrialResultSnapshot
+import com.example.ergenekon.engine.classes.ClassBestRecord
+import com.example.ergenekon.engine.classes.ClassMasteryProgress
+import com.example.ergenekon.engine.classes.ClassSkillHudSnapshot
+import com.example.ergenekon.engine.classes.HeroClassId
 import com.example.ergenekon.meta.MetaProgressionState
 import com.example.ergenekon.meta.RunSummarySnapshot
 
@@ -178,6 +182,11 @@ data class SaveRecord(
     val trialBestTimes: Map<String, Int> = emptyMap(),
     val trialBestKills: Map<String, Int> = emptyMap(),
     val endlessBestRecord: EndlessBestRecord = EndlessBestRecord(),
+    // Phase 13: Playable Hero Classes & Mastery persistence
+    val selectedClassId: HeroClassId = HeroClassId.WARRIOR,
+    val unlockedClassIds: Set<HeroClassId> = setOf(HeroClassId.WARRIOR),
+    val classMasteryMap: Map<HeroClassId, ClassMasteryProgress> = emptyMap(),
+    val classBestRecords: Map<HeroClassId, ClassBestRecord> = emptyMap(),
 )
 
 @Immutable
@@ -277,6 +286,13 @@ data class GameUiState(
     val endlessBestRecord: EndlessBestRecord = EndlessBestRecord(),
     val endlessHud: EndlessHudSnapshot = EndlessHudSnapshot(),
     val endlessSummary: EndlessSummarySnapshot? = null,
+    // Phase 13: Active Hero Class, mastery & skill HUD state
+    val selectedClassId: HeroClassId = HeroClassId.WARRIOR,
+    val unlockedClassIds: Set<HeroClassId> = setOf(HeroClassId.WARRIOR),
+    val classMasteryMap: Map<HeroClassId, ClassMasteryProgress> = emptyMap(),
+    val classBestRecords: Map<HeroClassId, ClassBestRecord> = emptyMap(),
+    val classSkillHud: ClassSkillHudSnapshot = ClassSkillHudSnapshot(),
+    val lastRunMasteryXp: Int = 0,
 )
 
 data class ArenaBrazier(

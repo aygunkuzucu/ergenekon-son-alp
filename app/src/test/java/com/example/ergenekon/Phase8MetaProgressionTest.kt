@@ -131,8 +131,8 @@ class Phase8MetaProgressionTest {
             assertTrue(r.displayUnlockHint(AppLanguage.TR).isNotBlank())
         }
 
-        assertEquals(26, AchievementCatalog.achievements.size)
-        assertEquals(26, AchievementCatalog.achievements.map { it.id }.toSet().size)
+        assertEquals(41, AchievementCatalog.achievements.size)
+        assertEquals(41, AchievementCatalog.achievements.map { it.id }.toSet().size)
         for (a in AchievementCatalog.achievements) {
             assertTrue(a.displayTitle(AppLanguage.EN).isNotBlank())
             assertTrue(a.displayTitle(AppLanguage.TR).isNotBlank())
@@ -289,7 +289,7 @@ class Phase8MetaProgressionTest {
 
         val record = repo.loadRecord()
         val snapshots = MetaProgressionEngine.evaluateAchievements(record.meta, record.completedRegionIds)
-        assertEquals(26, snapshots.size)
+        assertEquals(41, snapshots.size)
 
         val firstBlood = snapshots.first { it.definition.id == AchievementId.FIRST_BLOOD }
         val firstBoss = snapshots.first { it.definition.id == AchievementId.FIRST_BOSS }

@@ -42,6 +42,10 @@ interface SoundPlayer {
     fun playBossPhaseShift() {}
     fun playBossDefeat() {}
     fun playStageClear() {}
+    fun playShieldStrike() {}
+    fun playEagleShot() {}
+    fun playSpiritCircle() {}
+    fun playBloodRush() {}
     fun setMusicContext(inBattle: Boolean) {}
     fun pause()
     fun resume()
@@ -123,8 +127,12 @@ class SoundEngine(
     private val bossPhaseShiftVoices by lazy { createVoicePool(generateBossPhaseShift(), volume = 0.48f, voiceCount = 1) }
     private val bossDefeatVoices by lazy { createVoicePool(generateBossDefeat(), volume = 0.50f, voiceCount = 1) }
     private val stageClearVoices by lazy { createVoicePool(generateStageClearFanfare(), volume = 0.44f, voiceCount = 1) }
+    private val shieldStrikeVoices by lazy { createVoicePool(generateShieldStrike(), volume = 0.42f, voiceCount = 1) }
+    private val eagleShotVoices by lazy { createVoicePool(generateEagleShot(), volume = 0.36f, voiceCount = 1) }
+    private val spiritCircleVoices by lazy { createVoicePool(generateSpiritCircle(), volume = 0.34f, voiceCount = 1) }
+    private val bloodRushVoices by lazy { createVoicePool(generateBloodRush(), volume = 0.38f, voiceCount = 1) }
 
-    private val initializedPools = ArrayList<VoicePool>(24)
+    private val initializedPools = ArrayList<VoicePool>(28)
 
     @Volatile private var lastXpPlayNs = 0L
     @Volatile private var lastHitPlayNs = 0L
@@ -169,6 +177,10 @@ class SoundEngine(
             bossPhaseShiftVoices
             bossDefeatVoices
             stageClearVoices
+            shieldStrikeVoices
+            eagleShotVoices
+            spiritCircleVoices
+            bloodRushVoices
         }
     }
 
@@ -225,6 +237,26 @@ class SoundEngine(
     override fun playBossDefeat() {
         if (!canPlay()) return
         submitSafe { bossDefeatVoices.playNext() }
+    }
+
+    override fun playShieldStrike() {
+        if (!canPlay()) return
+        submitSafe { shieldStrikeVoices.playNext() }
+    }
+
+    override fun playEagleShot() {
+        if (!canPlay()) return
+        submitSafe { eagleShotVoices.playNext() }
+    }
+
+    override fun playSpiritCircle() {
+        if (!canPlay()) return
+        submitSafe { spiritCircleVoices.playNext() }
+    }
+
+    override fun playBloodRush() {
+        if (!canPlay()) return
+        submitSafe { bloodRushVoices.playNext() }
     }
 
     override fun playStageClear() {
@@ -772,6 +804,56 @@ class SoundEngine(
             val harmonic = sin(2.0 * PI * 293.66 * t) * 0.22 * exp(-p * 4.0)
             val rumble = (Random.nextFloat() * 2f - 1f) * 0.30 * exp(-p * 3.8)
             (kotlin.math.tanh((drop + harmonic + rumble) * 1.4).toFloat() * env * Short.MAX_VALUE * 0.82f).toInt().toShort()
+        }
+    }
+
+    private fun generateShieldStrike(): ShortArray {
+        val count = (sampleRate * 0.28f).toInt()
+        return ShortArray(count) { i ->
+            val t = i.toDouble() / sampleRate
+            val p = i.toFloat() / count
+            val env = exp(-p * 5.2).toFloat()
+            val thump = sin(2.0 * PI * (150.0 - 95.0 * p) * t) * 0.65
+            val clang = sin(2.0 * PI * 620.0 * t) * 0.28 * exp(-p * 8.0) +
+                (Random.nextFloat() * 2f - 1f) * 0.22 * exp(-p * 11.0)
+            (kotlin.math.tanh((thump + clang) * 1.35).toFloat() * env * Short.MAX_VALUE * 0.78f).toInt().toShort()
+        }
+    }
+
+    private fun generateEagleShot(): ShortArray {
+        val count = (sampleRate * 0.22f).toInt()
+        return ShortArray(count) { i ->
+            val t = i.toDouble() / sampleRate
+            val p = i.toFloat() / count
+            val env = exp(-p * 4.5).toFloat()
+            val whistle = sin(2.0 * PI * (1200.0 - 700.0 * p) * t) * 0.45
+            val snap = (Random.nextFloat() * 2f - 1f) * 0.40 * exp(-p * 14.0)
+            ((whistle + snap).toFloat() * env * Short.MAX_VALUE * 0.70f).toInt().toShort()
+        }
+    }
+
+    private fun generateSpiritCircle(): ShortArray {
+        val count = (sampleRate * 0.42f).toInt()
+        return ShortArray(count) { i ->
+            val t = i.toDouble() / sampleRate
+            val p = i.toFloat() / count
+            val env = sin(p * PI).toFloat()
+            val chime = sin(2.0 * PI * 392.0 * t) * 0.36 +
+                sin(2.0 * PI * 587.33 * t) * 0.28 +
+                sin(2.0 * PI * 783.99 * t) * 0.20
+            (chime.toFloat() * env * Short.MAX_VALUE * 0.64f).toInt().toShort()
+        }
+    }
+
+    private fun generateBloodRush(): ShortArray {
+        val count = (sampleRate * 0.24f).toInt()
+        return ShortArray(count) { i ->
+            val t = i.toDouble() / sampleRate
+            val p = i.toFloat() / count
+            val env = sin(p * PI).toFloat()
+            val growl = sin(2.0 * PI * (110.0 + 140.0 * p) * t) * 0.50
+            val rush = (Random.nextFloat() * 2f - 1f) * 0.44
+            (kotlin.math.tanh((growl + rush) * 1.25).toFloat() * env * Short.MAX_VALUE * 0.72f).toInt().toShort()
         }
     }
 

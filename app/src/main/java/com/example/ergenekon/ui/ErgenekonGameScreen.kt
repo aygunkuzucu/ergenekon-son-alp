@@ -40,9 +40,11 @@ import com.example.ergenekon.i18n.LocalGameStrings
 import com.example.ergenekon.model.GamePhase
 import com.example.ergenekon.renderer.GameCanvas
 import com.example.ergenekon.renderer.PixelSpriteAtlas
+import com.example.ergenekon.ui.components.ActiveSkillButton
 import com.example.ergenekon.ui.components.BestiaryOverlay
 import com.example.ergenekon.ui.components.BlessingSelectOverlay
 import com.example.ergenekon.ui.components.ChestRewardOverlay
+import com.example.ergenekon.ui.components.ClassSelectOverlay
 import com.example.ergenekon.ui.components.EndlessOverlay
 import com.example.ergenekon.ui.components.GameHud
 import com.example.ergenekon.ui.components.GameOverOverlay
@@ -71,6 +73,7 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
     var showHallOverlay by rememberSaveable { mutableStateOf(false) }
     var showTrialsOverlay by rememberSaveable { mutableStateOf(false) }
     var showEndlessOverlay by rememberSaveable { mutableStateOf(false) }
+    var showClassSelectOverlay by rememberSaveable { mutableStateOf(false) }
     var frameTick by remember { mutableLongStateOf(0L) }
     val currentPhase by rememberUpdatedState(state.phase)
     val focusRequester = remember { FocusRequester() }
@@ -101,7 +104,8 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
             showRegionsOverlay ||
             showHallOverlay ||
             showTrialsOverlay ||
-            showEndlessOverlay,
+            showEndlessOverlay ||
+            showClassSelectOverlay,
     ) {
         when {
             showGearOverlay -> showGearOverlay = false
@@ -110,6 +114,7 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
             showHallOverlay -> showHallOverlay = false
             showTrialsOverlay -> showTrialsOverlay = false
             showEndlessOverlay -> showEndlessOverlay = false
+            showClassSelectOverlay -> showClassSelectOverlay = false
             state.phase == GamePhase.PLAYING -> viewModel.pauseGame()
             state.phase == GamePhase.PAUSED -> viewModel.resumeGame()
             state.phase == GamePhase.GAME_OVER -> viewModel.returnToMenu()
@@ -268,7 +273,17 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
                         showRegionsOverlay = false
                         showHallOverlay = false
                         showTrialsOverlay = false
+                        showClassSelectOverlay = false
                         showEndlessOverlay = true
+                    },
+                    onOpenClasses = {
+                        showGearOverlay = false
+                        showBestiaryOverlay = false
+                        showRegionsOverlay = false
+                        showHallOverlay = false
+                        showTrialsOverlay = false
+                        showEndlessOverlay = false
+                        showClassSelectOverlay = true
                     },
                 )
                 if (showGearOverlay) {
@@ -341,6 +356,20 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
                         onClose = { showEndlessOverlay = false },
                     )
                 }
+                if (showClassSelectOverlay) {
+                    ClassSelectOverlay(
+                        atlas = atlas,
+                        selectedClassId = state.selectedClassId,
+                        unlockedClassIds = state.unlockedClassIds,
+                        classMasteryMap = state.classMasteryMap,
+                        classBestRecords = state.classBestRecords,
+                        onSelectClass = { viewModel.selectHeroClass(it) },
+                        onSelectMasteryUpgrade = { classId, level, optId ->
+                            viewModel.selectMasteryUpgrade(classId, level, optId)
+                        },
+                        onClose = { showClassSelectOverlay = false },
+                    )
+                }
             }
 
             GamePhase.PLAYING -> {
@@ -361,6 +390,15 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
                         .align(Alignment.BottomStart)
                         .windowInsetsPadding(WindowInsets.safeDrawing)
                         .padding(start = 18.dp, bottom = 18.dp),
+                )
+
+                ActiveSkillButton(
+                    hud = state.classSkillHud,
+                    onActivate = { viewModel.activateClassSkill() },
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .windowInsetsPadding(WindowInsets.safeDrawing)
+                        .padding(end = 22.dp, bottom = 22.dp),
                 )
             }
 

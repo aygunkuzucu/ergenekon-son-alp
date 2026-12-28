@@ -3,6 +3,17 @@ package com.example.ergenekon.renderer
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import com.example.ergenekon.engine.classes.HeroClassId
+
+/**
+ * Grouped hero animation frames for a playable Alp class.
+ */
+data class HeroSpriteSet(
+    val idle: ImageBitmap,
+    val walkA: ImageBitmap,
+    val walkB: ImageBitmap,
+    val flash: ImageBitmap,
+)
 
 /**
  * Procedural pixel-art sprite atlas compiled once into crisp ImageBitmaps.
@@ -14,6 +25,27 @@ class PixelSpriteAtlas {
     val alpWalkA: ImageBitmap
     val alpWalkB: ImageBitmap
     val alpFlash: ImageBitmap
+
+    // Phase 13: Distinct 16x16 class sprites
+    val archerIdle: ImageBitmap
+    val archerWalkA: ImageBitmap
+    val archerWalkB: ImageBitmap
+    val archerFlash: ImageBitmap
+
+    val shamanIdle: ImageBitmap
+    val shamanWalkA: ImageBitmap
+    val shamanWalkB: ImageBitmap
+    val shamanFlash: ImageBitmap
+
+    val berserkerIdle: ImageBitmap
+    val berserkerWalkA: ImageBitmap
+    val berserkerWalkB: ImageBitmap
+    val berserkerFlash: ImageBitmap
+
+    private val warriorSet: HeroSpriteSet
+    private val archerSet: HeroSpriteSet
+    private val shamanSet: HeroSpriteSet
+    private val berserkerSet: HeroSpriteSet
 
     val karaburaA: ImageBitmap
     val karaburaB: ImageBitmap
@@ -173,6 +205,228 @@ class PixelSpriteAtlas {
         alpWalkA = buildBitmap(alpFrameB, alpPalette)
         alpWalkB = buildBitmap(alpFrameC, alpPalette)
         alpFlash = buildSolidSilhouette(alpFrameA, 0xFFFFE4E6.toInt())
+
+        // Phase 13: Archer (Okçu) — hooded emerald steppe ranger with composite bow & glowing jade tip
+        val archerPalette = mapOf(
+            '.' to 0x00000000,
+            'K' to 0xFF07110E.toInt(),
+            'G' to 0xFF10B981.toInt(), // bright emerald hood/cloak
+            'E' to 0xFF065F46.toInt(), // deep forest shadow
+            'L' to 0xFFB45309.toInt(), // leather tunic
+            'T' to 0xFF78350F.toInt(), // dark leather strap/boots
+            'S' to 0xFFD4A373.toInt(), // skin
+            'W' to 0xFFD97706.toInt(), // composite bow wood
+            'J' to 0xFF6EE7B7.toInt(), // glowing spirit fletching/arrow tip
+            'Q' to 0xFFE2E8F0.toInt(), // feather / bowstring
+        )
+        val archerFrameA = arrayOf(
+            ".....KGGGK......",
+            "....KGEEEGK.....",
+            "...KGGEEGGGK....",
+            "...KGEKSSKGK....",
+            "...KGGKSSKQK..W.",
+            "..EKGGLLLGK..WK.",
+            ".EEKGLTTLGKQ.WK.",
+            ".EKGGLTTLGKQQJWK",
+            "..EKGLLLLGK..WK.",
+            "..EKGTTTTGK..WK.",
+            "...KGGEEGGK...W.",
+            "....KTTKTTK.....",
+            "....KTTKTTK.....",
+            "....KLLK.KK.....",
+            "....KKKK........",
+            "................",
+        )
+        val archerFrameB = arrayOf(
+            ".....KGGGK......",
+            "....KGEEEGK.....",
+            "...KGGEEGGGK....",
+            "...KGEKSSKGK....",
+            "..EKGGKSSKQK..W.",
+            ".EEKGGLLLGK..WK.",
+            ".EKGGLTTLGKQ.WK.",
+            "..EKGLTTLGKQQJWK",
+            "..EKGLLLLGK..WK.",
+            "...KGTTTTGK..WK.",
+            "...KGGEEGGK...W.",
+            "...KTTKKTTK.....",
+            "...KTTK.KTTK....",
+            "...KKKK..KLK....",
+            ".........KKK....",
+            "................",
+        )
+        val archerFrameC = arrayOf(
+            ".....KGGGK......",
+            "....KGEEEGK.....",
+            "...KGGEEGGGK....",
+            "...KGEKSSKGK....",
+            "...KGGKSSKQK..W.",
+            "..EKGGLLLGK..WK.",
+            ".EEKGLTTLGKQ.WK.",
+            ".EKGGLTTLGKQQJWK",
+            "..EKGLLLLGK..WK.",
+            "..EKGTTTTGK..WK.",
+            "...KGGEEGGK...W.",
+            "....KTTKTTK.....",
+            "...KTTK.KTTK....",
+            "...KLLK..KKK....",
+            "...KKKK.........",
+            "................",
+        )
+        archerIdle = buildBitmap(archerFrameA, archerPalette)
+        archerWalkA = buildBitmap(archerFrameB, archerPalette)
+        archerWalkB = buildBitmap(archerFrameC, archerPalette)
+        archerFlash = buildSolidSilhouette(archerFrameA, 0xFFD1FAE5.toInt())
+
+        // Phase 13: Shaman (Şaman / Kam) — antlered spirit caller with indigo/cyan robe & glowing staff
+        val shamanPalette = mapOf(
+            '.' to 0x00000000,
+            'K' to 0xFF070A16.toInt(),
+            'B' to 0xFFE2E8F0.toInt(), // stag bone antlers
+            'P' to 0xFF312E81.toInt(), // deep indigo robe
+            'V' to 0xFF6366F1.toInt(), // violet trim
+            'C' to 0xFF22D3EE.toInt(), // spirit cyan glow
+            'L' to 0xFFA5F3FC.toInt(), // spirit core
+            'S' to 0xFFD4A373.toInt(), // warm skin
+            'W' to 0xFF6B421A.toInt(), // staff wood
+            'D' to 0xFF1E1B4B.toInt(), // deep hem
+        )
+        val shamanFrameA = arrayOf(
+            "..B..KKKK..B..C.",
+            "...BKBBBBKB..CLC",
+            "...KVVPPVVKK..C.",
+            "....KPKSSKPK..W.",
+            "...KVPKCCKPK..W.",
+            "...KPPPPPPPK.KW.",
+            "..KVVPPCCPPVKKW.",
+            "..KVPPPLLPPVK.W.",
+            "..KPPPPCCPPPK.W.",
+            "..KDPPPPPPPDK.W.",
+            "..KDPVPPPPVDK.W.",
+            "..KDDPPPPPPDK.W.",
+            "..KDDDPPPDDDK.W.",
+            "...KDDK.KDDK..K.",
+            "...KKKK.KKKK....",
+            "................",
+        )
+        val shamanFrameB = arrayOf(
+            "..B..KKKK..B..C.",
+            "...BKBBBBKB..CLC",
+            "...KVVPPVVKK..C.",
+            "....KPKSSKPK..W.",
+            "...KVPKCCKPK..W.",
+            "..KVPPPPPPPK.KW.",
+            ".KVVPPCCPPVKK.W.",
+            "..KVPPPLLPPVK.W.",
+            "..KPPPPCCPPPK.W.",
+            "..KDPPPPPPPDK.W.",
+            ".KDDPVPPPPVDK.W.",
+            ".KDDPPPPPDDDK.W.",
+            "..KDDKPPKDDK..W.",
+            "..KDDK...KDDK.K.",
+            "..KKKK...KKKK...",
+            "................",
+        )
+        val shamanFrameC = arrayOf(
+            "..B..KKKK..B..C.",
+            "...BKBBBBKB..CLC",
+            "...KVVPPVVKK..C.",
+            "....KPKSSKPK..W.",
+            "...KVPKCCKPK..W.",
+            "...KPPPPPPPK.KW.",
+            "..KVVPPCCPPVKKW.",
+            "..KVPPPLLPPVK.W.",
+            "..KPPPPCCPPPK.W.",
+            "..KDPPPPPPPDK.W.",
+            "..KDPVPPPPVDK.W.",
+            "..KDDPPPPPPDK.W.",
+            "...KDDK.KDDK..W.",
+            "..KDDK...KDDK.K.",
+            "..KKKK...KKKK...",
+            "................",
+        )
+        shamanIdle = buildBitmap(shamanFrameA, shamanPalette)
+        shamanWalkA = buildBitmap(shamanFrameB, shamanPalette)
+        shamanWalkB = buildBitmap(shamanFrameC, shamanPalette)
+        shamanFlash = buildSolidSilhouette(shamanFrameA, 0xFFCFFAFE.toInt())
+
+        // Phase 13: Berserker (Bozkır Savaşçısı) — wolf-pelt raider with crimson cape & twin axes
+        val berserkerPalette = mapOf(
+            '.' to 0x00000000,
+            'K' to 0xFF0A0608.toInt(),
+            'W' to 0xFF94A3B8.toInt(), // grey wolf pelt
+            'F' to 0xFFCBD5E1.toInt(), // pelt highlight
+            'C' to 0xFFDC2626.toInt(), // blood-crimson cape/warpaint
+            'R' to 0xFF7F1D1D.toInt(), // deep crimson shadow
+            'M' to 0xFF334155.toInt(), // iron mail
+            'S' to 0xFFD4A373.toInt(), // skin
+            'B' to 0xFFEF4444.toInt(), // glowing axe edge / eyes
+            'A' to 0xFF64748B.toInt(), // steel axe head
+            'D' to 0xFF451A03.toInt(), // axe handle
+        )
+        val berserkerFrameA = arrayOf(
+            "...KWKKKKWK.....",
+            "...KFFWWFFK.....",
+            "...KWWFFWWK.....",
+            "..KWWKSBSKWWK...",
+            ".KAAKWWWWWWKKAA.",
+            ".KBAKMMCCMMKKAB.",
+            "..KD.KMMMMMK.DK.",
+            ".RRC.KMCCMMK.R..",
+            ".RC..KMMMMMK....",
+            "RRC..KMMBMMK....",
+            "RC...KDMMMMK....",
+            ".R...KMMKMMK....",
+            ".....KMMKMMK....",
+            ".....KWWKWWK....",
+            ".....KKKKKKK....",
+            "................",
+        )
+        val berserkerFrameB = arrayOf(
+            "...KWKKKKWK.....",
+            "...KFFWWFFK.....",
+            "...KWWFFWWK.....",
+            "..KWWKSBSKWWK...",
+            ".KAAKWWWWWWKKAA.",
+            ".KBAKMMCCMMKKAB.",
+            "..KD.KMMMMMK.DK.",
+            "RRC..KMCCMMK.R..",
+            "RC...KMMMMMK....",
+            "RRC..KMMBMMK....",
+            ".R...KDMMMMK....",
+            "....KMMKKMMK....",
+            "....KMMK.KMMK...",
+            "....KKKK..KWK...",
+            "..........KKK...",
+            "................",
+        )
+        val berserkerFrameC = arrayOf(
+            "...KWKKKKWK.....",
+            "...KFFWWFFK.....",
+            "...KWWFFWWK.....",
+            "..KWWKSBSKWWK...",
+            ".KAAKWWWWWWKKAA.",
+            ".KBAKMMCCMMKKAB.",
+            "..KD.KMMMMMK.DK.",
+            ".RRC.KMCCMMK.R..",
+            ".RC..KMMMMMK....",
+            "RRC..KMMBMMK....",
+            "RC...KDMMMMK....",
+            "....KMMKMMK.....",
+            "...KMMK.KMMK....",
+            "...KWWK..KKK....",
+            "...KKKK.........",
+            "................",
+        )
+        berserkerIdle = buildBitmap(berserkerFrameA, berserkerPalette)
+        berserkerWalkA = buildBitmap(berserkerFrameB, berserkerPalette)
+        berserkerWalkB = buildBitmap(berserkerFrameC, berserkerPalette)
+        berserkerFlash = buildSolidSilhouette(berserkerFrameA, 0xFFFEE2E2.toInt())
+
+        warriorSet = HeroSpriteSet(alpIdle, alpWalkA, alpWalkB, alpFlash)
+        archerSet = HeroSpriteSet(archerIdle, archerWalkA, archerWalkB, archerFlash)
+        shamanSet = HeroSpriteSet(shamanIdle, shamanWalkA, shamanWalkB, shamanFlash)
+        berserkerSet = HeroSpriteSet(berserkerIdle, berserkerWalkA, berserkerWalkB, berserkerFlash)
 
         // Karabura (Shadow Hound)
         val houndPalette = mapOf(
@@ -1358,6 +1612,13 @@ class PixelSpriteAtlas {
                 'T' to 0xFF22D3EE.toInt(),
             ),
         )
+    }
+
+    fun heroSprites(classId: HeroClassId): HeroSpriteSet = when (classId) {
+        HeroClassId.WARRIOR -> warriorSet
+        HeroClassId.ARCHER -> archerSet
+        HeroClassId.SHAMAN -> shamanSet
+        HeroClassId.BERSERKER -> berserkerSet
     }
 
     private fun buildBitmap(rows: Array<String>, palette: Map<Char, Int>): ImageBitmap {

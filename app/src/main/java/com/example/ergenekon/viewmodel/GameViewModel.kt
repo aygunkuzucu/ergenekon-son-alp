@@ -6,6 +6,8 @@ import com.example.ergenekon.audio.SoundEngine
 import com.example.ergenekon.config.GameConfig
 import com.example.ergenekon.data.SaveRepository
 import com.example.ergenekon.engine.GameEngine
+import com.example.ergenekon.engine.classes.ClassMasteryProgress
+import com.example.ergenekon.engine.classes.HeroClassId
 import com.example.ergenekon.engine.modes.EndlessSummarySnapshot
 import com.example.ergenekon.engine.modes.GameMode
 import com.example.ergenekon.engine.modes.TrialDifficulty
@@ -72,6 +74,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             trialBestTimes = initialRecord.trialBestTimes,
             trialBestKills = initialRecord.trialBestKills,
             endlessBestRecord = initialRecord.endlessBestRecord,
+            selectedClassId = initialRecord.selectedClassId,
+            unlockedClassIds = initialRecord.unlockedClassIds,
+            classMasteryMap = initialRecord.classMasteryMap,
+            classBestRecords = initialRecord.classBestRecords,
         )
     )
     val uiState: StateFlow<GameUiState> = _uiState.asStateFlow()
@@ -87,7 +93,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private var pendingStageGold: Int = 0
     private var runTotalGoldEarned: Int = 0
     private var runKillsCommittedToMeta: Int = 0
+    private var runElitesCommittedToMeta: Int = 0
     private var runBossesCommittedToMeta: Int = 0
+    private var runMasteryXpEarnedInRun: Int = 0
     private var runAlreadyFinalized: Boolean = false
     private var lastClearedStageInRun: Int = -1
     private var committedBestiaryInRun: BestiaryStats = BestiaryStats()
@@ -98,6 +106,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         syncPermanentModifiers(initialRecord.meta)
+        engine.setHeroClass(
+            initialRecord.selectedClassId,
+            initialRecord.classMasteryMap[initialRecord.selectedClassId] ?: ClassMasteryProgress(),
+        )
         engine.setEquippedGear(initialRecord.equippedGear)
         engine.setOwnedItemIds(initialRecord.ownedItemIds)
         engine.setCallbacks(
@@ -123,8 +135,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     bestiaryDelta = bestiaryDelta,
                 )
                 val remainingKills = (kills - runKillsCommittedToMeta).coerceAtLeast(0)
+                val remainingElites = (engine.runEliteKills - runElitesCommittedToMeta).coerceAtLeast(0)
                 val remainingBosses = (engine.runBossesDefeated - runBossesCommittedToMeta).coerceAtLeast(0)
                 runKillsCommittedToMeta = kills
+                runElitesCommittedToMeta = engine.runEliteKills
                 runBossesCommittedToMeta = engine.runBossesDefeated
                 val metaOutcome = saveRepository.recordRunMetaProgress(
                     killsDelta = remainingKills,
@@ -134,8 +148,23 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     isRegionVictory = false,
                     wasCursedVictory = false,
                 )
+                val classOutcome = saveRepository.recordClassRunProgress(
+                    classId = engine.activeHeroClassId,
+                    runToken = "${engine.currentRunToken}_go",
+                    timeSeconds = timeSec,
+                    kills = remainingKills,
+                    wave = waveReached,
+                    stageCleared = lastClearedStageInRun.coerceAtLeast(0),
+                    elitesKilled = remainingElites,
+                    bossesDefeated = remainingBosses,
+                    regionsCleared = 0,
+                    isVictory = false,
+                    trialCleared = false,
+                    endlessWaveReached = 0,
+                )
+                runMasteryXpEarnedInRun += classOutcome.masteryXpGranted
                 runNewlyUnlockedRelics.addAll(metaOutcome.newlyUnlockedRelicIds)
-                val updatedRecord = metaOutcome.record.copy(
+                val updatedRecord = classOutcome.record.copy(
                     ownedItemIds = afterBestiary.ownedItemIds,
                     bestiaryStats = afterBestiary.bestiaryStats,
                 )
@@ -232,6 +261,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                         trialBestTimes = updatedRecord.trialBestTimes,
                         trialBestKills = updatedRecord.trialBestKills,
                         endlessBestRecord = updatedRecord.endlessBestRecord,
+                        unlockedClassIds = updatedRecord.unlockedClassIds,
+                        classMasteryMap = updatedRecord.classMasteryMap,
+                        classBestRecords = updatedRecord.classBestRecords,
+                        lastRunMasteryXp = runMasteryXpEarnedInRun,
+                        classSkillHud = engine.classSkillHudSnapshot(),
                     )
                 }
             },
@@ -319,8 +353,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 pendingStageGold = 0
 
                 val killsDelta = (engine.kills - runKillsCommittedToMeta).coerceAtLeast(0)
+                val elitesDelta = (engine.runEliteKills - runElitesCommittedToMeta).coerceAtLeast(0)
                 val bossesDelta = (engine.runBossesDefeated - runBossesCommittedToMeta).coerceAtLeast(0)
                 runKillsCommittedToMeta = engine.kills
+                runElitesCommittedToMeta = engine.runEliteKills
                 runBossesCommittedToMeta = engine.runBossesDefeated
                 val metaOutcome = saveRepository.recordRunMetaProgress(
                     killsDelta = killsDelta,
@@ -330,6 +366,21 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     isRegionVictory = true,
                     wasCursedVictory = engine.cursesEnabled,
                 )
+                val classOutcome = saveRepository.recordClassRunProgress(
+                    classId = engine.activeHeroClassId,
+                    runToken = "${engine.currentRunToken}_sc_$clearedStage",
+                    timeSeconds = engine.elapsedSeconds.toInt(),
+                    kills = killsDelta,
+                    wave = engine.enemySpawner.currentWave(engine.elapsedSeconds),
+                    stageCleared = clearedStage,
+                    elitesKilled = elitesDelta,
+                    bossesDefeated = bossesDelta,
+                    regionsCleared = 1,
+                    isVictory = true,
+                    trialCleared = false,
+                    endlessWaveReached = 0,
+                )
+                runMasteryXpEarnedInRun += classOutcome.masteryXpGranted
                 runNewlyUnlockedRelics.addAll(metaOutcome.newlyUnlockedRelicIds)
 
                 val firstClearItem = clearOutcome.firstClearItemId?.let { GearCatalog.findById(it) }
@@ -380,7 +431,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     completedRegionIds = clearOutcome.record.completedRegionIds,
                     claimedFirstClearIds = clearOutcome.record.claimedFirstClearIds,
                     gold = clearOutcome.record.gold,
-                    meta = metaOutcome.record.meta,
+                    meta = classOutcome.record.meta,
+                    unlockedClassIds = classOutcome.record.unlockedClassIds,
+                    classMasteryMap = classOutcome.record.classMasteryMap,
+                    classBestRecords = classOutcome.record.classBestRecords,
                 )
                 val achSnapshots = MetaProgressionEngine.evaluateAchievements(
                     finalRecord.meta,
@@ -424,6 +478,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                         pendingStageItemCount = 0,
                         mapChestToast = null,
                         runSummary = summary,
+                        unlockedClassIds = finalRecord.unlockedClassIds,
+                        classMasteryMap = finalRecord.classMasteryMap,
+                        classBestRecords = finalRecord.classBestRecords,
+                        lastRunMasteryXp = runMasteryXpEarnedInRun,
+                        classSkillHud = engine.classSkillHudSnapshot(),
                     )
                 }
                 hudSyncAccumulator = 0f
@@ -460,8 +519,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 )
 
                 val remainingKills = (kills - runKillsCommittedToMeta).coerceAtLeast(0)
+                val remainingElites = (eliteKills - runElitesCommittedToMeta).coerceAtLeast(0)
                 val remainingBosses = (engine.runBossesDefeated - runBossesCommittedToMeta).coerceAtLeast(0)
                 runKillsCommittedToMeta = kills
+                runElitesCommittedToMeta = eliteKills
                 runBossesCommittedToMeta = engine.runBossesDefeated
                 val metaOutcome = saveRepository.recordRunMetaProgress(
                     killsDelta = remainingKills,
@@ -471,14 +532,29 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     isRegionVictory = false,
                     wasCursedVictory = false,
                 )
-                val updatedRecord = metaOutcome.record.copy(
+                val classOutcome = saveRepository.recordClassRunProgress(
+                    classId = engine.activeHeroClassId,
+                    runToken = "${engine.currentRunToken}_tr",
+                    timeSeconds = timeSec,
+                    kills = remainingKills,
+                    wave = engine.enemySpawner.currentWave(timeSec.toFloat()),
+                    stageCleared = 0,
+                    elitesKilled = remainingElites,
+                    bossesDefeated = remainingBosses,
+                    regionsCleared = 0,
+                    isVictory = false,
+                    trialCleared = true,
+                    endlessWaveReached = 0,
+                )
+                runMasteryXpEarnedInRun += classOutcome.masteryXpGranted
+                val updatedRecord = classOutcome.record.copy(
                     bestiaryStats = afterBestiary.bestiaryStats,
                     completedTrialIds = trialOutcome.record.completedTrialIds,
                     claimedTrialRewardIds = trialOutcome.record.claimedTrialRewardIds,
                     trialBestTimes = trialOutcome.record.trialBestTimes,
                     trialBestKills = trialOutcome.record.trialBestKills,
                     gold = trialOutcome.record.gold,
-                    meta = metaOutcome.record.meta.copy(
+                    meta = classOutcome.record.meta.copy(
                         completedTrialCount = trialOutcome.record.completedTrialIds.size,
                         totalGoldEarned = trialOutcome.record.meta.totalGoldEarned,
                     ),
@@ -512,6 +588,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                         isCampaignFinalVictory = false,
                         pendingStageItemCount = 0,
                         mapChestToast = null,
+                        unlockedClassIds = updatedRecord.unlockedClassIds,
+                        classMasteryMap = updatedRecord.classMasteryMap,
+                        classBestRecords = updatedRecord.classBestRecords,
+                        lastRunMasteryXp = runMasteryXpEarnedInRun,
+                        classSkillHud = engine.classSkillHudSnapshot(),
                     )
                 }
                 hudSyncAccumulator = 0f
@@ -538,8 +619,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     bestiaryDelta = bestiaryDelta,
                 )
                 val remainingKills = (kills - runKillsCommittedToMeta).coerceAtLeast(0)
+                val remainingElites = (eliteKills - runElitesCommittedToMeta).coerceAtLeast(0)
                 val remainingBosses = (bossesDefeated - runBossesCommittedToMeta).coerceAtLeast(0)
                 runKillsCommittedToMeta = kills
+                runElitesCommittedToMeta = eliteKills
                 runBossesCommittedToMeta = bossesDefeated
                 val metaOutcome = saveRepository.recordRunMetaProgress(
                     killsDelta = remainingKills,
@@ -549,11 +632,26 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     isRegionVictory = false,
                     wasCursedVictory = false,
                 )
-                val updatedRecord = metaOutcome.record.copy(
+                val classOutcome = saveRepository.recordClassRunProgress(
+                    classId = engine.activeHeroClassId,
+                    runToken = "${engine.currentRunToken}_en",
+                    timeSeconds = timeSec,
+                    kills = remainingKills,
+                    wave = waveReached,
+                    stageCleared = 0,
+                    elitesKilled = remainingElites,
+                    bossesDefeated = remainingBosses,
+                    regionsCleared = 0,
+                    isVictory = false,
+                    trialCleared = false,
+                    endlessWaveReached = waveReached,
+                )
+                runMasteryXpEarnedInRun += classOutcome.masteryXpGranted
+                val updatedRecord = classOutcome.record.copy(
                     bestiaryStats = afterBestiary.bestiaryStats,
                     endlessBestRecord = endlessOutcome.record.endlessBestRecord,
                     gold = endlessOutcome.record.gold,
-                    meta = metaOutcome.record.meta.copy(
+                    meta = classOutcome.record.meta.copy(
                         totalGoldEarned = endlessOutcome.record.meta.totalGoldEarned,
                         endlessBestWave = endlessOutcome.record.endlessBestRecord.bestWave,
                         endlessBestBosses = endlessOutcome.record.endlessBestRecord.bestBossesDefeated,
@@ -610,6 +708,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                         activeCurse = null,
                         curseWarningTimer = 0f,
                         lastStandUsed = engine.player.lastStandUsedThisRun,
+                        unlockedClassIds = updatedRecord.unlockedClassIds,
+                        classMasteryMap = updatedRecord.classMasteryMap,
+                        classBestRecords = updatedRecord.classBestRecords,
+                        lastRunMasteryXp = runMasteryXpEarnedInRun,
+                        classSkillHud = engine.classSkillHudSnapshot(),
                     )
                 }
             },
@@ -637,7 +740,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         pendingStageGold = 0
         runTotalGoldEarned = 0
         runKillsCommittedToMeta = 0
+        runElitesCommittedToMeta = 0
         runBossesCommittedToMeta = 0
+        runMasteryXpEarnedInRun = 0
         runAlreadyFinalized = false
         lastClearedStageInRun = -1
         committedBestiaryInRun = BestiaryStats()
@@ -645,6 +750,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         committedOwnedIds = _uiState.value.saveRecord.ownedItemIds
         committedEquippedGear = _uiState.value.saveRecord.equippedGear
         pendingEquippedGear = committedEquippedGear
+        val activeClass = _uiState.value.saveRecord.selectedClassId
+        engine.setHeroClass(
+            activeClass,
+            _uiState.value.saveRecord.classMasteryMap[activeClass] ?: ClassMasteryProgress(),
+        )
         syncPermanentModifiers(_uiState.value.saveRecord.meta)
         engine.setEquippedGear(committedEquippedGear)
         engine.setOwnedItemIds(committedOwnedIds)
@@ -676,6 +786,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 trialResult = null,
                 endlessSummary = null,
                 activeTrialProgress = null,
+                lastRunMasteryXp = 0,
+                selectedClassId = activeClass,
+                classSkillHud = engine.classSkillHudSnapshot(),
             )
         }
         syncHudNow()
@@ -687,6 +800,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     ) {
         soundEngine.playButton()
         resetRunTrackingState()
+        val activeClass = _uiState.value.saveRecord.selectedClassId
+        engine.setHeroClass(
+            activeClass,
+            _uiState.value.saveRecord.classMasteryMap[activeClass] ?: ClassMasteryProgress(),
+        )
         syncPermanentModifiers(_uiState.value.saveRecord.meta)
         engine.setEquippedGear(committedEquippedGear)
         engine.setOwnedItemIds(committedOwnedIds)
@@ -725,6 +843,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
         soundEngine.playButton()
         resetRunTrackingState()
+        val activeClass = _uiState.value.saveRecord.selectedClassId
+        engine.setHeroClass(
+            activeClass,
+            _uiState.value.saveRecord.classMasteryMap[activeClass] ?: ClassMasteryProgress(),
+        )
         syncPermanentModifiers(_uiState.value.saveRecord.meta)
         engine.setEquippedGear(committedEquippedGear)
         engine.setOwnedItemIds(committedOwnedIds)
@@ -780,7 +903,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         pendingStageGold = 0
         runTotalGoldEarned = 0
         runKillsCommittedToMeta = 0
+        runElitesCommittedToMeta = 0
         runBossesCommittedToMeta = 0
+        runMasteryXpEarnedInRun = 0
         runAlreadyFinalized = false
         lastClearedStageInRun = -1
         committedBestiaryInRun = BestiaryStats()
@@ -788,6 +913,60 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         committedOwnedIds = _uiState.value.saveRecord.ownedItemIds
         committedEquippedGear = _uiState.value.saveRecord.equippedGear
         pendingEquippedGear = committedEquippedGear
+    }
+
+    // --- Phase 13: Hero Classes & Mastery actions ---
+
+    fun selectHeroClass(classId: HeroClassId): Boolean {
+        val updated = saveRepository.selectHeroClass(classId)
+        val accepted = updated.selectedClassId == classId
+        if (accepted) {
+            soundEngine.playButton()
+            engine.setHeroClass(
+                classId,
+                updated.classMasteryMap[classId] ?: ClassMasteryProgress(),
+            )
+        }
+        _uiState.update { state ->
+            state.copy(
+                saveRecord = updated,
+                selectedClassId = updated.selectedClassId,
+                unlockedClassIds = updated.unlockedClassIds,
+                classMasteryMap = updated.classMasteryMap,
+                classBestRecords = updated.classBestRecords,
+                meta = updated.meta,
+                classSkillHud = engine.classSkillHudSnapshot(),
+            )
+        }
+        return accepted
+    }
+
+    fun selectMasteryUpgrade(classId: HeroClassId, level: Int, upgradeId: String) {
+        val updated = saveRepository.selectMasteryUpgrade(classId, level, upgradeId)
+        soundEngine.playButton()
+        if (updated.selectedClassId == classId) {
+            engine.setHeroClass(
+                classId,
+                updated.classMasteryMap[classId] ?: ClassMasteryProgress(),
+            )
+        }
+        _uiState.update { state ->
+            state.copy(
+                saveRecord = updated,
+                classMasteryMap = updated.classMasteryMap,
+                meta = updated.meta,
+                classSkillHud = engine.classSkillHudSnapshot(),
+            )
+        }
+    }
+
+    fun activateClassSkill(): Boolean {
+        val fired = engine.activateClassSkill()
+        if (fired) {
+            hudSyncAccumulator = 0f
+            syncHudNow()
+        }
+        return fired
     }
 
     fun proceedToNextStage() {
@@ -1129,6 +1308,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 trialBestTimes = state.saveRecord.trialBestTimes,
                 trialBestKills = state.saveRecord.trialBestKills,
                 endlessBestRecord = state.saveRecord.endlessBestRecord,
+                selectedClassId = state.saveRecord.selectedClassId,
+                unlockedClassIds = state.saveRecord.unlockedClassIds,
+                classMasteryMap = state.saveRecord.classMasteryMap,
+                classBestRecords = state.saveRecord.classBestRecords,
+                classSkillHud = engine.classSkillHudSnapshot(),
             )
         }
     }

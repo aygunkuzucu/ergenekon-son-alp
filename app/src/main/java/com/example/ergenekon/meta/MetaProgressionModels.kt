@@ -28,6 +28,12 @@ data class MetaProgressionState(
     val endlessBestWave: Int = 0,
     val endlessBestBosses: Int = 0,
     val endlessBestTimeSeconds: Int = 0,
+    // Phase 13: Class & mastery achievement tracking counters (persisted safely)
+    val unlockedClassCount: Int = 1,
+    val masteredClassCount: Int = 0,
+    val classVictoryIds: Set<String> = emptySet(),
+    val classEliteIds: Set<String> = emptySet(),
+    val classTrialIds: Set<String> = emptySet(),
 ) {
     val maxRelicSlots: Int
         get() = (PermanentCaps.BASE_RELIC_SLOTS + (talentRanks[TalentId.RELIC_SLOTS] ?: 0))
@@ -270,6 +276,21 @@ object MetaProgressionEngine {
                 AchievementId.ENDLESS_WAVE_20 -> meta.endlessBestWave.coerceAtMost(20)
                 AchievementId.ENDLESS_BOSS_SLAYER -> meta.endlessBestBosses.coerceAtMost(3)
                 AchievementId.ENDLESS_SURVIVOR_10M -> meta.endlessBestTimeSeconds.coerceAtMost(600)
+                AchievementId.ALL_CLASSES_UNLOCKED -> meta.unlockedClassCount.coerceAtMost(4)
+                AchievementId.VICTORY_WARRIOR -> if (meta.classVictoryIds.contains("WARRIOR")) 1 else 0
+                AchievementId.VICTORY_ARCHER -> if (meta.classVictoryIds.contains("ARCHER")) 1 else 0
+                AchievementId.VICTORY_SHAMAN -> if (meta.classVictoryIds.contains("SHAMAN")) 1 else 0
+                AchievementId.VICTORY_BERSERKER -> if (meta.classVictoryIds.contains("BERSERKER")) 1 else 0
+                AchievementId.FIRST_CLASS_MASTERED -> meta.masteredClassCount.coerceAtMost(1)
+                AchievementId.ALL_CLASSES_MASTERED -> meta.masteredClassCount.coerceAtMost(4)
+                AchievementId.ELITE_WARRIOR -> if (meta.classEliteIds.contains("WARRIOR")) 1 else 0
+                AchievementId.ELITE_ARCHER -> if (meta.classEliteIds.contains("ARCHER")) 1 else 0
+                AchievementId.ELITE_SHAMAN -> if (meta.classEliteIds.contains("SHAMAN")) 1 else 0
+                AchievementId.ELITE_BERSERKER -> if (meta.classEliteIds.contains("BERSERKER")) 1 else 0
+                AchievementId.TRIAL_WARRIOR -> if (meta.classTrialIds.contains("WARRIOR")) 1 else 0
+                AchievementId.TRIAL_ARCHER -> if (meta.classTrialIds.contains("ARCHER")) 1 else 0
+                AchievementId.TRIAL_SHAMAN -> if (meta.classTrialIds.contains("SHAMAN")) 1 else 0
+                AchievementId.TRIAL_BERSERKER -> if (meta.classTrialIds.contains("BERSERKER")) 1 else 0
             }
             val target = def.id.targetValue
             val status = when {

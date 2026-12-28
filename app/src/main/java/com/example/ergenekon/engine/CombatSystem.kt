@@ -39,6 +39,7 @@ class CombatSystem(
         val woundedDamageBonus: () -> Float = { 0f },
         val slowedDamageBonus: () -> Float = { 0f },
         val enemyContactDamageMultiplier: () -> Float = { 1f },
+        val onTargetHit: (Int) -> Unit = {},
     )
 
     fun resolve(
@@ -111,6 +112,7 @@ class CombatSystem(
                         }
                         enemy.hp = (enemy.hp - finalDamage).coerceAtLeast(0f)
                         enemy.hitFlashTimer = if (isCrit) 0.18f else 0.13f
+                        callbacks.onTargetHit(enemy.id)
 
                         // Apply knockback away from Alp (heavier punch on crits, boss resists knockback)
                         val norm = dist.coerceAtLeast(0.001f)

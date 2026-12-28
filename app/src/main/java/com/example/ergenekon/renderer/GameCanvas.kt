@@ -115,11 +115,12 @@ fun GameCanvas(
             // 5. Ancient braziers & stone obelisks (glow themed per region)
             drawLandmarks(engine, atlas, viewLeft, viewRight, viewTop, viewBottom, region)
 
-            // 5b. Expanding shockwaves, spectral chains & regional environmental hazards
+            // 5b. Expanding shockwaves, spectral chains, regional hazards & Shaman Spirit Circle
             drawShockwaves(engine)
             drawSpectralChains(engine, renderCache)
             drawRegionalHazards(engine, renderCache)
             drawBossZones(engine, renderCache)
+            drawSpiritCircle(engine)
 
             // 5c. Boss attack telegraphs & recovery vulnerability indicator (under actors for crisp readability)
             drawBossTelegraphs(engine, renderCache)
@@ -136,6 +137,7 @@ fun GameCanvas(
             // 8b. Phase 2 legendary weapons: orbiting blades, projectiles, and chaining lightning
             drawOrbitingBlades(engine, atlas)
             drawProjectiles(engine, atlas)
+            drawEagleShotArrow(engine)
             drawBossProjectiles(engine, renderCache)
             drawLightningBolts(engine)
 
@@ -2463,17 +2465,33 @@ private fun DrawScope.drawPlayer(engine: GameEngine, atlas: PixelSpriteAtlas) {
         )
     }
 
+    // Blood Rush crimson dash aura/trail behind Berserker
+    if (engine.classAbilityController.bloodRushActive) {
+        drawCircle(
+            color = Color(0xFFEF4444).copy(alpha = 0.34f),
+            radius = 38f,
+            center = Offset(p.x, p.y + 4f),
+        )
+        drawCircle(
+            color = Color(0xFFFCA5A5).copy(alpha = 0.55f),
+            radius = 28f,
+            center = Offset(p.x, p.y + 4f),
+            style = Stroke(width = 3f),
+        )
+    }
+
     drawOval(
         color = COLOR_SHADOW_STRONG,
         topLeft = Offset(p.x - 18f, p.y + 15f),
         size = Size(36f, 11f),
     )
 
+    val heroSprites = atlas.heroSprites(engine.activeHeroClassId)
     val sprite = when {
-        p.hurtFlashTimer > 0.08f -> atlas.alpFlash
-        !p.isMoving -> atlas.alpIdle
-        (p.walkAnimTime.toInt() and 1) == 0 -> atlas.alpWalkA
-        else -> atlas.alpWalkB
+        p.hurtFlashTimer > 0.08f -> heroSprites.flash
+        !p.isMoving -> heroSprites.idle
+        (p.walkAnimTime.toInt() and 1) == 0 -> heroSprites.walkA
+        else -> heroSprites.walkB
     }
 
     val blinkAlpha = if (p.invulnTimer > 0f && ((p.invulnTimer * 18f).toInt() and 1) == 0) {
@@ -2505,6 +2523,88 @@ private fun DrawScope.drawPlayer(engine: GameEngine, atlas: PixelSpriteAtlas) {
             )
         }
     }
+}
+
+private fun DrawScope.drawSpiritCircle(engine: GameEngine) {
+    val ctrl = engine.classAbilityController
+    if (!ctrl.spiritCircleActive) return
+    val cx = ctrl.spiritCircleX
+    val cy = ctrl.spiritCircleY
+    val r = ctrl.spiritCircleRadius
+    val fade = (ctrl.spiritCircleLife / ctrl.spiritCircleMaxLife.coerceAtLeast(0.1f)).coerceIn(0f, 1f)
+    val pulse = 0.92f + 0.08f * sin(engine.worldTime * 5.2f)
+    val ringColor = Color(0xFF22D3EE)
+    val innerColor = Color(0xFF6366F1)
+
+    drawCircle(
+        color = innerColor.copy(alpha = 0.14f * fade),
+        radius = r * pulse,
+        center = Offset(cx, cy),
+    )
+    drawCircle(
+        color = ringColor.copy(alpha = 0.55f * fade),
+        radius = r,
+        center = Offset(cx, cy),
+        style = Stroke(width = 3.5f),
+    )
+    drawCircle(
+        color = Color(0xFFA5F3FC).copy(alpha = 0.35f * fade),
+        radius = r * 0.72f * pulse,
+        center = Offset(cx, cy),
+        style = Stroke(width = 1.8f),
+    )
+    // Rotating 4-point steppe spirit rune cross
+    val rot = engine.worldTime * 1.1f
+    for (i in 0 until 4) {
+        val a = rot + i * (kotlin.math.PI.toFloat() * 0.5f)
+        val x1 = cx + kotlin.math.cos(a) * (r * 0.72f)
+        val y1 = cy + kotlin.math.sin(a) * (r * 0.72f)
+        val x2 = cx + kotlin.math.cos(a) * r
+        val y2 = cy + kotlin.math.sin(a) * r
+        drawLine(
+            color = ringColor.copy(alpha = 0.45f * fade),
+            start = Offset(x1, y1),
+            end = Offset(x2, y2),
+            strokeWidth = 2.5f,
+            cap = StrokeCap.Round,
+        )
+    }
+}
+
+private fun DrawScope.drawEagleShotArrow(engine: GameEngine) {
+    val ctrl = engine.classAbilityController
+    if (!ctrl.eagleArrowActive) return
+    val ax = ctrl.eagleArrowX
+    val ay = ctrl.eagleArrowY
+    val angle = ctrl.eagleArrowAngle
+    val cosA = kotlin.math.cos(angle)
+    val sinA = kotlin.math.sin(angle)
+
+    val tailX = ax - cosA * 46f
+    val tailY = ay - sinA * 46f
+    val tipX = ax + cosA * 22f
+    val tipY = ay + sinA * 22f
+
+    // Glowing emerald-jade spirit trail
+    drawLine(
+        color = Color(0xFF10B981).copy(alpha = 0.45f),
+        start = Offset(tailX, tailY),
+        end = Offset(tipX, tipY),
+        strokeWidth = 14f,
+        cap = StrokeCap.Round,
+    )
+    drawLine(
+        color = Color(0xFF6EE7B7).copy(alpha = 0.92f),
+        start = Offset(tailX + cosA * 10f, tailY + sinA * 10f),
+        end = Offset(tipX, tipY),
+        strokeWidth = 5f,
+        cap = StrokeCap.Round,
+    )
+    drawCircle(
+        color = Color(0xFFD1FAE5),
+        radius = 6f,
+        center = Offset(tipX, tipY),
+    )
 }
 
 private fun DrawScope.drawSlashes(slashes: List<SlashEffect>) {
