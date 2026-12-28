@@ -2573,36 +2573,43 @@ private fun DrawScope.drawSpiritCircle(engine: GameEngine) {
 
 private fun DrawScope.drawEagleShotArrow(engine: GameEngine) {
     val ctrl = engine.classAbilityController
-    if (!ctrl.eagleArrowActive) return
-    val ax = ctrl.eagleArrowX
-    val ay = ctrl.eagleArrowY
-    val angle = ctrl.eagleArrowAngle
+    if (ctrl.eagleArrowActive) {
+        drawSingleEagleArrow(ctrl.eagleArrowX, ctrl.eagleArrowY, ctrl.eagleArrowAngle, 1f)
+    }
+    for (i in 0 until 2) {
+        if (ctrl.flankArrowActive[i]) {
+            drawSingleEagleArrow(ctrl.flankArrowX[i], ctrl.flankArrowY[i], ctrl.flankArrowAngle[i], 0.82f)
+        }
+    }
+}
+
+private fun DrawScope.drawSingleEagleArrow(ax: Float, ay: Float, angle: Float, scale: Float) {
     val cosA = kotlin.math.cos(angle)
     val sinA = kotlin.math.sin(angle)
 
-    val tailX = ax - cosA * 46f
-    val tailY = ay - sinA * 46f
-    val tipX = ax + cosA * 22f
-    val tipY = ay + sinA * 22f
+    val tailX = ax - cosA * (46f * scale)
+    val tailY = ay - sinA * (46f * scale)
+    val tipX = ax + cosA * (22f * scale)
+    val tipY = ay + sinA * (22f * scale)
 
     // Glowing emerald-jade spirit trail
     drawLine(
         color = Color(0xFF10B981).copy(alpha = 0.45f),
         start = Offset(tailX, tailY),
         end = Offset(tipX, tipY),
-        strokeWidth = 14f,
+        strokeWidth = 14f * scale,
         cap = StrokeCap.Round,
     )
     drawLine(
         color = Color(0xFF6EE7B7).copy(alpha = 0.92f),
-        start = Offset(tailX + cosA * 10f, tailY + sinA * 10f),
+        start = Offset(tailX + cosA * (10f * scale), tailY + sinA * (10f * scale)),
         end = Offset(tipX, tipY),
-        strokeWidth = 5f,
+        strokeWidth = 5f * scale,
         cap = StrokeCap.Round,
     )
     drawCircle(
         color = Color(0xFFD1FAE5),
-        radius = 6f,
+        radius = 6f * scale,
         center = Offset(tipX, tipY),
     )
 }

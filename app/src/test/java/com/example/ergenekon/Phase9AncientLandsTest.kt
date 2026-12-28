@@ -440,7 +440,7 @@ class Phase9AncientLandsTest {
         assertTrue(after.meta.unlockedRelicIds.contains(RelicId.SWAMP_CROWN))
         assertTrue(after.meta.unlockedRelicIds.contains(RelicId.THUNDER_SIGIL))
         assertTrue(after.meta.unlockedRelicIds.contains(RelicId.ERLIKS_EYE))
-        assertEquals(12, RelicCatalog.relics.size)
+        assertEquals(16, RelicCatalog.relics.size)
 
         // All 5 new achievements completed and claimable strictly once
         val snapshots = MetaProgressionEngine.evaluateAchievements(after.meta, after.completedRegionIds)

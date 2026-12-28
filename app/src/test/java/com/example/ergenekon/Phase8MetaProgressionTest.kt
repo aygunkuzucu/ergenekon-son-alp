@@ -120,8 +120,8 @@ class Phase8MetaProgressionTest {
             assertTrue(t.formatRankEffect(1, AppLanguage.TR).isNotBlank())
         }
 
-        assertEquals(12, RelicCatalog.relics.size)
-        assertEquals(12, RelicCatalog.relics.map { it.id }.toSet().size)
+        assertEquals(16, RelicCatalog.relics.size)
+        assertEquals(16, RelicCatalog.relics.map { it.id }.toSet().size)
         for (r in RelicCatalog.relics) {
             assertTrue(r.displayName(AppLanguage.EN).isNotBlank())
             assertTrue(r.displayName(AppLanguage.TR).isNotBlank())

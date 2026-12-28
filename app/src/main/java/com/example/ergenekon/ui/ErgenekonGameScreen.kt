@@ -363,9 +363,22 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
                         unlockedClassIds = state.unlockedClassIds,
                         classMasteryMap = state.classMasteryMap,
                         classBestRecords = state.classBestRecords,
+                        selectedLegendaryMods = state.selectedLegendaryMods,
+                        completedMasteryTrialIds = state.completedMasteryTrialIds,
+                        claimedMasteryRewardIds = state.claimedMasteryRewardIds,
+                        masteryTrialBestTimes = state.masteryTrialBestTimes,
+                        unlockedRelicIds = state.meta.unlockedRelicIds,
                         onSelectClass = { viewModel.selectHeroClass(it) },
                         onSelectMasteryUpgrade = { classId, level, optId ->
                             viewModel.selectMasteryUpgrade(classId, level, optId)
+                        },
+                        onSelectLegendaryMod = { classId, modId ->
+                            viewModel.selectLegendarySkillMod(classId, modId)
+                        },
+                        onStartMasteryTrial = { trialId, diff ->
+                            if (viewModel.startMasteryTrial(trialId, diff)) {
+                                showClassSelectOverlay = false
+                            }
                         },
                         onClose = { showClassSelectOverlay = false },
                     )

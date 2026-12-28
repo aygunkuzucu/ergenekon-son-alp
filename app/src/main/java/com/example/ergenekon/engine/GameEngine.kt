@@ -26,6 +26,10 @@ import com.example.ergenekon.engine.classes.ClassMasterySystem
 import com.example.ergenekon.engine.classes.ClassSkillHudSnapshot
 import com.example.ergenekon.engine.classes.ClassSkillId
 import com.example.ergenekon.engine.classes.HeroClassId
+import com.example.ergenekon.engine.classes.LegendarySkillModId
+import com.example.ergenekon.engine.classes.MasteryTrialController
+import com.example.ergenekon.engine.classes.MasteryTrialId
+import com.example.ergenekon.engine.classes.MasteryTrialProgressSnapshot
 import com.example.ergenekon.engine.weapons.WeaponId
 import com.example.ergenekon.engine.weapons.WeaponManager
 import com.example.ergenekon.meta.PermanentModifiers
@@ -52,6 +56,7 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
+import java.util.UUID
 
 /**
  * Decoupled 2D game simulation engine for ERGENEKON – SON ALP.
@@ -99,8 +104,13 @@ class GameEngine(
     // Phase 13: Playable Hero Classes, Mastery modifiers & zero-allocation Active Skill controller
     var activeHeroClassId: HeroClassId = HeroClassId.WARRIOR
         private set
+    var activeLegendaryMod: LegendarySkillModId? = null
+        private set
     val classModifiers = ClassEffectiveModifiers()
     val classAbilityController = ClassAbilityController(random = random)
+    val masteryTrialController = MasteryTrialController()
+    private var masteryTrialCompleteDispatched: Boolean = false
+    private var shadowZoneTimerMastery: Float = 6.5f
     var currentRunToken: String = ""
         private set
     private var runSequenceCounter: Long = 0L
@@ -235,6 +245,7 @@ class GameEngine(
     private var onStageClearCallback: ((stageNumber: Int) -> Unit)? = null
     private var onBlessingSelectCallback: ((choices: List<BlessingOption>) -> Unit)? = null
     private var onTrialCompleteCallback: ((trialId: TrialId, difficulty: TrialDifficulty, timeSeconds: Int, kills: Int, eliteKills: Int, bossDefeated: Boolean) -> Unit)? = null
+    private var onMasteryTrialCompleteCallback: ((trialId: MasteryTrialId, difficulty: TrialDifficulty, succeeded: Boolean, progressValue: Int, targetValue: Int, timeSeconds: Int) -> Unit)? = null
     private var onEndlessGameOverCallback: ((timeSeconds: Int, wave: Int, kills: Int, eliteKills: Int, bossesDefeated: Int, level: Int, weaponsEvolved: Int) -> Unit)? = null
     private var gameOverDispatched: Boolean = false
     private var trialCompleteDispatched: Boolean = false
@@ -262,6 +273,9 @@ class GameEngine(
             recordComboKill()
         },
         onCritHit = {
+            if (gameMode == GameMode.MASTERY_TRIAL) {
+                masteryTrialController.recordCritHit()
+            }
             soundEngine.playCritHit()
             triggerImpactFlash(COLOR_GOLD, 0.14f)
         },
@@ -324,6 +338,21 @@ class GameEngine(
                 classAbilityController.berserkerRageMultiplier(player, classModifiers)
         }
         classAbilityController.regenMultiplierSupplier = { effectiveRegenMultiplier() }
+        classAbilityController.onPierceHit = {
+            if (gameMode == GameMode.MASTERY_TRIAL) {
+                masteryTrialController.recordPierceHit()
+            }
+        }
+        classAbilityController.onHealthRestored = { amount ->
+            if (gameMode == GameMode.MASTERY_TRIAL) {
+                masteryTrialController.recordHealthRestored(amount)
+            }
+        }
+        classAbilityController.onLowHpDamage = { amount ->
+            if (gameMode == GameMode.MASTERY_TRIAL) {
+                masteryTrialController.recordLowHpDamage(amount)
+            }
+        }
         classAbilityController.onPlaySkillSound = { skillId ->
             when (skillId) {
                 ClassSkillId.SHIELD_STRIKE -> soundEngine.playShieldStrike()
@@ -709,6 +738,12 @@ class GameEngine(
                     stageClearPending = true
                 }
             }
+            GameMode.MASTERY_TRIAL -> {
+                masteryTrialController.recordBossDefeated()
+                if (masteryTrialController.completed) {
+                    stageClearPending = true
+                }
+            }
             GameMode.CAMPAIGN -> {
                 bossSpawned = true
                 stageClearPending = true
@@ -719,6 +754,7 @@ class GameEngine(
 
     private fun effectiveEnemyHpMultiplier(): Float = when (gameMode) {
         GameMode.TRIAL -> trialController.enemyHpMultiplier
+        GameMode.MASTERY_TRIAL -> masteryTrialController.enemyHpMultiplier
         GameMode.ENDLESS -> endlessDirector.enemyHpMultiplier
         GameMode.CAMPAIGN -> 1f
     }
@@ -727,6 +763,7 @@ class GameEngine(
         val base = regionCurseSystem.enemyDamageMultiplier
         return when (gameMode) {
             GameMode.TRIAL -> (base * trialController.enemyDamageMultiplier).coerceIn(0.5f, 2.6f)
+            GameMode.MASTERY_TRIAL -> (base * masteryTrialController.enemyDamageMultiplier).coerceIn(0.5f, 2.4f)
             GameMode.ENDLESS -> (base * endlessDirector.enemyDamageMultiplier).coerceIn(0.5f, 2.8f)
             GameMode.CAMPAIGN -> base
         }
@@ -736,6 +773,7 @@ class GameEngine(
         val base = regionCurseSystem.enemyDamageMultiplier
         return when (gameMode) {
             GameMode.TRIAL -> (base * trialController.enemyDamageMultiplier).coerceIn(0.5f, 2.3f)
+            GameMode.MASTERY_TRIAL -> (base * masteryTrialController.enemyDamageMultiplier).coerceIn(0.5f, 2.2f)
             GameMode.ENDLESS -> (base * endlessDirector.bossDamageScaleMultiplier).coerceIn(0.5f, 2.2f)
             GameMode.CAMPAIGN -> base
         }
@@ -745,6 +783,7 @@ class GameEngine(
         val base = regionCurseSystem.enemySpeedMultiplier
         return when (gameMode) {
             GameMode.TRIAL -> (base * trialController.enemySpeedMultiplier).coerceIn(0.6f, 1.45f)
+            GameMode.MASTERY_TRIAL -> (base * masteryTrialController.enemySpeedMultiplier).coerceIn(0.6f, 1.40f)
             GameMode.ENDLESS -> (base * endlessDirector.enemySpeedMultiplier).coerceIn(0.6f, 1.40f)
             GameMode.CAMPAIGN -> base
         }
@@ -762,6 +801,8 @@ class GameEngine(
     fun currentEndlessHudSnapshot(): EndlessHudSnapshot = endlessDirector.buildHudSnapshot()
 
     fun currentTrialProgressSnapshot(): TrialProgressSnapshot? = trialController.buildProgressSnapshot()
+
+    fun currentMasteryTrialProgressSnapshot(): MasteryTrialProgressSnapshot? = masteryTrialController.snapshot()
 
     fun setEquippedGear(equipped: EquippedGear) {
         currentEquippedGear = equipped
@@ -848,8 +889,10 @@ class GameEngine(
     fun setHeroClass(
         classId: HeroClassId,
         mastery: ClassMasteryProgress = ClassMasteryProgress(),
+        legendaryMod: LegendarySkillModId? = activeLegendaryMod,
     ) {
         activeHeroClassId = classId
+        activeLegendaryMod = legendaryMod?.takeIf { it.classId == classId }
         ClassMasterySystem.computeClassModifiers(classId, mastery, classModifiers)
         player.classHpMultiplier = classModifiers.maxHpMult
         player.classArmorBonus = classModifiers.armorBonus
@@ -861,7 +904,7 @@ class GameEngine(
         weaponManager.classAreaDamageMult = classModifiers.areaDamageMult
         weaponManager.classEffectDurationMult = classModifiers.effectDurationMult
         weaponManager.classAttackCooldownMult = classModifiers.attackCooldownMult
-        classAbilityController.configureForClass(classId)
+        classAbilityController.configureForClass(classId, activeLegendaryMod)
     }
 
     /**
@@ -1012,6 +1055,7 @@ class GameEngine(
         onStageClear: (stageNumber: Int) -> Unit = {},
         onBlessingSelect: (choices: List<BlessingOption>) -> Unit = {},
         onTrialComplete: (trialId: TrialId, difficulty: TrialDifficulty, timeSeconds: Int, kills: Int, eliteKills: Int, bossDefeated: Boolean) -> Unit = { _, _, _, _, _, _ -> },
+        onMasteryTrialComplete: (trialId: MasteryTrialId, difficulty: TrialDifficulty, succeeded: Boolean, progressValue: Int, targetValue: Int, timeSeconds: Int) -> Unit = { _, _, _, _, _, _ -> },
         onEndlessGameOver: (timeSeconds: Int, wave: Int, kills: Int, eliteKills: Int, bossesDefeated: Int, level: Int, weaponsEvolved: Int) -> Unit = { _, _, _, _, _, _, _ -> },
     ) {
         onGameOverCallback = onGameOver
@@ -1021,6 +1065,7 @@ class GameEngine(
         onStageClearCallback = onStageClear
         onBlessingSelectCallback = onBlessingSelect
         onTrialCompleteCallback = onTrialComplete
+        onMasteryTrialCompleteCallback = onMasteryTrialComplete
         onEndlessGameOverCallback = onEndlessGameOver
     }
 
@@ -1030,10 +1075,13 @@ class GameEngine(
     ) {
         gameMode = GameMode.CAMPAIGN
         trialController.clear()
+        masteryTrialController.clear()
         endlessDirector.reset()
         endlessBossActiveRegionId = null
         shadowZoneTimerTrial = 6.5f
+        shadowZoneTimerMastery = 6.5f
         trialCompleteDispatched = false
+        masteryTrialCompleteDispatched = false
         cursesEnabled = enableCurses
         currentStage = startRegion.stageNumber
         stageKills = 0
@@ -1044,7 +1092,7 @@ class GameEngine(
         stageClearPending = false
 
         runSequenceCounter++
-        currentRunToken = "run_${runSequenceCounter}_${startRegion.code}_${random.nextInt(1000, 9999)}"
+        currentRunToken = "run_${UUID.randomUUID()}"
         player.reset()
         classAbilityController.reset(activeHeroClassId)
         enemySpawner.reset()
@@ -1122,6 +1170,19 @@ class GameEngine(
         gameMode = GameMode.TRIAL
         trialController.start(trialId, difficulty)
         shadowZoneTimerTrial = RegionCurseSystem.SHADOW_ZONE_FIRST_DELAY_SEC
+    }
+
+    /**
+     * Starts a Phase 14 Class-Specific Mastery Trial run reusing the campaign engine.
+     */
+    fun startMasteryTrialRun(
+        trialId: MasteryTrialId,
+        difficulty: TrialDifficulty = TrialDifficulty.STANDARD,
+    ) {
+        startNewRun(startRegion = trialId.regionId, enableCurses = false)
+        gameMode = GameMode.MASTERY_TRIAL
+        masteryTrialController.start(trialId, difficulty)
+        shadowZoneTimerMastery = RegionCurseSystem.SHADOW_ZONE_FIRST_DELAY_SEC
     }
 
     /**
@@ -1309,12 +1370,14 @@ class GameEngine(
         bossController.reset()
         hazardSystem.stopAndClear()
         trialController.clear()
+        masteryTrialController.clear()
         endlessDirector.reset()
         classAbilityController.clearActiveEffectsOnTransition()
         endlessBossActiveRegionId = null
         gameMode = GameMode.CAMPAIGN
         gameOverDispatched = false
         trialCompleteDispatched = false
+        masteryTrialCompleteDispatched = false
         phase = GamePhase.MAIN_MENU
         soundEngine.setMusicContext(inBattle = false)
     }
@@ -1492,6 +1555,40 @@ class GameEngine(
                     )
                 }
             }
+        } else if (gameMode == GameMode.MASTERY_TRIAL) {
+            var nearestDist = Float.MAX_VALUE
+            val active = enemyPool.active
+            for (i in 0 until active.size) {
+                val e = active[i]
+                if (!e.active) continue
+                val d = kotlin.math.hypot(e.x - player.x, e.y - player.y)
+                if (d < nearestDist) nearestDist = d
+            }
+            val hpRatio = if (player.maxHp > 0f) (player.hp / player.maxHp).coerceIn(0f, 1f) else 1f
+            masteryTrialController.tick(
+                dt = dt,
+                spiritCircleActive = classAbilityController.spiritCircleActive,
+                nearestEnemyDist = nearestDist,
+                playerHpRatio = hpRatio,
+            )
+            if (masteryTrialController.hazardsForcedOn && !stageClearPending && player.isAlive()) {
+                shadowZoneTimerMastery -= dt
+                if (shadowZoneTimerMastery <= 0f) {
+                    shadowZoneTimerMastery = RegionCurseSystem.SHADOW_ZONE_INTERVAL_SEC
+                    val offsetX = if (player.x >= 0f) -130f else 130f
+                    val offsetY = if (player.y >= 0f) -110f else 110f
+                    hazardSystem.spawnDirect(
+                        x = player.x + offsetX,
+                        y = player.y + offsetY,
+                        config = RegionCurseSystem.SHADOW_CORRUPTION_HAZARD,
+                    )
+                }
+            }
+            if (masteryTrialController.completed) {
+                stageClearPending = true
+            } else if (masteryTrialController.failed && !gameOverDispatched) {
+                player.hp = 0f
+            }
         } else if (gameMode == GameMode.ENDLESS) {
             endlessDirector.update(dt)
             val milestoneRegion = endlessDirector.consumePendingBossMilestoneRegion()
@@ -1500,6 +1597,7 @@ class GameEngine(
             }
         }
 
+        val hpBeforePassiveStep = player.hp
         val hazDmgMult = if (gameMode == GameMode.TRIAL) trialController.hazardDamageMultiplier else 1f
         val hazIntMult = if (gameMode == GameMode.TRIAL) trialController.hazardIntervalMultiplier else 1f
         hazardSystem.update(
@@ -1553,6 +1651,7 @@ class GameEngine(
         val spawnIntervalMult = if (gameMode == GameMode.ENDLESS) endlessDirector.spawnIntervalMultiplier else 1f
         val eliteIntervalSec = when (gameMode) {
             GameMode.TRIAL -> (GameConfig.ELITE_SPAWN_INTERVAL_SEC * trialController.eliteIntervalMultiplier).coerceAtLeast(6f)
+            GameMode.MASTERY_TRIAL -> (GameConfig.ELITE_SPAWN_INTERVAL_SEC / masteryTrialController.eliteSpawnMultiplier.coerceAtLeast(1f)).coerceAtLeast(6f)
             GameMode.ENDLESS -> endlessDirector.eliteIntervalSec
             GameMode.CAMPAIGN -> GameConfig.ELITE_SPAWN_INTERVAL_SEC
         }
@@ -1650,6 +1749,17 @@ class GameEngine(
                     trialController.recordKills(totalNewKills, elitesDelta)
                     stageKills += totalNewKills
                 }
+                GameMode.MASTERY_TRIAL -> {
+                    val elitesDelta = (runEliteKills - masteryTrialController.elitesKilled).coerceAtLeast(0)
+                    masteryTrialController.recordKills(totalNewKills, elitesDelta)
+                    if (player.maxHp > 0f && player.hp / player.maxHp <= 0.45f) {
+                        masteryTrialController.recordLowHpDamage(weaponSystem.baseDamage * totalNewKills)
+                    }
+                    stageKills += totalNewKills
+                    if (masteryTrialController.completed) {
+                        stageClearPending = true
+                    }
+                }
                 GameMode.ENDLESS -> {
                     stageKills += totalNewKills
                 }
@@ -1659,6 +1769,12 @@ class GameEngine(
             spawnStageBoss()
             if (bossSpawned) {
                 trialController.markBossSpawned()
+            }
+        }
+        if (gameMode == GameMode.MASTERY_TRIAL && masteryTrialController.shouldSpawnBoss() && !bossSpawned && !stageClearPending) {
+            spawnStageBoss()
+            if (bossSpawned) {
+                masteryTrialController.markBossSpawned()
             }
         }
         // Keep active boss HP synced directly from BossController without scanning enemyPool
@@ -1703,6 +1819,13 @@ class GameEngine(
         experienceSystem.updateGems(dt, player, gemPool) {
             classAbilityController.onXpGemCollected(player, classModifiers, damageTextPool)
             soundEngine.playXp()
+        }
+        // Track non-skill healing (regen, supply chests) for Shaman Mastery Trial
+        if (gameMode == GameMode.MASTERY_TRIAL && player.hp > hpBeforePassiveStep) {
+            masteryTrialController.recordHealthRestored(player.hp - hpBeforePassiveStep)
+            if (masteryTrialController.completed) {
+                stageClearPending = true
+            }
         }
 
         // 7. Update pooled visual effects
@@ -1751,6 +1874,26 @@ class GameEngine(
                             experienceSystem.level,
                         )
                     }
+                    GameMode.MASTERY_TRIAL -> {
+                        masteryTrialController.markFailed()
+                        val snap = masteryTrialController.snapshot()
+                        if (snap != null && !masteryTrialCompleteDispatched) {
+                            masteryTrialCompleteDispatched = true
+                            onMasteryTrialCompleteCallback?.invoke(
+                                snap.trialId,
+                                snap.difficulty,
+                                false,
+                                snap.currentValue,
+                                snap.targetValue,
+                                elapsedSeconds.toInt(),
+                            )
+                        }
+                        onGameOverCallback?.invoke(
+                            elapsedSeconds.toInt(),
+                            kills,
+                            experienceSystem.level,
+                        )
+                    }
                     GameMode.CAMPAIGN -> {
                         onGameOverCallback?.invoke(
                             elapsedSeconds.toInt(),
@@ -1785,6 +1928,19 @@ class GameEngine(
                         kills,
                         runEliteKills,
                         trialController.bossDefeated,
+                    )
+                }
+            } else if (gameMode == GameMode.MASTERY_TRIAL) {
+                val snap = masteryTrialController.snapshot()
+                if (snap != null && !masteryTrialCompleteDispatched) {
+                    masteryTrialCompleteDispatched = true
+                    onMasteryTrialCompleteCallback?.invoke(
+                        snap.trialId,
+                        snap.difficulty,
+                        true,
+                        snap.currentValue,
+                        snap.targetValue,
+                        elapsedSeconds.toInt(),
                     )
                 }
             } else {

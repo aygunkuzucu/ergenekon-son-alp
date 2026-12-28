@@ -55,6 +55,9 @@ class PlayerEntity {
     var classLowHpMitigationPct: Float = 0f
     var warriorEliteArmorBonus: Float = 0f
     var isDashing: Boolean = false
+    // Phase 14: Legendary Skill Mod temporary buffs (strictly capped)
+    var classAncestralWallMitigationPct: Float = 0f
+    var classWindStepSpeedBonus: Float = 0f
 
     // Upgrade levels
     var damageRank: Int = 1
@@ -92,6 +95,8 @@ class PlayerEntity {
         lastStandTriggeredJustNow = false
         warriorEliteArmorBonus = 0f
         classSpiritMitigationPct = 0f
+        classAncestralWallMitigationPct = 0f
+        classWindStepSpeedBonus = 0f
         isDashing = false
         damageRank = 1
         speedRank = 1
@@ -120,8 +125,9 @@ class PlayerEntity {
             val blessMult = if (blessingSpeedMultiplier.isFinite()) blessingSpeedMultiplier.coerceIn(1.0f, 1.40f) else 1f
             val permSpdMult = 1f + (if (permanentSpeedBonusPct.isFinite()) permanentSpeedBonusPct.coerceIn(0f, 0.14f) else 0f)
             val wolfMult = 1f + (if (wolfInstinctSpeedBonus.isFinite()) wolfInstinctSpeedBonus.coerceIn(0f, 0.30f) else 0f)
+            val windStepMult = 1f + (if (classWindStepSpeedBonus.isFinite()) classWindStepSpeedBonus.coerceIn(0f, 0.25f) else 0f)
             val classSpdMult = if (classSpeedMultiplier.isFinite()) classSpeedMultiplier.coerceIn(0.90f, 1.24f) else 1f
-            val effectiveSpeed = (moveSpeed * classSpdMult * permSpdMult * blessMult * wolfMult * slowMult * curseMult).coerceIn(85f, 440f)
+            val effectiveSpeed = (moveSpeed * classSpdMult * permSpdMult * blessMult * wolfMult * windStepMult * slowMult * curseMult).coerceIn(85f, 440f)
             vx = nx * effectiveSpeed * clamped
             vy = ny * effectiveSpeed * clamped
             facingX = nx
@@ -161,8 +167,9 @@ class PlayerEntity {
         val lowHpActive = maxHp > 0f && (hp / maxHp) <= 0.40f
         val lowHpMit = if (lowHpActive && classLowHpMitigationPct.isFinite()) classLowHpMitigationPct.coerceIn(0f, 0.22f) else 0f
         val spiritMit = if (classSpiritMitigationPct.isFinite()) classSpiritMitigationPct.coerceIn(0f, 0.25f) else 0f
+        val wallMit = if (classAncestralWallMitigationPct.isFinite()) classAncestralWallMitigationPct.coerceIn(0f, 0.25f) else 0f
         val baseMit = if (damageMitigationPct.isFinite()) damageMitigationPct.coerceIn(0f, 0.45f) else 0f
-        val safeMitigation = (baseMit + spiritMit + lowHpMit).coerceIn(0f, 0.55f)
+        val safeMitigation = (baseMit + spiritMit + wallMit + lowHpMit).coerceIn(0f, 0.55f)
         val mitigated = if (safeArmor > 0f || safeMitigation > 0f) {
             ((amount - safeArmor) * (1f - safeMitigation)).coerceAtLeast(1f)
         } else {

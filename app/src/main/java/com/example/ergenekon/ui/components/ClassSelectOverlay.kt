@@ -67,8 +67,15 @@ import com.example.ergenekon.engine.classes.ClassSkillId
 import com.example.ergenekon.engine.classes.HeroClassCatalog
 import com.example.ergenekon.engine.classes.HeroClassDefinition
 import com.example.ergenekon.engine.classes.HeroClassId
+import com.example.ergenekon.engine.classes.LegendarySkillModId
+import com.example.ergenekon.engine.classes.MasteryTrialCatalog
+import com.example.ergenekon.engine.classes.MasteryTrialDefinition
+import com.example.ergenekon.engine.classes.MasteryTrialId
 import com.example.ergenekon.engine.classes.MasteryUpgradeOption
+import com.example.ergenekon.engine.modes.TrialDifficulty
 import com.example.ergenekon.i18n.LocalGameStrings
+import com.example.ergenekon.meta.RelicCatalog
+import com.example.ergenekon.meta.RelicId
 import com.example.ergenekon.renderer.PixelSpriteAtlas
 import com.example.ui.theme.AbyssNight
 import com.example.ui.theme.AntiqueGold
@@ -84,12 +91,19 @@ fun ClassSelectOverlay(
     unlockedClassIds: Set<HeroClassId>,
     classMasteryMap: Map<HeroClassId, ClassMasteryProgress>,
     classBestRecords: Map<HeroClassId, ClassBestRecord>,
+    selectedLegendaryMods: Map<HeroClassId, LegendarySkillModId> = emptyMap(),
+    completedMasteryTrialIds: Set<String> = emptySet(),
+    claimedMasteryRewardIds: Set<String> = emptySet(),
+    masteryTrialBestTimes: Map<String, Int> = emptyMap(),
+    unlockedRelicIds: Set<RelicId> = emptySet(),
     onSelectClass: (HeroClassId) -> Unit,
     onSelectMasteryUpgrade: (HeroClassId, Int, String) -> Unit,
+    onSelectLegendaryMod: (HeroClassId, LegendarySkillModId?) -> Unit = { _, _ -> },
+    onStartMasteryTrial: (MasteryTrialId, TrialDifficulty) -> Unit = { _, _ -> },
     onClose: () -> Unit,
 ) {
     val strings = LocalGameStrings.current
-    var activeTab by rememberSaveable { mutableIntStateOf(0) } // 0 = Classes, 1 = Mastery
+    var activeTab by rememberSaveable { mutableIntStateOf(0) } // 0 = Classes, 1 = Mastery, 2 = Trials
     var masteryClassName by rememberSaveable { mutableStateOf(selectedClassId.name) }
     val masteryClassId = HeroClassId.fromName(masteryClassName) ?: selectedClassId
 
@@ -161,45 +175,76 @@ fun ClassSelectOverlay(
                         .weight(1f)
                         .testTag("class_tab_mastery"),
                 )
+                ClassOverlayTabButton(
+                    label = strings.classSelectTabTrials,
+                    selected = activeTab == 2,
+                    onClick = {
+                        masteryClassName = selectedClassId.name
+                        activeTab = 2
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("class_tab_trials"),
+                )
             }
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            if (activeTab == 0) {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    contentPadding = PaddingValues(bottom = 20.dp),
-                ) {
-                    items(HeroClassCatalog.classes, key = { it.id.name }) { def ->
-                        val isUnlocked = unlockedClassIds.contains(def.id) || def.id == HeroClassId.WARRIOR
-                        val isSelected = selectedClassId == def.id
-                        val mastery = classMasteryMap[def.id] ?: ClassMasteryProgress()
-                        val record = classBestRecords[def.id] ?: ClassBestRecord()
-                        HeroClassCard(
-                            def = def,
-                            atlas = atlas,
-                            isUnlocked = isUnlocked,
-                            isSelected = isSelected,
-                            mastery = mastery,
-                            record = record,
-                            onSelect = { onSelectClass(def.id) },
-                            onOpenMastery = {
-                                masteryClassName = def.id.name
-                                activeTab = 1
-                            },
-                        )
+            when (activeTab) {
+                0 -> {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        contentPadding = PaddingValues(bottom = 20.dp),
+                    ) {
+                        items(HeroClassCatalog.classes, key = { it.id.name }) { def ->
+                            val isUnlocked = unlockedClassIds.contains(def.id) || def.id == HeroClassId.WARRIOR
+                            val isSelected = selectedClassId == def.id
+                            val mastery = classMasteryMap[def.id] ?: ClassMasteryProgress()
+                            val record = classBestRecords[def.id] ?: ClassBestRecord()
+                            HeroClassCard(
+                                def = def,
+                                atlas = atlas,
+                                isUnlocked = isUnlocked,
+                                isSelected = isSelected,
+                                mastery = mastery,
+                                record = record,
+                                onSelect = { onSelectClass(def.id) },
+                                onOpenMastery = {
+                                    masteryClassName = def.id.name
+                                    activeTab = 1
+                                },
+                            )
+                        }
                     }
                 }
-            } else {
-                MasteryTabContent(
-                    atlas = atlas,
-                    activeClassId = masteryClassId,
-                    unlockedClassIds = unlockedClassIds,
-                    classMasteryMap = classMasteryMap,
-                    onPickClass = { masteryClassName = it.name },
-                    onSelectUpgrade = onSelectMasteryUpgrade,
-                )
+                1 -> {
+                    MasteryTabContent(
+                        atlas = atlas,
+                        activeClassId = masteryClassId,
+                        unlockedClassIds = unlockedClassIds,
+                        classMasteryMap = classMasteryMap,
+                        selectedLegendaryMod = selectedLegendaryMods[masteryClassId],
+                        completedMasteryTrialIds = completedMasteryTrialIds,
+                        unlockedRelicIds = unlockedRelicIds,
+                        onPickClass = { masteryClassName = it.name },
+                        onSelectUpgrade = onSelectMasteryUpgrade,
+                        onSelectLegendaryMod = onSelectLegendaryMod,
+                    )
+                }
+                else -> {
+                    MasteryTrialsTabContent(
+                        atlas = atlas,
+                        activeClassId = masteryClassId,
+                        unlockedClassIds = unlockedClassIds,
+                        completedMasteryTrialIds = completedMasteryTrialIds,
+                        claimedMasteryRewardIds = claimedMasteryRewardIds,
+                        masteryTrialBestTimes = masteryTrialBestTimes,
+                        unlockedRelicIds = unlockedRelicIds,
+                        onPickClass = { masteryClassName = it.name },
+                        onStartTrial = onStartMasteryTrial,
+                    )
+                }
             }
         }
     }
@@ -561,8 +606,12 @@ private fun MasteryTabContent(
     activeClassId: HeroClassId,
     unlockedClassIds: Set<HeroClassId>,
     classMasteryMap: Map<HeroClassId, ClassMasteryProgress>,
+    selectedLegendaryMod: LegendarySkillModId?,
+    completedMasteryTrialIds: Set<String>,
+    unlockedRelicIds: Set<RelicId>,
     onPickClass: (HeroClassId) -> Unit,
     onSelectUpgrade: (HeroClassId, Int, String) -> Unit,
+    onSelectLegendaryMod: (HeroClassId, LegendarySkillModId?) -> Unit,
 ) {
     val strings = LocalGameStrings.current
     val def = HeroClassCatalog.get(activeClassId)
@@ -681,6 +730,22 @@ private fun MasteryTabContent(
             verticalArrangement = Arrangement.spacedBy(10.dp),
             contentPadding = PaddingValues(bottom = 20.dp),
         ) {
+            item(key = "legendary_mod_picker") {
+                LegendaryModSelectorCard(
+                    classId = activeClassId,
+                    selectedMod = selectedLegendaryMod,
+                    accent = accent,
+                    onSelectMod = { mod -> onSelectLegendaryMod(activeClassId, mod) },
+                )
+            }
+            item(key = "class_relic_status") {
+                ClassRelicStatusCard(
+                    classId = activeClassId,
+                    completedMasteryTrialIds = completedMasteryTrialIds,
+                    unlockedRelicIds = unlockedRelicIds,
+                    accent = accent,
+                )
+            }
             items((1..5).toList(), key = { "lvl_$it" }) { lvl ->
                 val options = def.upgradesForLevel(lvl)
                 val levelUnlocked = mastery.level >= lvl
@@ -694,6 +759,407 @@ private fun MasteryTabContent(
                     chosenOptionId = chosenId,
                     accent = accent,
                     onPickOption = { optId -> onSelectUpgrade(activeClassId, lvl, optId) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LegendaryModSelectorCard(
+    classId: HeroClassId,
+    selectedMod: LegendarySkillModId?,
+    accent: Color,
+    onSelectMod: (LegendarySkillModId?) -> Unit,
+) {
+    val strings = LocalGameStrings.current
+    val mods = LegendarySkillModId.forClass(classId)
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = ElevatedStone.copy(alpha = 0.92f),
+        border = BorderStroke(1.dp, AntiqueGold.copy(alpha = 0.65f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("legendary_mod_card_${classId.name.lowercase()}"),
+    ) {
+        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = strings.legendaryModHeader,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = AntiqueGold,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Surface(
+                    onClick = { onSelectMod(null) },
+                    shape = RoundedCornerShape(6.dp),
+                    color = if (selectedMod == null) accent.copy(alpha = 0.25f) else AbyssNight.copy(alpha = 0.7f),
+                    border = BorderStroke(1.dp, if (selectedMod == null) accent else BronzeBorder.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("legendary_mod_none"),
+                ) {
+                    Box(
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = strings.legendaryModNone,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (selectedMod == null) accent else MutedSteel,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+            }
+            mods.forEach { mod ->
+                val isSelected = selectedMod == mod
+                val modAccent = Color(mod.accentHex)
+                Surface(
+                    onClick = { onSelectMod(if (isSelected) null else mod) },
+                    shape = RoundedCornerShape(6.dp),
+                    color = if (isSelected) modAccent.copy(alpha = 0.24f) else AbyssNight.copy(alpha = 0.72f),
+                    border = BorderStroke(
+                        if (isSelected) 1.5.dp else 1.dp,
+                        if (isSelected) modAccent else BronzeBorder.copy(alpha = 0.45f),
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp)
+                        .testTag("legendary_mod_${mod.name.lowercase()}"),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (isSelected) Icons.Filled.CheckCircle else Icons.Outlined.Bolt,
+                            contentDescription = null,
+                            tint = if (isSelected) modAccent else MutedSteel,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = mod.displayName(strings.language),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (isSelected) modAccent else ParchmentWhite,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = mod.displayDesc(strings.language),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MutedSteel,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ClassRelicStatusCard(
+    classId: HeroClassId,
+    completedMasteryTrialIds: Set<String>,
+    unlockedRelicIds: Set<RelicId>,
+    accent: Color,
+) {
+    val strings = LocalGameStrings.current
+    val relicId = MasteryTrialId.relicForClass(classId)
+    val relicDef = RelicCatalog.get(relicId)
+    val unlocked = unlockedRelicIds.contains(relicId)
+    val clearedCount = MasteryTrialId.forClass(classId).count { completedMasteryTrialIds.contains(it.name) }
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = if (unlocked) AntiqueGold.copy(alpha = 0.16f) else ElevatedStone.copy(alpha = 0.85f),
+        border = BorderStroke(1.dp, if (unlocked) AntiqueGold else BronzeBorder.copy(alpha = 0.55f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("class_relic_card_${classId.name.lowercase()}"),
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(
+                imageVector = if (unlocked) Icons.Filled.CheckCircle else Icons.Filled.Lock,
+                contentDescription = null,
+                tint = if (unlocked) AntiqueGold else MutedSteel,
+                modifier = Modifier.size(20.dp),
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "${strings.classRelicHeader}: ${relicDef.displayName(strings.language)}",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (unlocked) AntiqueGold else accent,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = relicDef.displayEffect(strings.language),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = ParchmentWhite.copy(alpha = 0.8f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(
+                text = if (unlocked) strings.classRelicUnlocked else strings.classRelicLockedProgressFormat.format(clearedCount),
+                style = MaterialTheme.typography.labelSmall,
+                color = if (unlocked) AntiqueGold else MutedSteel,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+    }
+}
+
+@Composable
+private fun MasteryTrialsTabContent(
+    atlas: PixelSpriteAtlas,
+    activeClassId: HeroClassId,
+    unlockedClassIds: Set<HeroClassId>,
+    completedMasteryTrialIds: Set<String>,
+    claimedMasteryRewardIds: Set<String>,
+    masteryTrialBestTimes: Map<String, Int>,
+    unlockedRelicIds: Set<RelicId>,
+    onPickClass: (HeroClassId) -> Unit,
+    onStartTrial: (MasteryTrialId, TrialDifficulty) -> Unit,
+) {
+    val strings = LocalGameStrings.current
+    val accent = Color(activeClassId.accentHex)
+    var diffIndex by rememberSaveable { mutableIntStateOf(0) }
+    val selectedDifficulty = TrialDifficulty.entries[diffIndex.coerceIn(0, TrialDifficulty.entries.lastIndex)]
+    val classUnlocked = unlockedClassIds.contains(activeClassId) || activeClassId == HeroClassId.WARRIOR
+    val classTrials = MasteryTrialCatalog.forClass(activeClassId)
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            items(HeroClassCatalog.classes, key = { "mt_${it.id.name}" }) { item ->
+                val unlocked = unlockedClassIds.contains(item.id) || item.id == HeroClassId.WARRIOR
+                val selected = item.id == activeClassId
+                val itemAccent = Color(item.id.accentHex)
+                val sprite = atlas.heroSprites(item.id).idle
+                Surface(
+                    onClick = { onPickClass(item.id) },
+                    shape = RoundedCornerShape(6.dp),
+                    color = if (selected) itemAccent.copy(alpha = 0.2f) else ElevatedStone.copy(alpha = 0.7f),
+                    border = BorderStroke(
+                        if (selected) 1.5.dp else 1.dp,
+                        if (selected) itemAccent else BronzeBorder.copy(alpha = 0.45f),
+                    ),
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("mastery_trial_class_chip_${item.id.name.lowercase()}"),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Canvas(modifier = Modifier.size(22.dp)) {
+                            drawImage(
+                                image = sprite,
+                                dstOffset = IntOffset.Zero,
+                                dstSize = IntSize(size.width.toInt(), size.height.toInt()),
+                                filterQuality = FilterQuality.None,
+                                alpha = if (unlocked) 1f else 0.45f,
+                            )
+                        }
+                        Text(
+                            text = item.displayName(strings.language),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (selected) itemAccent else ParchmentWhite.copy(alpha = 0.8f),
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // Difficulty tier selector (STANDARD / VETERAN / MYTHIC)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            TrialDifficulty.entries.forEachIndexed { idx, diff ->
+                val isSelected = idx == diffIndex
+                Surface(
+                    onClick = { diffIndex = idx },
+                    shape = RoundedCornerShape(6.dp),
+                    color = if (isSelected) AntiqueGold.copy(alpha = 0.24f) else ElevatedStone.copy(alpha = 0.72f),
+                    border = BorderStroke(
+                        if (isSelected) 1.5.dp else 1.dp,
+                        if (isSelected) AntiqueGold else BronzeBorder.copy(alpha = 0.45f),
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("mastery_diff_${diff.name.lowercase()}"),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = diff.displayLabel(strings.language),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isSelected) AntiqueGold else ParchmentWhite.copy(alpha = 0.8f),
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(bottom = 20.dp),
+        ) {
+            item(key = "mt_relic_banner") {
+                ClassRelicStatusCard(
+                    classId = activeClassId,
+                    completedMasteryTrialIds = completedMasteryTrialIds,
+                    unlockedRelicIds = unlockedRelicIds,
+                    accent = accent,
+                )
+            }
+            items(classTrials, key = { it.id.name }) { def ->
+                MasteryTrialChallengeCard(
+                    def = def,
+                    difficulty = selectedDifficulty,
+                    classUnlocked = classUnlocked,
+                    isClearedTier = completedMasteryTrialIds.contains(def.id.rewardKey(selectedDifficulty)),
+                    isClearedAny = completedMasteryTrialIds.contains(def.id.name),
+                    rewardClaimed = claimedMasteryRewardIds.contains(def.id.rewardKey(selectedDifficulty)),
+                    bestTimeSeconds = masteryTrialBestTimes[def.id.rewardKey(selectedDifficulty)],
+                    onStart = { onStartTrial(def.id, selectedDifficulty) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MasteryTrialChallengeCard(
+    def: MasteryTrialDefinition,
+    difficulty: TrialDifficulty,
+    classUnlocked: Boolean,
+    isClearedTier: Boolean,
+    isClearedAny: Boolean,
+    rewardClaimed: Boolean,
+    bestTimeSeconds: Int?,
+    onStart: () -> Unit,
+) {
+    val strings = LocalGameStrings.current
+    val accent = Color(def.id.accentHex)
+    val rewardGold = def.goldRewardFor(difficulty)
+    val target = def.targetFor(difficulty)
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = ElevatedStone.copy(alpha = if (classUnlocked) 0.94f else 0.65f),
+        border = BorderStroke(
+            width = if (isClearedTier) 1.5.dp else 1.dp,
+            color = if (isClearedTier) Color(0xFF34D399) else accent.copy(alpha = 0.6f),
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("mastery_trial_card_${def.id.name.lowercase()}"),
+    ) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = def.displayName(strings.language),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = accent,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (isClearedTier || isClearedAny) {
+                    Text(
+                        text = strings.masteryTrialClearedBadge,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFF34D399),
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+            Text(
+                text = def.displayDesc(strings.language),
+                style = MaterialTheme.typography.bodySmall,
+                color = ParchmentWhite.copy(alpha = 0.84f),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "0/$target • ${strings.masteryTrialTimeLimitFormat.format(def.timeLimitSec.toInt())}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MutedSteel,
+                )
+                Text(
+                    text = buildString {
+                        if (!rewardClaimed) {
+                            append(strings.masteryTrialRewardFormat.format(rewardGold))
+                        } else {
+                            append(strings.masteryTrialClearedBadge)
+                        }
+                        if (bestTimeSeconds != null && bestTimeSeconds > 0) {
+                            append(" • ")
+                            append(strings.masteryTrialBestTimeFormat.format("${bestTimeSeconds}s"))
+                        }
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (!rewardClaimed) AntiqueGold else Color(0xFF34D399),
+                )
+            }
+            Button(
+                onClick = onStart,
+                enabled = classUnlocked,
+                shape = RoundedCornerShape(6.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = accent,
+                    contentColor = AbyssNight,
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("mastery_trial_start_${def.id.name.lowercase()}"),
+            ) {
+                Text(
+                    text = if (classUnlocked) strings.masteryTrialStartButton else strings.classSelectLocked,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
                 )
             }
         }

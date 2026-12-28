@@ -656,6 +656,59 @@ fun GameHud(
                     }
                 }
             }
+        } else if (state.gameMode == GameMode.MASTERY_TRIAL && state.activeMasteryTrialProgress != null) {
+            val prog = state.activeMasteryTrialProgress
+            val mtDef = com.example.ergenekon.engine.classes.MasteryTrialCatalog.get(prog.trialId)
+            val accent = Color(mtDef.id.accentHex)
+            Surface(
+                shape = RoundedCornerShape(6.dp),
+                color = MidnightStone.copy(alpha = 0.90f),
+                border = BorderStroke(1.2.dp, accent),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("hud_mastery_trial_bar"),
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "${mtDef.displayName(strings.language)} • ${prog.difficulty.displayLabel(strings.language)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = accent,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = strings.masteryTrialObjectiveProgressFormat.format(prog.currentValue, prog.targetValue) +
+                                " • ${((prog.timeLimitSeconds - prog.elapsedSeconds).coerceAtLeast(0f)).toInt()}s",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ParchmentWhite,
+                            maxLines = 1,
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(AbyssNight),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(prog.ratio)
+                                .background(accent),
+                        )
+                    }
+                }
+            }
         } else if (state.gameMode == GameMode.ENDLESS) {
             val end = state.endlessHud
             val accent = if (end.eliteWaveActive) Color(0xFFF59E0B) else Color(0xFF38BDF8)

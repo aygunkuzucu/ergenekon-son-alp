@@ -9,6 +9,7 @@ enum class GameMode {
     CAMPAIGN,
     TRIAL,
     ENDLESS,
+    MASTERY_TRIAL,
 }
 
 enum class TrialId(

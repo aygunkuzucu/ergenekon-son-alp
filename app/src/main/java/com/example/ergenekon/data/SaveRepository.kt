@@ -13,6 +13,9 @@ import com.example.ergenekon.engine.classes.ClassMasteryProgress
 import com.example.ergenekon.engine.classes.ClassMasterySystem
 import com.example.ergenekon.engine.classes.HeroClassCatalog
 import com.example.ergenekon.engine.classes.HeroClassId
+import com.example.ergenekon.engine.classes.LegendarySkillModId
+import com.example.ergenekon.engine.classes.MasteryTrialCatalog
+import com.example.ergenekon.engine.classes.MasteryTrialId
 import com.example.ergenekon.meta.AchievementId
 import com.example.ergenekon.meta.MetaProgressionEngine
 import com.example.ergenekon.meta.MetaProgressionState
@@ -657,8 +660,12 @@ class SaveRepository(context: Context) {
     }
 
     /**
-     * Exact-once mastery XP grant and per-class record update for a completed/ended run.
-     * Passing the same non-empty [runToken] twice is guaranteed to be a no-op for mastery XP.
+     * Strictly idempotent mastery XP grant and per-class record update.
+     * Uses a persistent bounded ledger of the most recent [MAX_PROCESSED_CLASS_TOKENS] unique event tokens.
+     * A duplicate non-blank [runToken] returns the exact existing record with ZERO mutations.
+     *
+     * [kills] is the incremental kill delta used strictly for Mastery XP calculation.
+     * [totalRunKills] is the cumulative run kill count stored in [ClassBestRecord.bestKills].
      */
     fun recordClassRunProgress(
         classId: HeroClassId,
@@ -673,35 +680,43 @@ class SaveRepository(context: Context) {
         isVictory: Boolean,
         trialCleared: Boolean,
         endlessWaveReached: Int,
+        totalRunKills: Int = kills,
     ): ClassRunOutcome = synchronized(lock) {
         val prev = cachedRecord ?: readFromPrefsSafely()
-        val lastToken = runCatching { prefs.getString(KEY_LAST_MASTERY_RUN_TOKEN, "") }.getOrNull().orEmpty()
-        val alreadyRewarded = runToken.isNotBlank() && runToken == lastToken
+        val prevMastery = prev.classMasteryMap[classId] ?: ClassMasteryProgress()
+        val cleanToken = runToken.trim()
 
-        val masteryXpGranted = if (alreadyRewarded) {
-            0
-        } else {
-            ClassMasterySystem.calculateRunMasteryXp(
-                kills = kills,
-                elitesKilled = elitesKilled,
-                bossesDefeated = bossesDefeated,
-                regionsCleared = regionsCleared,
-                trialCleared = trialCleared,
-                endlessWaveReached = endlessWaveReached,
+        // Strictly idempotent: duplicate event token has ZERO effect on ANY state.
+        if (cleanToken.isNotEmpty() && prev.processedClassTokens.contains(cleanToken)) {
+            return ClassRunOutcome(
+                record = prev,
+                masteryXpGranted = 0,
+                newLevel = prevMastery.level,
+                leveledUp = false,
+                duplicatePrevented = true,
             )
         }
 
-        val prevMastery = prev.classMasteryMap[classId] ?: ClassMasteryProgress()
+        val masteryXpGranted = ClassMasterySystem.calculateRunMasteryXp(
+            kills = kills,
+            elitesKilled = elitesKilled,
+            bossesDefeated = bossesDefeated,
+            regionsCleared = regionsCleared,
+            trialCleared = trialCleared,
+            endlessWaveReached = endlessWaveReached,
+        )
+
         val nextXp = safeAddNonNegative(prevMastery.xp, masteryXpGranted)
             .coerceAtMost(ClassMasterySystem.MAX_TOTAL_MASTERY_XP)
         val nextLevel = ClassMasterySystem.levelForXp(nextXp)
         val updatedMasteryMap = LinkedHashMap<HeroClassId, ClassMasteryProgress>(prev.classMasteryMap)
         updatedMasteryMap[classId] = prevMastery.copy(xp = nextXp, level = nextLevel)
 
+        val safeCumulativeKills = maxOf(kills.coerceAtLeast(0), totalRunKills.coerceAtLeast(0))
         val prevRec = prev.classBestRecords[classId] ?: ClassBestRecord()
         val updatedRec = ClassBestRecord(
             bestTimeSeconds = maxOf(prevRec.bestTimeSeconds, timeSeconds.coerceAtLeast(0)),
-            bestKills = maxOf(prevRec.bestKills, kills.coerceAtLeast(0)),
+            bestKills = maxOf(prevRec.bestKills, safeCumulativeKills),
             bestWave = maxOf(prevRec.bestWave, wave.coerceAtLeast(0)),
             bestStageCleared = maxOf(prevRec.bestStageCleared, stageCleared.coerceAtLeast(0)),
             victories = safeAddNonNegative(prevRec.victories, if (isVictory) 1 else 0),
@@ -710,6 +725,12 @@ class SaveRepository(context: Context) {
         )
         val updatedRecords = LinkedHashMap<HeroClassId, ClassBestRecord>(prev.classBestRecords)
         updatedRecords[classId] = updatedRec
+
+        val nextLedger = if (cleanToken.isNotEmpty()) {
+            appendBoundedToken(prev.processedClassTokens, cleanToken)
+        } else {
+            prev.processedClassTokens
+        }
 
         val reconciledUnlocks = ClassMasterySystem.computeUnlockedClasses(
             existingUnlocked = prev.unlockedClassIds,
@@ -733,6 +754,7 @@ class SaveRepository(context: Context) {
             classMasteryMap = updatedMasteryMap,
             classBestRecords = updatedRecords,
             meta = updatedMeta,
+            processedClassTokens = nextLedger,
         )
         cachedRecord = updated
         runCatching {
@@ -740,8 +762,9 @@ class SaveRepository(context: Context) {
                 putString(KEY_UNLOCKED_CLASS_IDS, reconciledUnlocks.joinToString(",") { it.name })
                 putString(KEY_CLASS_MASTERY_XP, encodeMasteryXp(updatedMasteryMap))
                 putString(KEY_CLASS_BEST_RECORDS, encodeClassBestRecords(updatedRecords))
-                if (runToken.isNotBlank() && !alreadyRewarded) {
-                    putString(KEY_LAST_MASTERY_RUN_TOKEN, runToken)
+                putString(KEY_PROCESSED_CLASS_TOKENS, nextLedger.joinToString(TOKEN_SEPARATOR))
+                if (cleanToken.isNotEmpty()) {
+                    putString(KEY_LAST_MASTERY_RUN_TOKEN, cleanToken)
                 }
             }
         }
@@ -750,7 +773,124 @@ class SaveRepository(context: Context) {
             masteryXpGranted = masteryXpGranted,
             newLevel = nextLevel,
             leveledUp = nextLevel > prevMastery.level,
-            duplicatePrevented = alreadyRewarded,
+            duplicatePrevented = false,
+        )
+    }
+
+    // =========================================================================
+    // Phase 14: Class Mastery Trials, Legendary Skill Mods & Class Relics
+    // =========================================================================
+
+    fun selectLegendarySkillMod(classId: HeroClassId, modId: LegendarySkillModId?): SaveRecord = synchronized(lock) {
+        val prev = cachedRecord ?: readFromPrefsSafely()
+        if (modId != null && modId.classId != classId) return prev
+        val nextMods = LinkedHashMap<HeroClassId, LegendarySkillModId>(prev.selectedLegendaryMods)
+        if (modId == null) {
+            nextMods.remove(classId)
+        } else {
+            nextMods[classId] = modId
+        }
+        val updated = prev.copy(selectedLegendaryMods = nextMods)
+        cachedRecord = updated
+        runCatching {
+            prefs.edit {
+                putString(KEY_SELECTED_LEGENDARY_MODS, encodeLegendaryMods(nextMods))
+            }
+        }
+        return updated
+    }
+
+    /**
+     * Records completion of a Class Mastery Trial with exact-once reward gold per (trialId, difficulty)
+     * and unlocks the class's unique Relic strictly once when all 4 trials for that class are cleared.
+     */
+    fun recordMasteryTrialCompleted(
+        trialId: MasteryTrialId,
+        difficulty: TrialDifficulty,
+        timeSeconds: Int,
+        runToken: String = "",
+    ): MasteryTrialSaveOutcome = synchronized(lock) {
+        val prev = cachedRecord ?: readFromPrefsSafely()
+        val cleanToken = runToken.trim()
+        if (cleanToken.isNotEmpty() && prev.processedClassTokens.contains(cleanToken)) {
+            return MasteryTrialSaveOutcome(
+                record = prev,
+                wasFirstClear = false,
+                grantedGold = 0,
+                unlockedClassRelicId = null,
+                duplicatePrevented = true,
+            )
+        }
+
+        val def = MasteryTrialCatalog.get(trialId)
+        val tierKey = trialId.rewardKey(difficulty)
+        val baseKey = trialId.name
+        val alreadyClaimed = prev.claimedMasteryRewardIds.contains(tierKey)
+        val grantedGold = if (alreadyClaimed) 0 else def.goldRewardFor(difficulty)
+
+        val nextCompleted = LinkedHashSet<String>(prev.completedMasteryTrialIds).apply {
+            add(baseKey)
+            add(tierKey)
+        }
+        val nextClaimed = LinkedHashSet<String>(prev.claimedMasteryRewardIds).apply {
+            add(tierKey)
+        }
+        val safeTime = timeSeconds.coerceAtLeast(0)
+        val nextBestTimes = LinkedHashMap<String, Int>(prev.masteryTrialBestTimes)
+        val prevBest = nextBestTimes[tierKey]
+        if (prevBest == null || (safeTime > 0 && safeTime < prevBest)) {
+            nextBestTimes[tierKey] = safeTime
+        }
+
+        val nextGold = safeAddNonNegative(prev.gold, grantedGold)
+        val nextEarned = safeAddNonNegative(prev.meta.totalGoldEarned, grantedGold)
+
+        // Unlock unique class relic strictly once when all 4 mastery trials of that class are cleared
+        val classTrials = MasteryTrialId.forClass(trialId.classId)
+        val allFourCleared = classTrials.all { nextCompleted.contains(it.name) }
+        val classRelic = MasteryTrialId.relicForClass(trialId.classId)
+        var newlyUnlockedRelic: RelicId? = null
+        val nextUnlockedRelics = LinkedHashSet<RelicId>(prev.meta.unlockedRelicIds)
+        if (allFourCleared && nextUnlockedRelics.add(classRelic)) {
+            newlyUnlockedRelic = classRelic
+        }
+
+        val nextLedger = if (cleanToken.isNotEmpty()) {
+            appendBoundedToken(prev.processedClassTokens, cleanToken)
+        } else {
+            prev.processedClassTokens
+        }
+
+        val updatedMeta = prev.meta.copy(
+            totalGoldEarned = nextEarned,
+            unlockedRelicIds = nextUnlockedRelics,
+        )
+        val updated = prev.copy(
+            gold = nextGold,
+            meta = updatedMeta,
+            completedMasteryTrialIds = nextCompleted,
+            claimedMasteryRewardIds = nextClaimed,
+            masteryTrialBestTimes = nextBestTimes,
+            processedClassTokens = nextLedger,
+        )
+        cachedRecord = updated
+        runCatching {
+            prefs.edit {
+                putInt(KEY_GOLD, updated.gold)
+                putInt(KEY_META_GOLD_EARNED, updatedMeta.totalGoldEarned)
+                putString(KEY_META_UNLOCKED_RELICS, nextUnlockedRelics.joinToString(",") { it.name })
+                putString(KEY_COMPLETED_MASTERY_TRIALS, nextCompleted.joinToString(","))
+                putString(KEY_CLAIMED_MASTERY_REWARDS, nextClaimed.joinToString(","))
+                putString(KEY_MASTERY_TRIAL_BEST_TIMES, encodeStringIntMap(nextBestTimes))
+                putString(KEY_PROCESSED_CLASS_TOKENS, nextLedger.joinToString(TOKEN_SEPARATOR))
+            }
+        }
+        return MasteryTrialSaveOutcome(
+            record = updated,
+            wasFirstClear = !alreadyClaimed,
+            grantedGold = grantedGold,
+            unlockedClassRelicId = newlyUnlockedRelic,
+            duplicatePrevented = false,
         )
     }
 
@@ -1003,6 +1143,32 @@ class SaveRepository(context: Context) {
             classTrialIds = classBestRecords.filter { it.value.trialsCompleted > 0 }.keys.map { it.name }.toSet(),
         )
 
+        // Phase 14: Mastery Trials, Legendary Skill Mods & Bounded Event-Token Ledger (migrates Phase 13 last token)
+        val completedMasteryTrials = decodeStringSet(runCatching { prefs.getString(KEY_COMPLETED_MASTERY_TRIALS, null) }.getOrNull())
+        val claimedMasteryRewards = decodeStringSet(runCatching { prefs.getString(KEY_CLAIMED_MASTERY_REWARDS, null) }.getOrNull())
+        val masteryTrialBestTimes = decodeStringIntMap(runCatching { prefs.getString(KEY_MASTERY_TRIAL_BEST_TIMES, null) }.getOrNull())
+        val selectedLegendaryMods = decodeLegendaryMods(runCatching { prefs.getString(KEY_SELECTED_LEGENDARY_MODS, null) }.getOrNull())
+        val processedTokensRaw = runCatching { prefs.getString(KEY_PROCESSED_CLASS_TOKENS, null) }.getOrNull()
+        val parsedTokens = if (!processedTokensRaw.isNullOrBlank()) {
+            processedTokensRaw.split(TOKEN_SEPARATOR)
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .distinct()
+                .takeLast(MAX_PROCESSED_CLASS_TOKENS)
+        } else {
+            val legacy = runCatching { prefs.getString(KEY_LAST_MASTERY_RUN_TOKEN, null) }.getOrNull()?.trim().orEmpty()
+            if (legacy.isNotEmpty()) listOf(legacy) else emptyList()
+        }
+
+        // Reconcile class relics if all 4 trials for a class are already cleared
+        val reconciledPhase14Relics = LinkedHashSet<RelicId>(finalMetaWithClasses.unlockedRelicIds)
+        for (cid in HeroClassId.entries) {
+            if (MasteryTrialId.forClass(cid).all { completedMasteryTrials.contains(it.name) }) {
+                reconciledPhase14Relics.add(MasteryTrialId.relicForClass(cid))
+            }
+        }
+        val finalMetaWithPhase14 = finalMetaWithClasses.copy(unlockedRelicIds = reconciledPhase14Relics)
+
         return SaveRecord(
             bestTimeSeconds = readIntSafely(KEY_BEST_TIME, defaultValue = 0, minValue = 0),
             bestKills = readIntSafely(KEY_BEST_KILLS, defaultValue = 0, minValue = 0),
@@ -1018,7 +1184,7 @@ class SaveRepository(context: Context) {
             completedRegionIds = completedSet,
             claimedFirstClearIds = claimedSet,
             gold = readIntSafely(KEY_GOLD, defaultValue = 0, minValue = 0),
-            meta = finalMetaWithClasses,
+            meta = finalMetaWithPhase14,
             completedTrialIds = completedTrialsSet,
             claimedTrialRewardIds = claimedTrialRewardsSet,
             trialBestTimes = trialBestTimesMap,
@@ -1028,7 +1194,48 @@ class SaveRepository(context: Context) {
             unlockedClassIds = reconciledUnlockedClasses,
             classMasteryMap = sanitizedMasteryMap,
             classBestRecords = classBestRecords,
+            completedMasteryTrialIds = completedMasteryTrials,
+            claimedMasteryRewardIds = claimedMasteryRewards,
+            masteryTrialBestTimes = masteryTrialBestTimes,
+            selectedLegendaryMods = selectedLegendaryMods,
+            processedClassTokens = parsedTokens,
         )
+    }
+
+    private fun appendBoundedToken(existing: List<String>, token: String): List<String> {
+        val next = ArrayList<String>(minOf(existing.size + 1, MAX_PROCESSED_CLASS_TOKENS + 1))
+        for (item in existing) {
+            if (item != token) next.add(item)
+        }
+        next.add(token)
+        return if (next.size > MAX_PROCESSED_CLASS_TOKENS) {
+            next.subList(next.size - MAX_PROCESSED_CLASS_TOKENS, next.size).toList()
+        } else {
+            next
+        }
+    }
+
+    private fun encodeLegendaryMods(map: Map<HeroClassId, LegendarySkillModId>): String =
+        map.entries.filter { it.value.classId == it.key }.joinToString(",") { "${it.key.name}=${it.value.name}" }
+
+    private fun decodeLegendaryMods(raw: String?): Map<HeroClassId, LegendarySkillModId> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        val out = LinkedHashMap<HeroClassId, LegendarySkillModId>()
+        for (entry in raw.split(",")) {
+            val parts = entry.split("=")
+            if (parts.size != 2) continue
+            val cid = HeroClassId.fromName(parts[0]) ?: continue
+            val mod = LegendarySkillModId.fromName(parts[1]) ?: continue
+            if (mod.classId == cid) {
+                out[cid] = mod
+            }
+        }
+        return out
+    }
+
+    private fun decodeStringSet(raw: String?): Set<String> {
+        if (raw.isNullOrBlank()) return emptySet()
+        return raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toCollection(LinkedHashSet())
     }
 
     private fun encodeTalentRanks(ranks: Map<TalentId, Int>): String =
@@ -1255,6 +1462,14 @@ class SaveRepository(context: Context) {
         val duplicatePrevented: Boolean,
     )
 
+    data class MasteryTrialSaveOutcome(
+        val record: SaveRecord,
+        val wasFirstClear: Boolean,
+        val grantedGold: Int,
+        val unlockedClassRelicId: RelicId?,
+        val duplicatePrevented: Boolean,
+    )
+
     companion object {
         internal const val PREFS_NAME = "ergenekon_son_alp_save"
         internal const val KEY_BEST_TIME = "best_time_seconds"
@@ -1329,5 +1544,13 @@ class SaveRepository(context: Context) {
         internal const val KEY_CLASS_MASTERY_UPGRADES = "phase13_class_mastery_upgrades"
         internal const val KEY_CLASS_BEST_RECORDS = "phase13_class_best_records"
         internal const val KEY_LAST_MASTERY_RUN_TOKEN = "phase13_last_mastery_run_token"
+        // Phase 14: Mastery Trials, Legendary Skill Mods & Bounded Event-Token Ledger
+        internal const val KEY_COMPLETED_MASTERY_TRIALS = "phase14_completed_mastery_trials"
+        internal const val KEY_CLAIMED_MASTERY_REWARDS = "phase14_claimed_mastery_rewards"
+        internal const val KEY_MASTERY_TRIAL_BEST_TIMES = "phase14_mastery_trial_best_times"
+        internal const val KEY_SELECTED_LEGENDARY_MODS = "phase14_selected_legendary_mods"
+        internal const val KEY_PROCESSED_CLASS_TOKENS = "phase14_processed_class_tokens"
+        internal const val MAX_PROCESSED_CLASS_TOKENS = 256
+        private const val TOKEN_SEPARATOR = "|"
     }
 }

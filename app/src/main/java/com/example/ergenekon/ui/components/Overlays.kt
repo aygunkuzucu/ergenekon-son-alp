@@ -1197,6 +1197,7 @@ fun GameOverOverlay(
             ) {
                 val gameOverHeadline = when {
                     state.endlessSummary != null -> strings.endlessSummaryTitle
+                    state.masteryTrialResult?.succeeded == false -> strings.masteryTrialFailedTitle
                     state.trialResult?.succeeded == false -> strings.trialFailedTitle
                     else -> strings.gameOverTitle
                 }
@@ -1272,8 +1273,12 @@ fun GameOverOverlay(
                     TrialResultSummaryBox(result = trialRes)
                 }
 
+                state.masteryTrialResult?.let { mtRes ->
+                    MasteryTrialResultSummaryBox(result = mtRes)
+                }
+
                 state.runSummary?.let { summary ->
-                    if (state.endlessSummary == null && state.trialResult == null) {
+                    if (state.endlessSummary == null && state.trialResult == null && state.masteryTrialResult == null) {
                         RunSummaryCard(summary = summary)
                     }
                 }
@@ -1351,7 +1356,9 @@ fun StageClearOverlay(
 ) {
     val strings = LocalGameStrings.current
     val isTrialVictory = state.trialResult?.succeeded == true
-    val isFinalRegion = !isTrialVictory && (state.isCampaignFinalVictory || state.stageNumber >= RegionCatalog.regions.size)
+    val isMasteryTrialVictory = state.masteryTrialResult?.succeeded == true
+    val isAnyTrialVictory = isTrialVictory || isMasteryTrialVictory
+    val isFinalRegion = !isAnyTrialVictory && (state.isCampaignFinalVictory || state.stageNumber >= RegionCatalog.regions.size)
     val nextStage = StageCatalog.forStage((state.stageNumber + 1).coerceAtMost(RegionCatalog.regions.size))
     Box(
         modifier = Modifier
@@ -1370,6 +1377,7 @@ fun StageClearOverlay(
                 .widthIn(max = if (isFinalRegion) 460.dp else 420.dp)
                 .testTag(
                     when {
+                        isMasteryTrialVictory -> "mastery_trial_victory_overlay"
                         isTrialVictory -> "trial_victory_overlay"
                         isFinalRegion -> "campaign_victory_overlay"
                         else -> "stage_clear_overlay"
@@ -1390,6 +1398,7 @@ fun StageClearOverlay(
                 ) {
                     Text(
                         text = when {
+                            isMasteryTrialVictory -> strings.masteryTrialClearedBadge
                             isTrialVictory -> strings.trialClearedBadge
                             isFinalRegion -> strings.endgameTag
                             else -> strings.stageItemsSavedLabel
@@ -1402,6 +1411,7 @@ fun StageClearOverlay(
 
                 Text(
                     text = when {
+                        isMasteryTrialVictory -> strings.masteryTrialVictoryTitle
                         isTrialVictory -> strings.trialVictoryTitle
                         isFinalRegion -> strings.campaignVictoryTitle
                         else -> strings.stageClearTitle
@@ -1413,6 +1423,11 @@ fun StageClearOverlay(
 
                 Text(
                     text = when {
+                        isMasteryTrialVictory -> {
+                            val res = state.masteryTrialResult
+                            val def = com.example.ergenekon.engine.classes.MasteryTrialCatalog.get(res.trialId)
+                            "${def.displayName(strings.language)} • ${res.difficulty.displayLabel(strings.language)}"
+                        }
                         isTrialVictory -> {
                             val res = state.trialResult
                             val def = com.example.ergenekon.engine.modes.TrialCatalog.get(res.trialId)
@@ -1423,14 +1438,14 @@ fun StageClearOverlay(
                     },
                     style = MaterialTheme.typography.titleMedium,
                     color = when {
-                        isTrialVictory -> Color(0xFF34D399)
+                        isAnyTrialVictory -> Color(0xFF34D399)
                         isFinalRegion -> TurquoiseGlow
                         else -> Color(nextStage.runeAccentHex)
                     },
                     textAlign = TextAlign.Center,
                 )
 
-                if (!isTrialVictory && state.clearedStageGold > 0) {
+                if (!isAnyTrialVictory && state.clearedStageGold > 0) {
                     Surface(
                         shape = RoundedCornerShape(6.dp),
                         color = if (state.clearedStageWasFirstClear) AntiqueGold.copy(alpha = 0.2f) else SlateBlue.copy(alpha = 0.7f),
@@ -1519,7 +1534,9 @@ fun StageClearOverlay(
                     )
                 }
 
-                if (isTrialVictory) {
+                if (isMasteryTrialVictory) {
+                    MasteryTrialResultSummaryBox(result = state.masteryTrialResult)
+                } else if (isTrialVictory) {
                     TrialResultSummaryBox(result = state.trialResult)
                 } else {
                     if (state.clearedStageItems.isNotEmpty()) {
@@ -1603,7 +1620,7 @@ fun StageClearOverlay(
                             color = MutedSteel,
                         )
                     }
-                } else if (isTrialVictory) {
+                } else if (isAnyTrialVictory) {
                     Button(
                         onClick = onMainMenu,
                         shape = RoundedCornerShape(6.dp),
@@ -1712,6 +1729,84 @@ private fun StatBox(
                 style = MaterialTheme.typography.titleLarge,
                 color = ParchmentWhite,
             )
+        }
+    }
+}
+
+@Composable
+private fun MasteryTrialResultSummaryBox(
+    result: com.example.ergenekon.engine.classes.MasteryTrialResultSnapshot,
+) {
+    val strings = LocalGameStrings.current
+    val def = com.example.ergenekon.engine.classes.MasteryTrialCatalog.get(result.trialId)
+    val accent = if (result.succeeded) Color(0xFF34D399) else CrimsonHealth
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = AbyssNight.copy(alpha = 0.72f),
+        border = BorderStroke(1.2.dp, accent.copy(alpha = 0.75f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("mastery_trial_result_box"),
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = "${def.displayName(strings.language)} • ${result.difficulty.displayLabel(strings.language)}",
+                style = MaterialTheme.typography.titleSmall,
+                color = accent,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = strings.masteryTrialObjectiveProgressFormat.format(result.progressValue, result.targetValue) +
+                    " • ${formatTime(result.elapsedSeconds)}",
+                style = MaterialTheme.typography.labelMedium,
+                color = ParchmentWhite,
+            )
+            if (result.succeeded && result.grantedGold > 0) {
+                Text(
+                    text = strings.masteryTrialRewardFormat.format(result.grantedGold),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = AntiqueGold,
+                )
+            } else if (!result.succeeded) {
+                Text(
+                    text = strings.trialNoRewardOnFail,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MutedSteel,
+                    textAlign = TextAlign.Center,
+                )
+            }
+            val relicId = result.unlockedClassRelicId
+            if (relicId != null) {
+                val relicDef = com.example.ergenekon.meta.RelicCatalog.get(relicId)
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = AntiqueGold.copy(alpha = 0.22f),
+                    border = BorderStroke(1.2.dp, AntiqueGold),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("mastery_trial_relic_unlocked_banner"),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            text = strings.masteryTrialUnlockRelicBanner,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = AntiqueGold,
+                        )
+                        Text(
+                            text = relicDef.displayName(strings.language),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = ParchmentWhite,
+                        )
+                    }
+                }
+            }
         }
     }
 }

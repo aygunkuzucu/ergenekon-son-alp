@@ -15,7 +15,12 @@ enum class RelicId(val accentHex: Long) {
     CINDER_HEART(0xFFFF6B35),
     SWAMP_CROWN(0xFF22C55E),
     THUNDER_SIGIL(0xFF38BDF8),
-    ERLIKS_EYE(0xFFDC2626);
+    ERLIKS_EYE(0xFFDC2626),
+    // Phase 14: Unique class mastery relics
+    TENGRIS_IRON_HEART(0xFFD99B43),
+    EAGLES_FEATHER(0xFF10B981),
+    SPIRIT_TOTEM(0xFF22D3EE),
+    CRIMSON_OATH(0xFFE11D48);
 
     companion object {
         fun fromName(raw: String?): RelicId? =
@@ -193,6 +198,54 @@ object RelicCatalog {
             globalDamagePct = 0.06f,
             critChancePct = 0.02f,
             goldBonusPct = 0.08f,
+        ),
+        RelicDefinition(
+            id = RelicId.TENGRIS_IRON_HEART,
+            nameEn = "Tengri's Iron Heart",
+            nameTr = "Tengri'nin Demir Kalbi",
+            effectEn = "+2 Flat Armor & +8% Max HP",
+            effectTr = "+2 Sabit Zırh ve +%8 Maks. Can",
+            unlockHintEn = "Complete all 4 Warrior Mastery Trials",
+            unlockHintTr = "4 Savaşçı Ustalık Sınavını tamamla",
+            accentHex = 0xFFD99B43,
+            flatArmor = 2f,
+            maxHpPct = 0.08f,
+        ),
+        RelicDefinition(
+            id = RelicId.EAGLES_FEATHER,
+            nameEn = "Eagle's Feather",
+            nameTr = "Kartal Tüyü",
+            effectEn = "+3% Crit Chance & +5% Move Speed",
+            effectTr = "+%3 Kritik Şansı ve +%5 Hız",
+            unlockHintEn = "Complete all 4 Archer Mastery Trials",
+            unlockHintTr = "4 Okçu Ustalık Sınavını tamamla",
+            accentHex = 0xFF10B981,
+            critChancePct = 0.03f,
+            moveSpeedPct = 0.05f,
+        ),
+        RelicDefinition(
+            id = RelicId.SPIRIT_TOTEM,
+            nameEn = "Spirit Totem",
+            nameTr = "Ruh Totemi",
+            effectEn = "+0.40 HP/s Regen & +14% Shield Capacity",
+            effectTr = "+0.40 Can/sn Yenilenme ve +%14 Kalkan",
+            unlockHintEn = "Complete all 4 Shaman Mastery Trials",
+            unlockHintTr = "4 Şaman Ustalık Sınavını tamamla",
+            accentHex = 0xFF22D3EE,
+            regenPerSec = 0.40f,
+            shieldEfficiencyPct = 0.14f,
+        ),
+        RelicDefinition(
+            id = RelicId.CRIMSON_OATH,
+            nameEn = "Crimson Oath",
+            nameTr = "Kızıl Yemin",
+            effectEn = "+6% All DMG & +2% Crit Chance",
+            effectTr = "+%6 Tüm Hasar ve +%2 Kritik Şansı",
+            unlockHintEn = "Complete all 4 Berserker Mastery Trials",
+            unlockHintTr = "4 Bozkır Savaşçısı Ustalık Sınavını tamamla",
+            accentHex = 0xFFE11D48,
+            globalDamagePct = 0.06f,
+            critChancePct = 0.02f,
         ),
     )
 

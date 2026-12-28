@@ -16,6 +16,9 @@ import com.example.ergenekon.engine.classes.ClassBestRecord
 import com.example.ergenekon.engine.classes.ClassMasteryProgress
 import com.example.ergenekon.engine.classes.ClassSkillHudSnapshot
 import com.example.ergenekon.engine.classes.HeroClassId
+import com.example.ergenekon.engine.classes.LegendarySkillModId
+import com.example.ergenekon.engine.classes.MasteryTrialProgressSnapshot
+import com.example.ergenekon.engine.classes.MasteryTrialResultSnapshot
 import com.example.ergenekon.meta.MetaProgressionState
 import com.example.ergenekon.meta.RunSummarySnapshot
 
@@ -187,6 +190,12 @@ data class SaveRecord(
     val unlockedClassIds: Set<HeroClassId> = setOf(HeroClassId.WARRIOR),
     val classMasteryMap: Map<HeroClassId, ClassMasteryProgress> = emptyMap(),
     val classBestRecords: Map<HeroClassId, ClassBestRecord> = emptyMap(),
+    // Phase 14: Mastery Trials, Legendary Skill Mods & Token Ledger
+    val completedMasteryTrialIds: Set<String> = emptySet(),
+    val claimedMasteryRewardIds: Set<String> = emptySet(),
+    val masteryTrialBestTimes: Map<String, Int> = emptyMap(),
+    val selectedLegendaryMods: Map<HeroClassId, LegendarySkillModId> = emptyMap(),
+    val processedClassTokens: List<String> = emptyList(),
 )
 
 @Immutable
@@ -293,6 +302,13 @@ data class GameUiState(
     val classBestRecords: Map<HeroClassId, ClassBestRecord> = emptyMap(),
     val classSkillHud: ClassSkillHudSnapshot = ClassSkillHudSnapshot(),
     val lastRunMasteryXp: Int = 0,
+    // Phase 14: Mastery Trials & Legendary Skill Mods UI state
+    val completedMasteryTrialIds: Set<String> = emptySet(),
+    val claimedMasteryRewardIds: Set<String> = emptySet(),
+    val masteryTrialBestTimes: Map<String, Int> = emptyMap(),
+    val selectedLegendaryMods: Map<HeroClassId, LegendarySkillModId> = emptyMap(),
+    val activeMasteryTrialProgress: MasteryTrialProgressSnapshot? = null,
+    val masteryTrialResult: MasteryTrialResultSnapshot? = null,
 )
 
 data class ArenaBrazier(
