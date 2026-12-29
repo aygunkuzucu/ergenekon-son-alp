@@ -257,6 +257,37 @@ data class GameStrings(
     val classStyleShaman: String,
     val classStyleBerserker: String,
 ) {
+    val campaignProgressFormat: String
+        get() = if (language == AppLanguage.TR) "SEFER %d/%d TAMAMLANDI" else "CAMPAIGN %d/%d CLEARED"
+    val campaignNextObjectiveFormat: String
+        get() = if (language == AppLanguage.TR) "SIRADAKİ: %d. %s" else "NEXT: %d. %s"
+    val campaignCompleteObjective: String
+        get() = if (language == AppLanguage.TR) "8 BÖLGE TAMAMLANDI • SONSUZ AÇILDI" else "ALL 8 REGIONS CLEARED • ENDLESS UNLOCKED"
+    val campaignNextObjectiveTag: String
+        get() = if (language == AppLanguage.TR) "HEDEF" else "NEXT"
+    val summaryElites: String
+        get() = if (language == AppLanguage.TR) "Elit" else "Elites"
+    val summaryXpGained: String
+        get() = "XP"
+    val summaryMasteryXp: String
+        get() = if (language == AppLanguage.TR) "Ustalık" else "Mastery"
+    val summaryThisRunHeader: String
+        get() = if (language == AppLanguage.TR) "BU KOŞU ÖZETİ" else "THIS RUN SUMMARY"
+    val pauseModeCampaignFormat: String
+        get() = if (language == AppLanguage.TR) "BÖLGE %d • %s" else "REGION %d • %s"
+    val pauseModeEndlessFormat: String
+        get() = if (language == AppLanguage.TR) "SONSUZ • DALGA %d" else "ENDLESS • WAVE %d"
+    val pauseModeTrialLabel: String
+        get() = if (language == AppLanguage.TR) "ATALARIN SINAVI" else "ANCESTORS' TRIAL"
+    val pauseModeMasteryTrialLabel: String
+        get() = if (language == AppLanguage.TR) "USTALIK SINAVI" else "MASTERY TRIAL"
+    val endlessNextMilestoneFormat: String
+        get() = if (language == AppLanguage.TR) "SIRADAKİ: D%d (+%d G)" else "NEXT: W%d (+%d G)"
+    val endlessAllMilestonesClaimed: String
+        get() = if (language == AppLanguage.TR) "TÜM DALGA ÖDÜLLERİ ALINDI" else "ALL WAVE MILESTONES CLAIMED"
+    val endlessBossEveryFormat: String
+        get() = if (language == AppLanguage.TR) "Her %d dalgada Boss • Zorluk her dalgada artar" else "Boss every %d waves • Difficulty scales each wave"
+
     fun formatLevelReached(level: Int): String = levelReachedFormat.format(level)
     fun formatOwnedCount(owned: Int, total: Int): String = ownedCountFormat.format(owned, total)
     fun formatSlainCount(count: Int): String = bestiarySlainFormat.format(count)

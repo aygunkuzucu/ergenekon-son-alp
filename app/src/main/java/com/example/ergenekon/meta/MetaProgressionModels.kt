@@ -113,10 +113,13 @@ class PermanentModifiers {
 data class RunSummarySnapshot(
     val survivalSeconds: Int = 0,
     val totalKills: Int = 0,
+    val eliteKills: Int = 0,
     val highestLevel: Int = 1,
+    val xpGained: Int = 0,
     val bossesDefeated: Int = 0,
     val weaponsEvolved: Int = 0,
     val regionsCleared: Int = 0,
+    val classMasteryXpGained: Int = 0,
     val runGoldEarned: Int = 0,
     val achievementGoldAvailableOrClaimed: Int = 0,
     val totalGoldSpentOnUpgrades: Int = 0,

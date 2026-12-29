@@ -84,7 +84,7 @@ fun RunSummaryCard(
                         modifier = Modifier.size(16.dp),
                     )
                     Text(
-                        text = if (isTr) "KOŞU ÖZETİ" else "RUN SUMMARY",
+                        text = LocalGameStrings.current.summaryThisRunHeader,
                         style = MaterialTheme.typography.labelMedium,
                         color = accent,
                     )
@@ -96,7 +96,8 @@ fun RunSummaryCard(
                 )
             }
 
-            // Combat stats grid (3 columns x 2 rows)
+            // Combat & progression stats grid (3 columns x 3 rows)
+            val strings = LocalGameStrings.current
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -107,8 +108,8 @@ fun RunSummaryCard(
                     modifier = Modifier.weight(1f),
                 )
                 SummaryMiniCell(
-                    label = if (isTr) "Seviye" else "Level",
-                    value = "${summary.highestLevel}",
+                    label = strings.summaryElites,
+                    value = "${summary.eliteKills}",
                     modifier = Modifier.weight(1f),
                 )
                 SummaryMiniCell(
@@ -123,13 +124,34 @@ fun RunSummaryCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 SummaryMiniCell(
+                    label = if (isTr) "Seviye" else "Level",
+                    value = "${summary.highestLevel}",
+                    modifier = Modifier.weight(1f),
+                )
+                SummaryMiniCell(
+                    label = strings.summaryXpGained,
+                    value = "${summary.xpGained}",
+                    modifier = Modifier.weight(1f),
+                )
+                SummaryMiniCell(
                     label = if (isTr) "Evrim" else "Evolved",
                     value = "${summary.weaponsEvolved}",
                     modifier = Modifier.weight(1f),
                 )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 SummaryMiniCell(
                     label = if (isTr) "Bölge" else "Regions",
                     value = "${summary.regionsCleared}",
+                    modifier = Modifier.weight(1f),
+                )
+                SummaryMiniCell(
+                    label = strings.summaryMasteryXp,
+                    value = if (summary.classMasteryXpGained > 0) "+${summary.classMasteryXpGained}" else "0",
                     modifier = Modifier.weight(1f),
                 )
                 SummaryMiniCell(

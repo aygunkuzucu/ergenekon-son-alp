@@ -248,6 +248,33 @@ fun EndlessOverlay(
                                     }
                                 }
                             }
+                            val nextMilestone = EndlessMilestones.waveRewards.entries.firstOrNull { (wave, _) ->
+                                !bestRecord.claimedMilestones.contains(wave)
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = if (nextMilestone != null) {
+                                        strings.endlessNextMilestoneFormat.format(nextMilestone.key, nextMilestone.value)
+                                    } else {
+                                        strings.endlessAllMilestonesClaimed
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (nextMilestone != null) AntiqueGold else EndlessEmerald,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Text(
+                                text = strings.endlessBossEveryFormat.format(5),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MutedSteel,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                     }
 

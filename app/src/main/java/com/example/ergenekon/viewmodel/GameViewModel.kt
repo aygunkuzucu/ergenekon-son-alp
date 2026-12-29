@@ -190,10 +190,13 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 val summary = RunSummarySnapshot(
                     survivalSeconds = timeSec,
                     totalKills = kills,
+                    eliteKills = engine.runEliteKills,
                     highestLevel = level,
+                    xpGained = engine.experienceSystem.totalXpEarned,
                     bossesDefeated = engine.runBossesDefeated,
                     weaponsEvolved = engine.runEvolvedWeaponIds.size,
                     regionsCleared = engine.runRegionsCleared,
+                    classMasteryXpGained = runMasteryXpEarnedInRun,
                     runGoldEarned = runTotalGoldEarned,
                     achievementGoldAvailableOrClaimed = updatedRecord.meta.achievementGoldClaimed + unclaimedAchGold,
                     totalGoldSpentOnUpgrades = updatedRecord.meta.totalGoldSpent,
@@ -459,10 +462,13 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 val summary = RunSummarySnapshot(
                     survivalSeconds = engine.elapsedSeconds.toInt(),
                     totalKills = engine.kills,
+                    eliteKills = engine.runEliteKills,
                     highestLevel = engine.experienceSystem.level,
+                    xpGained = engine.experienceSystem.totalXpEarned,
                     bossesDefeated = engine.runBossesDefeated,
                     weaponsEvolved = engine.runEvolvedWeaponIds.size,
                     regionsCleared = engine.runRegionsCleared,
+                    classMasteryXpGained = runMasteryXpEarnedInRun,
                     runGoldEarned = runTotalGoldEarned,
                     achievementGoldAvailableOrClaimed = finalRecord.meta.achievementGoldClaimed + unclaimedAchGold,
                     totalGoldSpentOnUpgrades = finalRecord.meta.totalGoldSpent,
@@ -944,6 +950,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 runSummary = null,
                 trialResult = null,
                 endlessSummary = null,
+                masteryTrialResult = null,
+                activeMasteryTrialProgress = null,
+                lastRunMasteryXp = 0,
                 lastStandUsed = false,
             )
         }
@@ -988,6 +997,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 runSummary = null,
                 trialResult = null,
                 endlessSummary = null,
+                masteryTrialResult = null,
+                activeTrialProgress = null,
+                activeMasteryTrialProgress = null,
+                lastRunMasteryXp = 0,
                 lastStandUsed = false,
             )
         }
@@ -1036,6 +1049,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 endlessSummary = null,
                 activeTrialProgress = null,
                 activeMasteryTrialProgress = engine.currentMasteryTrialProgressSnapshot(),
+                lastRunMasteryXp = 0,
                 lastStandUsed = false,
                 classSkillHud = engine.classSkillHudSnapshot(),
             )
@@ -1166,6 +1180,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun proceedToNextStage() {
+        if (engine.phase != GamePhase.STAGE_CLEAR || engine.gameMode != GameMode.CAMPAIGN) return
         soundEngine.playButton()
         hudSyncAccumulator = 0f
         mapChestToastTimer = 0f
@@ -1193,6 +1208,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun replayFinalRegion() {
+        if (engine.phase == GamePhase.PLAYING) return
         startGame(RegionId.ERLIKIN_TAHTI)
     }
 
@@ -1260,6 +1276,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         lastClearedStageInRun = -1
         committedBestiaryInRun = BestiaryStats()
         runNewlyUnlockedRelics.clear()
+        runMasteryXpEarnedInRun = 0
+        runAlreadyFinalized = false
         pendingEquippedGear = committedEquippedGear
         syncPermanentModifiers(_uiState.value.saveRecord.meta)
         engine.setEquippedGear(committedEquippedGear)
@@ -1269,11 +1287,16 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 mapChestToast = null,
                 clearedStageItems = emptyList(),
+                clearedStageGold = 0,
+                clearedStageWasFirstClear = false,
                 isCampaignFinalVictory = false,
+                isNewBestTime = false,
+                isNewBestKills = false,
                 pendingStageItemCount = 0,
                 ownedItemIds = committedOwnedIds,
                 equippedGear = committedEquippedGear,
                 runSummary = null,
+                lastRunMasteryXp = 0,
                 gameMode = GameMode.CAMPAIGN,
                 trialResult = null,
                 endlessSummary = null,

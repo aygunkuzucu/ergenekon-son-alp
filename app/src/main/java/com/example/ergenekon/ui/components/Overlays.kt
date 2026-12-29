@@ -345,6 +345,7 @@ fun MainMenuOverlay(
                 }
 
                 val selectedRegion = RegionCatalog.get(state.selectedRegionId)
+                val clearedRegionsCount = state.completedRegionIds.size
                 OutlinedButton(
                     onClick = onOpenRegions,
                     shape = RoundedCornerShape(6.dp),
@@ -362,9 +363,11 @@ fun MainMenuOverlay(
                     )
                     Spacer(modifier = Modifier.size(8.dp))
                     Text(
-                        text = "${strings.regionsButton} • ${selectedRegion.displayName(strings.language)}",
+                        text = "${strings.regionsButton} ($clearedRegionsCount/${RegionCatalog.regions.size}) • ${selectedRegion.displayName(strings.language)}",
                         style = MaterialTheme.typography.labelLarge,
                         color = Color(selectedRegion.palette.runeAccentHex),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
 
@@ -400,6 +403,11 @@ fun MainMenuOverlay(
                 }
 
                 val isTrMenu = strings.language == AppLanguage.TR
+                val unclaimedAchievementsCount = remember(state.meta, state.completedRegionIds) {
+                    com.example.ergenekon.meta.MetaProgressionEngine
+                        .evaluateAchievements(state.meta, state.completedRegionIds)
+                        .count { it.status == com.example.ergenekon.meta.AchievementStatus.COMPLETED_UNCLAIMED }
+                }
                 OutlinedButton(
                     onClick = onOpenHallOfAncestors,
                     shape = RoundedCornerShape(6.dp),
@@ -420,7 +428,25 @@ fun MainMenuOverlay(
                         text = if (isTrMenu) "ATALAR SALONU" else "HALL OF ANCESTORS",
                         style = MaterialTheme.typography.labelLarge,
                         color = AntiqueGold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
+                    if (unclaimedAchievementsCount > 0) {
+                        Spacer(modifier = Modifier.size(8.dp))
+                        Surface(
+                            shape = RoundedCornerShape(4.dp),
+                            color = AntiqueGold,
+                            modifier = Modifier.testTag("menu_hall_claim_badge"),
+                        ) {
+                            Text(
+                                text = "+$unclaimedAchievementsCount",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = AbyssNight,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                            )
+                        }
+                    }
                 }
 
                 // Phase 12: Ancestors' Trials & Endless Survival mode entries
@@ -1009,8 +1035,18 @@ fun PauseOverlay(
     onRestart: () -> Unit,
     onMainMenu: () -> Unit,
     onSoundToggle: () -> Unit,
+    onLanguageSelect: (AppLanguage) -> Unit = {},
 ) {
     val strings = LocalGameStrings.current
+    val modeLabel = when (state.gameMode) {
+        com.example.ergenekon.engine.modes.GameMode.ENDLESS -> strings.pauseModeEndlessFormat.format(state.endlessHud.currentWave)
+        com.example.ergenekon.engine.modes.GameMode.TRIAL -> strings.pauseModeTrialLabel
+        com.example.ergenekon.engine.modes.GameMode.MASTERY_TRIAL -> strings.pauseModeMasteryTrialLabel
+        com.example.ergenekon.engine.modes.GameMode.CAMPAIGN -> {
+            val reg = RegionCatalog.get(state.selectedRegionId)
+            strings.pauseModeCampaignFormat.format(reg.stageNumber, reg.displayName(strings.language))
+        }
+    }
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -1034,6 +1070,22 @@ fun PauseOverlay(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                Surface(
+                    shape = RoundedCornerShape(4.dp),
+                    color = AbyssNight.copy(alpha = 0.78f),
+                    border = BorderStroke(1.dp, TurquoiseGlow.copy(alpha = 0.65f)),
+                    modifier = Modifier.testTag("pause_mode_badge"),
+                ) {
+                    Text(
+                        text = modeLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TurquoiseGlow,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
+                }
+
                 Text(
                     text = strings.pausedTitle,
                     style = MaterialTheme.typography.displayMedium,
@@ -1104,6 +1156,11 @@ fun PauseOverlay(
                         .testTag("pause_sound_button"),
                 )
 
+                LanguageSelectorPanel(
+                    selected = state.language,
+                    onSelect = onLanguageSelect,
+                )
+
                 Spacer(modifier = Modifier.height(2.dp))
 
                 Button(
@@ -1171,6 +1228,7 @@ fun GameOverOverlay(
     state: GameUiState,
     onRestart: () -> Unit,
     onMainMenu: () -> Unit,
+    onOpenHallOfAncestors: () -> Unit = {},
 ) {
     val strings = LocalGameStrings.current
     Box(
@@ -1318,6 +1376,26 @@ fun GameOverOverlay(
                     Text(
                         strings.restartButton,
                         style = MaterialTheme.typography.titleLarge,
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = onOpenHallOfAncestors,
+                    shape = RoundedCornerShape(6.dp),
+                    border = BorderStroke(1.2.dp, AntiqueGold.copy(alpha = 0.85f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("gameover_hall_button"),
+                ) {
+                    Icon(Icons.Outlined.AccountBalance, contentDescription = null, tint = AntiqueGold)
+                    Spacer(Modifier.size(8.dp))
+                    Text(
+                        text = strings.hallOfAncestorsButton,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = AntiqueGold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
 

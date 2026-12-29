@@ -140,11 +140,33 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    // Clear stale input and request keyboard focus when transitioning phases
+    fun closeAllSubOverlays() {
+        showGearOverlay = false
+        showBestiaryOverlay = false
+        showRegionsOverlay = false
+        showHallOverlay = false
+        showTrialsOverlay = false
+        showEndlessOverlay = false
+        showClassSelectOverlay = false
+    }
+
+    // Clear stale input, auto-close incompatible sub-overlays, and request focus on PLAYING
     LaunchedEffect(state.phase) {
         if (state.phase == GamePhase.PLAYING) {
+            closeAllSubOverlays()
             runCatching { focusRequester.requestFocus() }
         } else {
+            if (state.phase != GamePhase.MAIN_MENU) {
+                showGearOverlay = false
+                showBestiaryOverlay = false
+                showRegionsOverlay = false
+                showTrialsOverlay = false
+                showEndlessOverlay = false
+                showClassSelectOverlay = false
+                if (state.phase != GamePhase.STAGE_CLEAR && state.phase != GamePhase.GAME_OVER) {
+                    showHallOverlay = false
+                }
+            }
             pressedKeys.clear()
             joystickX = 0f
             joystickY = 0f
@@ -225,64 +247,37 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
                     state = state,
                     atlas = atlas,
                     onPlayClick = {
-                        showGearOverlay = false
-                        showBestiaryOverlay = false
-                        showRegionsOverlay = false
-                        showHallOverlay = false
+                        closeAllSubOverlays()
                         viewModel.startGame(state.selectedRegionId)
                     },
                     onSoundToggle = { viewModel.toggleSound() },
                     onLanguageSelect = { viewModel.setLanguage(it) },
                     onOpenGear = {
-                        showBestiaryOverlay = false
-                        showRegionsOverlay = false
-                        showHallOverlay = false
+                        closeAllSubOverlays()
                         showGearOverlay = true
                     },
                     onOpenBestiary = {
-                        showGearOverlay = false
-                        showRegionsOverlay = false
-                        showHallOverlay = false
+                        closeAllSubOverlays()
                         showBestiaryOverlay = true
                     },
                     onOpenRegions = {
-                        showGearOverlay = false
-                        showBestiaryOverlay = false
-                        showHallOverlay = false
+                        closeAllSubOverlays()
                         showRegionsOverlay = true
                     },
                     onOpenHallOfAncestors = {
-                        showGearOverlay = false
-                        showBestiaryOverlay = false
-                        showRegionsOverlay = false
-                        showTrialsOverlay = false
-                        showEndlessOverlay = false
+                        closeAllSubOverlays()
                         showHallOverlay = true
                     },
                     onOpenTrials = {
-                        showGearOverlay = false
-                        showBestiaryOverlay = false
-                        showRegionsOverlay = false
-                        showHallOverlay = false
-                        showEndlessOverlay = false
+                        closeAllSubOverlays()
                         showTrialsOverlay = true
                     },
                     onOpenEndless = {
-                        showGearOverlay = false
-                        showBestiaryOverlay = false
-                        showRegionsOverlay = false
-                        showHallOverlay = false
-                        showTrialsOverlay = false
-                        showClassSelectOverlay = false
+                        closeAllSubOverlays()
                         showEndlessOverlay = true
                     },
                     onOpenClasses = {
-                        showGearOverlay = false
-                        showBestiaryOverlay = false
-                        showRegionsOverlay = false
-                        showHallOverlay = false
-                        showTrialsOverlay = false
-                        showEndlessOverlay = false
+                        closeAllSubOverlays()
                         showClassSelectOverlay = true
                     },
                 )
@@ -503,6 +498,7 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
                     onRestart = { viewModel.restartCurrentMode() },
                     onMainMenu = { viewModel.returnToMenu() },
                     onSoundToggle = { viewModel.toggleSound() },
+                    onLanguageSelect = { viewModel.setLanguage(it) },
                 )
             }
 
@@ -510,8 +506,23 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
                 GameOverOverlay(
                     state = state,
                     onRestart = { viewModel.restartCurrentMode() },
-                    onMainMenu = { viewModel.returnToMenu() },
+                    onMainMenu = {
+                        showHallOverlay = false
+                        viewModel.returnToMenu()
+                    },
+                    onOpenHallOfAncestors = { showHallOverlay = true },
                 )
+                if (showHallOverlay) {
+                    HallOfAncestorsOverlay(
+                        meta = state.meta,
+                        gold = state.gold,
+                        completedRegionIds = state.completedRegionIds,
+                        onPurchaseTalent = { viewModel.purchaseTalent(it) },
+                        onToggleRelicEquip = { viewModel.toggleRelicEquip(it) },
+                        onClaimAchievement = { viewModel.claimAchievement(it) },
+                        onClose = { showHallOverlay = false },
+                    )
+                }
             }
         }
     }

@@ -67,6 +67,7 @@ class ExperienceSystem(
     var pendingLevelUps: Int = 0
     var xpGainMultiplier: Float = 1f
     var permanentXpBonusPct: Float = 0f
+    var totalXpEarned: Int = 0
 
     fun reset() {
         level = 1
@@ -74,6 +75,7 @@ class ExperienceSystem(
         xpToNextLevel = computeThreshold(1)
         pendingLevelUps = 0
         xpGainMultiplier = 1f
+        totalXpEarned = 0
     }
 
     fun computeThreshold(lvl: Int): Int {
@@ -151,6 +153,7 @@ class ExperienceSystem(
         val safePermPct = if (permanentXpBonusPct.isFinite()) permanentXpBonusPct.coerceIn(0f, 0.21f) else 0f
         val safeMult = (safeTempMult + safePermPct).coerceIn(1f, 1.75f)
         val scaledAmount = if (safeMult > 1f) (amount * safeMult).roundToInt().coerceAtLeast(amount) else amount
+        totalXpEarned = (totalXpEarned.toLong() + scaledAmount).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
         currentXp += scaledAmount
         while (currentXp >= xpToNextLevel) {
             currentXp -= xpToNextLevel

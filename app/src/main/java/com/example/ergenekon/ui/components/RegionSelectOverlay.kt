@@ -60,8 +60,8 @@ import com.example.ui.theme.SlateBlue
 import com.example.ui.theme.TurquoiseGlow
 
 /**
- * Dark-fantasy Region Select modal showing all 4 ancient Turkic regions,
- * their unlock status, difficulty threat stars, unique boss, and first-clear rewards.
+ * Dark-fantasy Region Select modal showing all 8 ancient Turkic regions,
+ * campaign progress, next objective, unlock status, difficulty stars, unique boss, and first-clear rewards.
  */
 @Composable
 fun RegionSelectOverlay(
@@ -161,6 +161,76 @@ fun RegionSelectOverlay(
                     }
                 }
 
+                // Campaign Completion Progress & Next Objective banner
+                val totalRegions = RegionCatalog.regions.size
+                val clearedCount = RegionCatalog.regions.count { completedRegionIds.contains(it.id.code) }
+                val progressFraction = if (totalRegions > 0) (clearedCount.toFloat() / totalRegions).coerceIn(0f, 1f) else 0f
+                val nextObjectiveRegion = RegionCatalog.regions.firstOrNull {
+                    RegionCatalog.isRegionUnlocked(it.id, unlockedRegionIds) && !completedRegionIds.contains(it.id.code)
+                }
+                val progAccent = if (clearedCount >= totalRegions) Color(0xFF4ADE80) else AntiqueGold
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = AbyssNight.copy(alpha = 0.72f),
+                    border = BorderStroke(1.dp, progAccent.copy(alpha = 0.75f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("regions_campaign_progress"),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = strings.campaignProgressFormat.format(clearedCount, totalRegions),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = progAccent,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = "${(progressFraction * 100f).toInt()}%",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = ParchmentWhite,
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .background(ElevatedStone, RoundedCornerShape(3.dp)),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(progressFraction)
+                                    .height(6.dp)
+                                    .background(progAccent, RoundedCornerShape(3.dp)),
+                            )
+                        }
+                        Text(
+                            text = if (nextObjectiveRegion != null) {
+                                strings.campaignNextObjectiveFormat.format(
+                                    nextObjectiveRegion.stageNumber,
+                                    nextObjectiveRegion.displayName(strings.language),
+                                )
+                            } else {
+                                strings.campaignCompleteObjective
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (nextObjectiveRegion != null) TurquoiseGlow else Color(0xFF4ADE80),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+
                 // Optional Region Curse toggle (non-permanent challenge modifier)
                 val isTr = strings.language == AppLanguage.TR
                 val previewCurse = RegionCurseCatalog.forRegion(selectedRegionId)
@@ -229,6 +299,7 @@ fun RegionSelectOverlay(
                         val isCompleted = completedRegionIds.contains(region.id.code)
                         val isRewardClaimed = claimedFirstClearIds.contains(region.id.code)
                         val isSelected = selectedRegionId == region.id
+                        val isNextObjective = nextObjectiveRegion?.id == region.id
 
                         RegionCard(
                             region = region,
@@ -236,6 +307,7 @@ fun RegionSelectOverlay(
                             isCompleted = isCompleted,
                             isRewardClaimed = isRewardClaimed,
                             isSelected = isSelected,
+                            isNextObjective = isNextObjective,
                             onEnter = {
                                 if (isUnlocked) onSelectAndEnter(region.id)
                             },
@@ -273,6 +345,7 @@ private fun RegionCard(
     isCompleted: Boolean,
     isRewardClaimed: Boolean,
     isSelected: Boolean,
+    isNextObjective: Boolean = false,
     onEnter: () -> Unit,
 ) {
     val strings = LocalGameStrings.current
@@ -283,6 +356,7 @@ private fun RegionCard(
     val borderColor = when {
         !isUnlocked -> BronzeBorder.copy(alpha = 0.35f)
         isSelected -> AntiqueGold
+        isNextObjective -> TurquoiseGlow
         isCompleted -> statusGreen.copy(alpha = 0.85f)
         else -> accent.copy(alpha = 0.85f)
     }
@@ -290,6 +364,7 @@ private fun RegionCard(
     val statusText = when {
         !isUnlocked -> strings.regionLockedLabel
         isCompleted -> strings.regionCompletedLabel
+        isNextObjective -> strings.campaignNextObjectiveTag
         else -> strings.regionUnlockedLabel
     }
 
