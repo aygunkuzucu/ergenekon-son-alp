@@ -58,9 +58,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -72,10 +76,12 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.ergenekon.i18n.LocalGameStrings
@@ -1036,8 +1042,10 @@ fun PauseOverlay(
     onMainMenu: () -> Unit,
     onSoundToggle: () -> Unit,
     onLanguageSelect: (AppLanguage) -> Unit = {},
+    debugDiagnosticsProvider: (() -> String)? = null,
 ) {
     val strings = LocalGameStrings.current
+    var showDebugDiagnostics by remember { mutableStateOf(false) }
     val modeLabel = when (state.gameMode) {
         com.example.ergenekon.engine.modes.GameMode.ENDLESS -> strings.pauseModeEndlessFormat.format(state.endlessHud.currentWave)
         com.example.ergenekon.engine.modes.GameMode.TRIAL -> strings.pauseModeTrialLabel
@@ -1214,6 +1222,43 @@ fun PauseOverlay(
                         style = MaterialTheme.typography.titleMedium,
                         color = MutedSteel,
                     )
+                }
+
+                if (debugDiagnosticsProvider != null) {
+                    TextButton(
+                        onClick = { showDebugDiagnostics = !showDebugDiagnostics },
+                        modifier = Modifier.testTag("pause_debug_diag_toggle"),
+                    ) {
+                        Text(
+                            text = if (showDebugDiagnostics) "HIDE DIAGNOSTICS" else "DEBUG DIAGNOSTICS",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TurquoiseGlow.copy(alpha = 0.8f),
+                        )
+                    }
+                    if (showDebugDiagnostics) {
+                        val report = remember(showDebugDiagnostics, state.elapsedSeconds) {
+                            debugDiagnosticsProvider()
+                        }
+                        Surface(
+                            color = AbyssNight.copy(alpha = 0.92f),
+                            shape = RoundedCornerShape(6.dp),
+                            border = BorderStroke(1.dp, TurquoiseGlow.copy(alpha = 0.4f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("pause_debug_diag_panel"),
+                        ) {
+                            Text(
+                                text = report,
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 10.sp,
+                                    lineHeight = 13.sp,
+                                ),
+                                color = ParchmentWhite.copy(alpha = 0.9f),
+                                modifier = Modifier.padding(8.dp),
+                            )
+                        }
+                    }
                 }
             }
         }

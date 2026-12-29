@@ -69,6 +69,14 @@ class SoftwareAudioMixer(
         private set
     var flushGeneration: Int = 0
         private set
+    var partialWriteCount: Int = 0
+        private set
+    var zeroWriteRetryCount: Int = 0
+        private set
+    var errorWriteCount: Int = 0
+        private set
+    var droppedSoundCount: Int = 0
+        private set
 
     fun hasActiveVoices(): Boolean {
         for (i in voices.indices) {
@@ -101,7 +109,10 @@ class SoftwareAudioMixer(
         volume: Float,
         priority: SoundPriority = SoundPriority.NORMAL,
     ): Boolean {
-        if (pcm.isEmpty() || !volume.isFinite() || volume <= 0f) return false
+        if (pcm.isEmpty() || !volume.isFinite() || volume <= 0f) {
+            droppedSoundCount++
+            return false
+        }
 
         var freeSlot: ActiveVoice? = null
         var victim: ActiveVoice = voices[0]
@@ -122,8 +133,10 @@ class SoftwareAudioMixer(
             freeSlot
         } else {
             if (priority.level < victim.priority.level) {
+                droppedSoundCount++
                 return false
             }
+            droppedSoundCount++
             victim
         }
 
@@ -207,12 +220,16 @@ class SoftwareAudioMixer(
             return WriteStepResult.IDLE
         }
         if (written < 0) {
+            errorWriteCount++
+            droppedSoundCount++
             flushPendingOnly()
             return WriteStepResult.ERROR_DROPPED
         }
         if (written == 0) {
             zeroWriteCount++
+            zeroWriteRetryCount++
             return if (zeroWriteCount >= maxZeroWriteRetries) {
+                droppedSoundCount++
                 flushPendingOnly()
                 WriteStepResult.ZERO_RETRY_EXHAUSTED
             } else {
@@ -228,6 +245,7 @@ class SoftwareAudioMixer(
             pendingOffset = 0
             return WriteStepResult.WROTE_COMPLETE
         }
+        partialWriteCount++
         return WriteStepResult.WROTE_PARTIAL
     }
 
@@ -256,6 +274,9 @@ class SoftwareAudioMixer(
     fun flushPendingAndVoices() {
         flushGeneration++
         for (i in voices.indices) {
+            if (voices[i].active) {
+                droppedSoundCount++
+            }
             voices[i].clear()
         }
         pendingOffset = 0

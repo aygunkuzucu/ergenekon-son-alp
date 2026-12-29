@@ -5,7 +5,10 @@ import androidx.lifecycle.AndroidViewModel
 import com.example.ergenekon.audio.SoundEngine
 import com.example.ergenekon.config.GameConfig
 import com.example.ergenekon.data.SaveRepository
+import com.example.ergenekon.engine.FrameTimeStats
 import com.example.ergenekon.engine.GameEngine
+import com.example.ergenekon.engine.PoolUsageSnapshot
+import com.example.ergenekon.engine.RuntimeDiagnosticsSnapshot
 import com.example.ergenekon.engine.classes.ClassMasteryProgress
 import com.example.ergenekon.engine.classes.HeroClassId
 import com.example.ergenekon.engine.classes.LegendarySkillModId
@@ -52,7 +55,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private val soundEngine = SoundEngine(
         initialEnabled = initialRecord.soundEnabled,
         initialMusicEnabled = false,
+        context = application.applicationContext,
     )
+    private val frameTimeStats = FrameTimeStats()
 
     val engine: GameEngine = GameEngine(soundEngine)
 
@@ -1447,6 +1452,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     fun onFrame(rawDt: Float) {
         if (!rawDt.isFinite() || rawDt <= 0f) return
         val dt = rawDt.coerceAtMost(GameConfig.MAX_DELTA_SECONDS)
+        if (engine.phase == GamePhase.PLAYING) {
+            frameTimeStats.recordFrameSeconds(rawDt)
+        }
         engine.step(dt)
         if (engine.phase == GamePhase.PLAYING) {
             if (mapChestToastTimer > 0f) {
@@ -1542,6 +1550,27 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
     }
+
+    /**
+     * On-demand diagnostic snapshot for debug builds (never called per frame).
+     */
+    fun getRuntimeDiagnosticsSnapshot(): RuntimeDiagnosticsSnapshot = RuntimeDiagnosticsSnapshot(
+        audio = soundEngine.diagnosticsSnapshot(),
+        enemies = PoolUsageSnapshot(engine.enemyPool.activeCount, engine.enemyPool.capacity),
+        gems = PoolUsageSnapshot(engine.gemPool.activeCount, engine.gemPool.capacity),
+        particles = PoolUsageSnapshot(engine.particlePool.activeCount, engine.particlePool.capacity),
+        damageTexts = PoolUsageSnapshot(engine.damageTextPool.activeCount, engine.damageTextPool.capacity),
+        impactRings = PoolUsageSnapshot(engine.impactRingPool.activeCount, engine.impactRingPool.capacity),
+        projectiles = PoolUsageSnapshot(engine.weaponManager.projectilePool.activeCount, engine.weaponManager.projectilePool.capacity),
+        lightnings = PoolUsageSnapshot(engine.weaponManager.lightningPool.activeCount, engine.weaponManager.lightningPool.capacity),
+        shockwaves = PoolUsageSnapshot(engine.weaponManager.shockwavePool.activeCount, engine.weaponManager.shockwavePool.capacity),
+        spectralChains = PoolUsageSnapshot(engine.weaponManager.spectralChainPool.activeCount, engine.weaponManager.spectralChainPool.capacity),
+        chests = PoolUsageSnapshot(engine.weaponManager.chestPool.activeCount, engine.weaponManager.chestPool.capacity),
+        mapChests = PoolUsageSnapshot(engine.mapChestSystem.pool.activeCount, engine.mapChestSystem.pool.capacity),
+        lastFrameMs = frameTimeStats.lastFrameMs,
+        avgFrameMs = frameTimeStats.avgFrameMs,
+        worstFrameMs = frameTimeStats.worstFrameMs,
+    )
 
     override fun onCleared() {
         soundEngine.release()

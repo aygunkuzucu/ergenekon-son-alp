@@ -35,6 +35,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import com.example.BuildConfig
 import com.example.ergenekon.i18n.GameStrings
 import com.example.ergenekon.i18n.LocalGameStrings
 import com.example.ergenekon.model.GamePhase
@@ -499,6 +500,11 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
                     onMainMenu = { viewModel.returnToMenu() },
                     onSoundToggle = { viewModel.toggleSound() },
                     onLanguageSelect = { viewModel.setLanguage(it) },
+                    debugDiagnosticsProvider = if (BuildConfig.DEBUG) {
+                        { viewModel.getRuntimeDiagnosticsSnapshot().toCompactReport() }
+                    } else {
+                        null
+                    },
                 )
             }
 
