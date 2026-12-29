@@ -1233,10 +1233,7 @@ class GameEngine(
         particlePool.releaseAll()
         damageTextPool.releaseAll()
         impactRingPool.releaseAll()
-        weaponManager.projectilePool.releaseAll()
-        weaponManager.lightningPool.releaseAll()
-        weaponManager.shockwavePool.releaseAll()
-        weaponManager.spectralChainPool.releaseAll()
+        weaponManager.releaseVisualsOnly()
 
         player.x = 0f
         player.y = 0f
@@ -1256,9 +1253,43 @@ class GameEngine(
         return true
     }
 
+    /**
+     * Obtains a slot from [enemyPool] for a boss. If the pool is completely saturated
+     * during high-density Endless or campaign waves, evicts the farthest non-boss
+     * regular enemy (falling back to any non-boss enemy) so a boss milestone is
+     * never silently dropped.
+     */
+    private fun obtainBossEntity(): EnemyEntity? {
+        enemyPool.obtain()?.let { return it }
+        val active = enemyPool.active
+        var fallbackIdx = -1
+        var fallbackDistSq = -1f
+        var bestIdx = -1
+        var bestDistSq = -1f
+        for (i in active.indices) {
+            val e = active[i]
+            if (!e.active || e.isBoss) continue
+            val dx = e.x - player.x
+            val dy = e.y - player.y
+            val distSq = dx * dx + dy * dy
+            if (distSq > fallbackDistSq) {
+                fallbackDistSq = distSq
+                fallbackIdx = i
+            }
+            if (!e.isElite && distSq > bestDistSq) {
+                bestDistSq = distSq
+                bestIdx = i
+            }
+        }
+        val evictIdx = if (bestIdx >= 0) bestIdx else fallbackIdx
+        if (evictIdx < 0) return null
+        enemyPool.releaseAtActiveIndex(evictIdx)
+        return enemyPool.obtain()
+    }
+
     fun spawnStageBoss() {
         if (bossSpawned || stageClearPending || bossController.isEncounterActive) return
-        val boss = enemyPool.obtain() ?: return
+        val boss = obtainBossEntity() ?: return
         val stageDef = currentStageDef
         val angle = kotlin.math.PI.toFloat() * 1.5f
         val dist = 340f
@@ -1289,7 +1320,7 @@ class GameEngine(
 
     fun spawnEndlessMilestoneBoss(regionId: RegionId) {
         if (bossSpawned || stageClearPending || bossController.isEncounterActive) return
-        val boss = enemyPool.obtain() ?: return
+        val boss = obtainBossEntity() ?: return
         val stageDef = StageCatalog.forStage(regionId.stageNumber)
         val angle = kotlin.math.PI.toFloat() * 1.5f
         val dist = 340f
@@ -1995,6 +2026,7 @@ class GameEngine(
         classAbilityController.clearActiveEffectsOnTransition()
         regionCurseSystem.clear(player)
         pendingBlessingChoices = emptyList()
+        pendingChestReward = null
         phase = GamePhase.GAME_OVER
         soundEngine.setMusicContext(inBattle = false)
         if (!gameOverDispatched) {

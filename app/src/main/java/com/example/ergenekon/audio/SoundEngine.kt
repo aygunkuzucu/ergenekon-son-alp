@@ -84,11 +84,13 @@ class SoundEngine(
     private val sampleRate = 22050
 
     // Single shared software mixer state (guarded by mixLock)
+    @Suppress("PLATFORM_CLASS_MAPPED_TO_KOTLIN")
     private val mixLock = Object()
-    private val voices = Array(MAX_ACTIVE_VOICES) { ActiveVoice() }
-    private val accumBuffer = IntArray(CHUNK_SAMPLES)
-    private val mixBuffer = ShortArray(CHUNK_SAMPLES)
-    private var voiceSeq = 0L
+    private val mixer = SoftwareAudioMixer(
+        maxVoices = MAX_ACTIVE_VOICES,
+        chunkSamples = CHUNK_SAMPLES,
+        maxZeroWriteRetries = MAX_ZERO_WRITE_RETRIES,
+    )
     private var mixerStarted = false
     private var mixerThread: Thread? = null
     private var needsPauseFlush = false
@@ -113,38 +115,38 @@ class SoundEngine(
     }
 
     // Lazily cached synthesized PCM clips (no AudioTrack per clip)
-    private val slashClip by lazy { SoundClip(generateSlash(), volume = 0.30f) }
-    private val hitClip by lazy { SoundClip(generateHit(), volume = 0.28f) }
-    private val critHitClip by lazy { SoundClip(generateCritHit(), volume = 0.36f) }
-    private val killClip by lazy { SoundClip(generateKill(), volume = 0.28f) }
-    private val xpClip by lazy { SoundClip(generateXpChime(), volume = 0.22f) }
-    private val hurtClip by lazy { SoundClip(generateHurt(), volume = 0.38f) }
-    private val levelUpClip by lazy { SoundClip(generateLevelUpHorn(), volume = 0.38f) }
-    private val buttonClip by lazy { SoundClip(generateButtonClick(), volume = 0.22f) }
-    private val arrowLaunchClip by lazy { SoundClip(generateArrowLaunch(), volume = 0.24f) }
-    private val arrowImpactClip by lazy { SoundClip(generateArrowImpact(), volume = 0.22f) }
-    private val lightningClip by lazy { SoundClip(generateLightning(), volume = 0.30f) }
-    private val spectralClip by lazy { SoundClip(generateSpectralChain(), volume = 0.24f) }
-    private val axeImpactClip by lazy { SoundClip(generateAxeImpact(), volume = 0.34f) }
-    private val chestOpenClip by lazy { SoundClip(generateChestOpen(), volume = 0.36f) }
-    private val evolutionClip by lazy { SoundClip(generateEvolutionFanfare(), volume = 0.42f) }
-    private val comboClip by lazy { SoundClip(generateComboMilestone(), volume = 0.38f) }
-    private val bossHornClip by lazy { SoundClip(generateBossHorn(), volume = 0.48f) }
-    private val bossChargeWarnClip by lazy { SoundClip(generateBossChargeWarn(), volume = 0.36f) }
-    private val bossChargeImpactClip by lazy { SoundClip(generateBossChargeImpact(), volume = 0.44f) }
-    private val bossShockwaveClip by lazy { SoundClip(generateBossShockwave(), volume = 0.46f) }
-    private val bossPounceClip by lazy { SoundClip(generateBossPounce(), volume = 0.40f) }
-    private val bossPhaseShiftClip by lazy { SoundClip(generateBossPhaseShift(), volume = 0.48f) }
-    private val bossDefeatClip by lazy { SoundClip(generateBossDefeat(), volume = 0.50f) }
-    private val stageClearClip by lazy { SoundClip(generateStageClearFanfare(), volume = 0.44f) }
-    private val shieldStrikeClip by lazy { SoundClip(generateShieldStrike(), volume = 0.42f) }
-    private val eagleShotClip by lazy { SoundClip(generateEagleShot(), volume = 0.36f) }
-    private val spiritCircleClip by lazy { SoundClip(generateSpiritCircle(), volume = 0.34f) }
-    private val bloodRushClip by lazy { SoundClip(generateBloodRush(), volume = 0.38f) }
-    private val warriorHeavyHitClip by lazy { SoundClip(generateWarriorHeavyHit(), volume = 0.34f) }
-    private val shamanShieldClip by lazy { SoundClip(generateShamanShield(), volume = 0.34f) }
-    private val berserkerRageClip by lazy { SoundClip(generateBerserkerRage(), volume = 0.40f) }
-    private val berserkerStrikeClip by lazy { SoundClip(generateBerserkerStrike(), volume = 0.32f) }
+    private val slashClip by lazy { SoundClip(generateSlash(), volume = 0.30f, priority = SoundPriority.NORMAL) }
+    private val hitClip by lazy { SoundClip(generateHit(), volume = 0.28f, priority = SoundPriority.LOW) }
+    private val critHitClip by lazy { SoundClip(generateCritHit(), volume = 0.36f, priority = SoundPriority.NORMAL) }
+    private val killClip by lazy { SoundClip(generateKill(), volume = 0.28f, priority = SoundPriority.NORMAL) }
+    private val xpClip by lazy { SoundClip(generateXpChime(), volume = 0.22f, priority = SoundPriority.LOW) }
+    private val hurtClip by lazy { SoundClip(generateHurt(), volume = 0.38f, priority = SoundPriority.HIGH) }
+    private val levelUpClip by lazy { SoundClip(generateLevelUpHorn(), volume = 0.38f, priority = SoundPriority.CRITICAL) }
+    private val buttonClip by lazy { SoundClip(generateButtonClick(), volume = 0.22f, priority = SoundPriority.NORMAL) }
+    private val arrowLaunchClip by lazy { SoundClip(generateArrowLaunch(), volume = 0.24f, priority = SoundPriority.NORMAL) }
+    private val arrowImpactClip by lazy { SoundClip(generateArrowImpact(), volume = 0.22f, priority = SoundPriority.LOW) }
+    private val lightningClip by lazy { SoundClip(generateLightning(), volume = 0.30f, priority = SoundPriority.NORMAL) }
+    private val spectralClip by lazy { SoundClip(generateSpectralChain(), volume = 0.24f, priority = SoundPriority.NORMAL) }
+    private val axeImpactClip by lazy { SoundClip(generateAxeImpact(), volume = 0.34f, priority = SoundPriority.NORMAL) }
+    private val chestOpenClip by lazy { SoundClip(generateChestOpen(), volume = 0.36f, priority = SoundPriority.HIGH) }
+    private val evolutionClip by lazy { SoundClip(generateEvolutionFanfare(), volume = 0.42f, priority = SoundPriority.CRITICAL) }
+    private val comboClip by lazy { SoundClip(generateComboMilestone(), volume = 0.38f, priority = SoundPriority.HIGH) }
+    private val bossHornClip by lazy { SoundClip(generateBossHorn(), volume = 0.48f, priority = SoundPriority.CRITICAL) }
+    private val bossChargeWarnClip by lazy { SoundClip(generateBossChargeWarn(), volume = 0.36f, priority = SoundPriority.HIGH) }
+    private val bossChargeImpactClip by lazy { SoundClip(generateBossChargeImpact(), volume = 0.44f, priority = SoundPriority.HIGH) }
+    private val bossShockwaveClip by lazy { SoundClip(generateBossShockwave(), volume = 0.46f, priority = SoundPriority.HIGH) }
+    private val bossPounceClip by lazy { SoundClip(generateBossPounce(), volume = 0.40f, priority = SoundPriority.HIGH) }
+    private val bossPhaseShiftClip by lazy { SoundClip(generateBossPhaseShift(), volume = 0.48f, priority = SoundPriority.CRITICAL) }
+    private val bossDefeatClip by lazy { SoundClip(generateBossDefeat(), volume = 0.50f, priority = SoundPriority.CRITICAL) }
+    private val stageClearClip by lazy { SoundClip(generateStageClearFanfare(), volume = 0.44f, priority = SoundPriority.CRITICAL) }
+    private val shieldStrikeClip by lazy { SoundClip(generateShieldStrike(), volume = 0.42f, priority = SoundPriority.HIGH) }
+    private val eagleShotClip by lazy { SoundClip(generateEagleShot(), volume = 0.36f, priority = SoundPriority.HIGH) }
+    private val spiritCircleClip by lazy { SoundClip(generateSpiritCircle(), volume = 0.34f, priority = SoundPriority.HIGH) }
+    private val bloodRushClip by lazy { SoundClip(generateBloodRush(), volume = 0.38f, priority = SoundPriority.HIGH) }
+    private val warriorHeavyHitClip by lazy { SoundClip(generateWarriorHeavyHit(), volume = 0.34f, priority = SoundPriority.NORMAL) }
+    private val shamanShieldClip by lazy { SoundClip(generateShamanShield(), volume = 0.34f, priority = SoundPriority.HIGH) }
+    private val berserkerRageClip by lazy { SoundClip(generateBerserkerRage(), volume = 0.40f, priority = SoundPriority.HIGH) }
+    private val berserkerStrikeClip by lazy { SoundClip(generateBerserkerStrike(), volume = 0.32f, priority = SoundPriority.NORMAL) }
 
     @Volatile private var lastXpPlayNs = 0L
     @Volatile private var lastHitPlayNs = 0L
@@ -332,21 +334,25 @@ class SoundEngine(
     override fun pause() {
         isPaused.set(true)
         synchronized(mixLock) {
-            clearVoicesLocked()
+            mixer.flushPendingAndVoices()
             needsPauseFlush = true
             mixLock.notifyAll()
         }
     }
 
     override fun resume() {
+        if (isReleased.get()) return
         isPaused.set(false)
+        synchronized(mixLock) {
+            mixLock.notifyAll()
+        }
     }
 
     override fun release() {
         if (!isReleased.compareAndSet(false, true)) return
         isPaused.set(true)
         synchronized(mixLock) {
-            clearVoicesLocked()
+            mixer.flushPendingAndVoices()
             needsPauseFlush = true
             mixLock.notifyAll()
         }
@@ -369,26 +375,10 @@ class SoundEngine(
         if (!canPlay()) return
         synchronized(mixLock) {
             if (!canPlay()) return
-            var slot: ActiveVoice? = null
-            var oldest: ActiveVoice = voices[0]
-            for (i in voices.indices) {
-                val v = voices[i]
-                if (!v.active) {
-                    slot = v
-                    break
-                }
-                if (v.startSeq < oldest.startSeq) {
-                    oldest = v
-                }
+            if (mixer.enqueue(clip.pcm, clip.volume, clip.priority)) {
+                ensureMixerStartedLocked()
+                mixLock.notifyAll()
             }
-            val target = slot ?: oldest
-            target.pcm = clip.pcm
-            target.position = 0
-            target.volume = clip.volume
-            target.startSeq = ++voiceSeq
-            target.active = true
-            ensureMixerStartedLocked()
-            mixLock.notifyAll()
         }
     }
 
@@ -406,24 +396,14 @@ class SoundEngine(
         }
     }
 
-    private fun hasActiveVoicesLocked(): Boolean {
-        for (i in voices.indices) {
-            if (voices[i].active) return true
-        }
-        return false
-    }
-
-    private fun clearVoicesLocked() {
-        for (i in voices.indices) {
-            voices[i].clear()
-        }
-    }
-
     private fun mixerLoop() {
         try {
             while (!isReleased.get()) {
                 var shouldPauseFlush = false
                 var hasData = false
+                var writeGen = 0
+                var writeOffset = 0
+                var writeRemaining = 0
 
                 synchronized(mixLock) {
                     while (!isReleased.get()) {
@@ -432,13 +412,20 @@ class SoundEngine(
                             shouldPauseFlush = true
                             break
                         }
-                        if (isPaused.get() || !isEnabled || !hasActiveVoicesLocked()) {
+                        if (isPaused.get() || !isEnabled ||
+                            (!mixer.hasPendingSamples() && !mixer.hasActiveVoices())
+                        ) {
                             shouldPauseFlush = true
                             if (audioTrack != null) break
                             runCatching { mixLock.wait() }
                             continue
                         }
-                        hasData = mixChunkLocked()
+                        if (mixer.mixNextChunkIfNeeded()) {
+                            hasData = true
+                            writeGen = mixer.snapshotFlushGeneration()
+                            writeOffset = mixer.snapshotPendingOffset()
+                            writeRemaining = mixer.snapshotPendingRemaining()
+                        }
                         break
                     }
                 }
@@ -450,7 +437,8 @@ class SoundEngine(
                     synchronized(mixLock) {
                         while (!isReleased.get() &&
                             !needsPauseFlush &&
-                            (isPaused.get() || !isEnabled || !hasActiveVoicesLocked())
+                            (isPaused.get() || !isEnabled ||
+                                (!mixer.hasPendingSamples() && !mixer.hasActiveVoices()))
                         ) {
                             runCatching { mixLock.wait() }
                         }
@@ -458,73 +446,71 @@ class SoundEngine(
                     continue
                 }
 
+                if (shouldPauseFlush) {
+                    pauseAndFlushTrack()
+                }
+
                 if (hasData) {
                     val track = ensureAudioTrack()
                     if (track == null) {
-                        // Drop queued audio gently if AudioTrack is temporarily unavailable
+                        // Drop queued audio gently and sleep briefly until retry backoff expires
                         synchronized(mixLock) {
-                            clearVoicesLocked()
+                            mixer.flushPendingAndVoices()
+                            val waitMs = ((nextTrackRetryNs - System.nanoTime()) / 1_000_000L)
+                                .coerceIn(10L, TRACK_BACKOFF_WAIT_MAX_MS)
+                            if (!isReleased.get() && !needsPauseFlush) {
+                                runCatching { mixLock.wait(waitMs) }
+                            }
                         }
                         continue
                     }
-                    runCatching {
+
+                    val mixBuf = mixer.internalMixBuffer()
+                    val written = runCatching {
                         if (track.playState != AudioTrack.PLAYSTATE_PLAYING) {
                             track.play()
                         }
-                        val written = track.write(mixBuffer, 0, CHUNK_SAMPLES, AudioTrack.WRITE_BLOCKING)
-                        if (written < 0) {
-                            releaseAudioTrack()
-                            nextTrackRetryNs = System.nanoTime() + TRACK_RETRY_BACKOFF_NS
+                        track.write(mixBuf, writeOffset, writeRemaining, AudioTrack.WRITE_BLOCKING)
+                    }.getOrElse {
+                        AudioTrack.ERROR_INVALID_OPERATION
+                    }
+
+                    var waitForRetryMs = 0L
+                    var shouldResetTrack = false
+                    synchronized(mixLock) {
+                        when (mixer.commitWriteResult(writeGen, writeRemaining, written)) {
+                            WriteStepResult.RETRY_ZERO -> {
+                                waitForRetryMs = ZERO_WRITE_WAIT_MS
+                            }
+                            WriteStepResult.ZERO_RETRY_EXHAUSTED,
+                            WriteStepResult.ERROR_DROPPED,
+                            -> {
+                                mixer.flushPendingAndVoices()
+                                shouldResetTrack = true
+                            }
+                            WriteStepResult.WROTE_PARTIAL,
+                            WriteStepResult.WROTE_COMPLETE,
+                            WriteStepResult.STALE_FLUSH_IGNORED,
+                            WriteStepResult.IDLE,
+                            -> Unit
                         }
-                    }.onFailure {
+                    }
+
+                    if (shouldResetTrack) {
                         releaseAudioTrack()
                         nextTrackRetryNs = System.nanoTime() + TRACK_RETRY_BACKOFF_NS
+                    } else if (waitForRetryMs > 0L) {
+                        synchronized(mixLock) {
+                            if (!isReleased.get() && !needsPauseFlush && !isPaused.get()) {
+                                runCatching { mixLock.wait(waitForRetryMs) }
+                            }
+                        }
                     }
                 }
             }
         } finally {
             releaseAudioTrack()
         }
-    }
-
-    private fun mixChunkLocked(): Boolean {
-        var anyActive = false
-        for (i in 0 until CHUNK_SAMPLES) {
-            accumBuffer[i] = 0
-        }
-        for (vIdx in voices.indices) {
-            val v = voices[vIdx]
-            if (!v.active) continue
-            val pcm = v.pcm
-            if (pcm == null || v.position >= pcm.size) {
-                v.clear()
-                continue
-            }
-            anyActive = true
-            val vol = v.volume
-            var pos = v.position
-            val remaining = pcm.size - pos
-            val count = if (remaining < CHUNK_SAMPLES) remaining else CHUNK_SAMPLES
-            for (i in 0 until count) {
-                accumBuffer[i] += (pcm[pos + i] * vol).toInt()
-            }
-            pos += count
-            if (pos >= pcm.size) {
-                v.clear()
-            } else {
-                v.position = pos
-            }
-        }
-        if (!anyActive) return false
-        for (i in 0 until CHUNK_SAMPLES) {
-            val sample = accumBuffer[i]
-            mixBuffer[i] = when {
-                sample > Short.MAX_VALUE -> Short.MAX_VALUE
-                sample < Short.MIN_VALUE -> Short.MIN_VALUE
-                else -> sample.toShort()
-            }
-        }
-        return true
     }
 
     private fun ensureAudioTrack(): AudioTrack? {
@@ -596,23 +582,8 @@ class SoundEngine(
     private class SoundClip(
         val pcm: ShortArray,
         val volume: Float,
+        val priority: SoundPriority,
     )
-
-    private class ActiveVoice {
-        var pcm: ShortArray? = null
-        var position: Int = 0
-        var volume: Float = 1f
-        var startSeq: Long = 0L
-        var active: Boolean = false
-
-        fun clear() {
-            pcm = null
-            position = 0
-            volume = 1f
-            startSeq = 0L
-            active = false
-        }
-    }
 
     // --- Existing synthesized retro PCM waveforms preserved verbatim ---
 
@@ -1083,8 +1054,11 @@ class SoundEngine(
     }
 
     companion object {
-        private const val MAX_ACTIVE_VOICES = 8
-        private const val CHUNK_SAMPLES = 512
+        private const val MAX_ACTIVE_VOICES = SoftwareAudioMixer.DEFAULT_MAX_VOICES
+        private const val CHUNK_SAMPLES = SoftwareAudioMixer.DEFAULT_CHUNK_SAMPLES
+        private const val MAX_ZERO_WRITE_RETRIES = SoftwareAudioMixer.DEFAULT_MAX_ZERO_WRITE_RETRIES
+        private const val ZERO_WRITE_WAIT_MS = 2L
+        private const val TRACK_BACKOFF_WAIT_MAX_MS = 250L
         private const val DEFAULT_MIN_BUFFER_BYTES = 4096
         private const val TRACK_RETRY_BACKOFF_NS = 1_000_000_000L
 
