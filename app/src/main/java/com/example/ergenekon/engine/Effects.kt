@@ -52,6 +52,20 @@ class Particle : Poolable {
 }
 
 /**
+ * Visual style for pooled floating combat popups so players can distinguish
+ * normal hits, crits, blocked/shield-absorbed hits, immunity, healing, and overhealing.
+ */
+enum class DamageTextStyle {
+    NORMAL,
+    CRIT,
+    BLOCKED,
+    IMMUNE,
+    HEAL,
+    OVERHEAL,
+    STATUS,
+}
+
+/**
  * Pooled floating combat damage number.
  */
 class DamageText : Poolable {
@@ -66,6 +80,7 @@ class DamageText : Poolable {
     var age: Float = 0f
     var lifetime: Float = 0.55f
     var isCritical: Boolean = false
+    var style: DamageTextStyle = DamageTextStyle.NORMAL
     var color: Color = Color(0xFFF2C94C)
 
     fun init(
@@ -75,15 +90,28 @@ class DamageText : Poolable {
         tint: Color,
         crit: Boolean = false,
         random: Random = Random.Default,
+        textStyle: DamageTextStyle = if (crit) DamageTextStyle.CRIT else DamageTextStyle.NORMAL,
     ) {
         x = spawnX + (random.nextFloat() * 14f - 7f)
         y = spawnY - 10f
-        vy = if (crit) -68f else -46f
+        style = textStyle
+        vy = when (textStyle) {
+            DamageTextStyle.CRIT -> -72f
+            DamageTextStyle.STATUS -> -62f
+            DamageTextStyle.HEAL, DamageTextStyle.OVERHEAL -> -42f
+            DamageTextStyle.IMMUNE, DamageTextStyle.BLOCKED -> -38f
+            DamageTextStyle.NORMAL -> -46f
+        }
         text = valueText
         age = 0f
-        lifetime = if (crit) 0.7f else 0.52f
+        lifetime = when (textStyle) {
+            DamageTextStyle.CRIT, DamageTextStyle.STATUS -> 0.72f
+            DamageTextStyle.BLOCKED, DamageTextStyle.IMMUNE -> 0.62f
+            DamageTextStyle.HEAL, DamageTextStyle.OVERHEAL -> 0.68f
+            DamageTextStyle.NORMAL -> 0.52f
+        }
         color = tint
-        isCritical = crit
+        isCritical = crit || textStyle == DamageTextStyle.CRIT
     }
 
     val alpha: Float get() = (1f - age / lifetime).coerceIn(0f, 1f)
@@ -96,6 +124,7 @@ class DamageText : Poolable {
         age = 0f
         lifetime = 0.55f
         isCritical = false
+        style = DamageTextStyle.NORMAL
     }
 }
 

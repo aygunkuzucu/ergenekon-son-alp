@@ -252,6 +252,10 @@ data class GameStrings(
     val masteryTrialObjectiveProgressFormat: String,
     val masteryTrialTimeLimitFormat: String,
     val masteryTrialRemainingTimeFormat: String,
+    val classStyleWarrior: String,
+    val classStyleArcher: String,
+    val classStyleShaman: String,
+    val classStyleBerserker: String,
 ) {
     fun formatLevelReached(level: Int): String = levelReachedFormat.format(level)
     fun formatOwnedCount(owned: Int, total: Int): String = ownedCountFormat.format(owned, total)
@@ -652,6 +656,10 @@ data class GameStrings(
             masteryTrialObjectiveProgressFormat = "%d / %d",
             masteryTrialTimeLimitFormat = "LIMIT %ds",
             masteryTrialRemainingTimeFormat = "%ds",
+            classStyleWarrior = "Heavy Sword • Guard & Counter",
+            classStyleArcher = "War Bow • Focus Crit & Pierce",
+            classStyleShaman = "Spirit Staff • Ward & Healing",
+            classStyleBerserker = "Twin Blades • Fast Rend & Rage",
         )
 
         val TURKISH = GameStrings(
@@ -882,6 +890,10 @@ data class GameStrings(
             masteryTrialObjectiveProgressFormat = "%d / %d",
             masteryTrialTimeLimitFormat = "SÜRE %dsn",
             masteryTrialRemainingTimeFormat = "%dsn",
+            classStyleWarrior = "Ağır Kılıç • Savunma & Karşı Darbe",
+            classStyleArcher = "Savaş Yayı • Odak Kritik & Delme",
+            classStyleShaman = "Ruh Asası • Kalkan & Şifa",
+            classStyleBerserker = "Çift Bıçak • Hızlı Yırtış & Öfke",
         )
 
         fun forLanguage(language: AppLanguage): GameStrings = when (language) {

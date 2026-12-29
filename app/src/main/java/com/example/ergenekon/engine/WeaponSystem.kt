@@ -1,11 +1,12 @@
 package com.example.ergenekon.engine
 
 import com.example.ergenekon.config.GameConfig
+import com.example.ergenekon.engine.classes.HeroClassId
 import kotlin.math.atan2
 import kotlin.math.hypot
 
 /**
- * Pooled sweeping sabre (kilij) slash arc emitted by the WeaponSystem.
+ * Pooled sweeping sabre / class-signature attack arc emitted by the WeaponSystem.
  * Reuses its hitEnemyIds HashSet across swings to eliminate per-attack allocations.
  */
 class SlashEffect : Poolable {
@@ -22,6 +23,8 @@ class SlashEffect : Poolable {
     var age: Float = 0f
     var duration: Float = GameConfig.WEAPON_SLASH_DURATION
     var swingDirection: Int = 1 // Alternates forehand / backhand
+    var attackStyle: HeroClassId = HeroClassId.WARRIOR
+    var isHeavyCleave: Boolean = false
     val hitEnemyIds: HashSet<Int> = HashSet(16)
 
     val progress: Float get() = if (duration > 0f) (age / duration).coerceIn(0f, 1f) else 1f
@@ -35,6 +38,8 @@ class SlashEffect : Poolable {
         slashDamage: Float,
         slashDuration: Float,
         direction: Int,
+        style: HeroClassId = HeroClassId.WARRIOR,
+        heavyCleave: Boolean = style == HeroClassId.WARRIOR,
     ) {
         x = originX
         y = originY
@@ -45,6 +50,8 @@ class SlashEffect : Poolable {
         age = 0f
         duration = slashDuration.coerceAtLeast(0.01f)
         swingDirection = direction
+        attackStyle = style
+        isHeavyCleave = heavyCleave
         hitEnemyIds.clear()
     }
 
@@ -53,13 +60,18 @@ class SlashEffect : Poolable {
         y = 0f
         angle = 0f
         age = 0f
+        attackStyle = HeroClassId.WARRIOR
+        isHeavyCleave = false
         hitEnemyIds.clear()
     }
 }
 
 /**
- * Automatic curved sabre (Kilij) weapon system for ALP.
- * Aims toward the nearest enemy in range (or facing direction) and swings on a cooldown timer.
+ * Automatic class-styled primary weapon system for ALP.
+ * Warrior swings a slower, wider heavy sword cleave with ground shock feel.
+ * Archer fires a crisp bow-draw/release strike arc.
+ * Shaman channels a mystic spirit-wave pulse.
+ * Berserker unleashes fast, aggressive rending slashes.
  * Uses ObjectPool<SlashEffect> so attacks produce zero heap allocations.
  */
 class WeaponSystem {
@@ -67,6 +79,7 @@ class WeaponSystem {
     var cooldown: Float = GameConfig.WEAPON_BASE_COOLDOWN
     var range: Float = GameConfig.WEAPON_BASE_RANGE
     var arcWidth: Float = GameConfig.WEAPON_ARC_RADIANS
+    var activeClassStyle: HeroClassId = HeroClassId.WARRIOR
 
     private var timer: Float = 0.25f
     private var swingToggle: Int = 1
@@ -78,6 +91,7 @@ class WeaponSystem {
         cooldown = GameConfig.WEAPON_BASE_COOLDOWN
         range = GameConfig.WEAPON_BASE_RANGE
         arcWidth = GameConfig.WEAPON_ARC_RADIANS
+        activeClassStyle = HeroClassId.WARRIOR
         timer = 0.25f
         swingToggle = 1
         slashPool.releaseAll()
@@ -114,18 +128,50 @@ class WeaponSystem {
 
         val slash = slashPool.obtain() ?: return
         val targetAngle = findTargetAngle(player, enemies)
+        val style = activeClassStyle
+        val styleDuration = when (style) {
+            HeroClassId.WARRIOR -> GameConfig.WEAPON_SLASH_DURATION * 1.28f
+            HeroClassId.ARCHER -> GameConfig.WEAPON_SLASH_DURATION * 0.90f
+            HeroClassId.SHAMAN -> GameConfig.WEAPON_SLASH_DURATION * 1.18f
+            HeroClassId.BERSERKER -> GameConfig.WEAPON_SLASH_DURATION * 0.78f
+        }
+        val styleRange = when (style) {
+            HeroClassId.WARRIOR -> range * 1.08f
+            HeroClassId.ARCHER -> range * 1.05f
+            HeroClassId.SHAMAN -> range * 1.04f
+            HeroClassId.BERSERKER -> range * 0.96f
+        }
+        val styleArc = when (style) {
+            HeroClassId.WARRIOR -> (arcWidth * 1.14f).coerceAtMost(2.55f)
+            HeroClassId.ARCHER -> (arcWidth * 0.72f).coerceAtLeast(1.05f)
+            HeroClassId.SHAMAN -> (arcWidth * 1.22f).coerceAtMost(2.75f)
+            HeroClassId.BERSERKER -> (arcWidth * 1.02f).coerceAtMost(2.35f)
+        }
+        val cooldownFactor = when (style) {
+            HeroClassId.WARRIOR -> 1.08f
+            HeroClassId.ARCHER -> 0.98f
+            HeroClassId.SHAMAN -> 1.04f
+            HeroClassId.BERSERKER -> 0.86f
+        }
+
         slash.init(
             originX = player.x,
             originY = player.y,
             slashAngle = targetAngle,
-            slashRange = range,
-            slashArc = arcWidth,
+            slashRange = styleRange,
+            slashArc = styleArc,
             slashDamage = baseDamage,
-            slashDuration = GameConfig.WEAPON_SLASH_DURATION,
+            slashDuration = styleDuration,
             direction = swingToggle,
+            style = style,
+            heavyCleave = style == HeroClassId.WARRIOR,
         )
+        player.attackAnimDuration = styleDuration
+        player.attackAnimTimer = styleDuration
+        player.attackAnimAngle = targetAngle
+        player.attackAnimSwingDir = swingToggle
         swingToggle = -swingToggle
-        timer = cooldown.coerceAtLeast(GameConfig.WEAPON_MIN_COOLDOWN)
+        timer = (cooldown * cooldownFactor).coerceAtLeast(GameConfig.WEAPON_MIN_COOLDOWN)
         onSlashTriggered()
     }
 

@@ -3,6 +3,7 @@ package com.example.ergenekon.engine.classes
 import androidx.compose.ui.graphics.Color
 import com.example.ergenekon.config.GameConfig
 import com.example.ergenekon.engine.DamageText
+import com.example.ergenekon.engine.DamageTextStyle
 import com.example.ergenekon.engine.EffectsHelper
 import com.example.ergenekon.engine.EnemyEntity
 import com.example.ergenekon.engine.ExperienceSystem
@@ -93,11 +94,39 @@ class ClassAbilityController(
     private var bloodTrailTimer: Float = 0f
     private val rushHitIds = HashSet<Int>(24)
 
+    // Phase 16: Zero-alloc Shaman SPIRIT_ECHO secondary pulse visual
+    var spiritEchoPending: Boolean = false
+        private set
+    private var spiritEchoTimer: Float = 0f
+    var spiritEchoX: Float = 0f
+        private set
+    var spiritEchoY: Float = 0f
+        private set
+    var spiritEchoRadius: Float = 175f
+        private set
+    var spiritEchoFlashTimer: Float = 0f
+        private set
+
+    // Phase 16: Zero-alloc Berserker Blood Rush dash trail & Blood Trail ground marks
+    val bloodRushTrailX = FloatArray(4)
+    val bloodRushTrailY = FloatArray(4)
+    val bloodRushTrailActive = BooleanArray(4)
+    private var bloodRushTrailSampleTimer: Float = 0f
+    private var bloodRushTrailWriteIdx: Int = 0
+    val bloodTrailMarkX = FloatArray(4)
+    val bloodTrailMarkY = FloatArray(4)
+    val bloodTrailMarkLife = FloatArray(4)
+    private var bloodTrailMarkWriteIdx: Int = 0
+
     // Phase 14 temporary Legendary Skill Mod buff timers
     var ancestralWallTimer: Float = 0f
         private set
     var windStepTimer: Float = 0f
         private set
+    // Phase 16: Unmistakable Berserker Final Surge / Raging Heart state flags
+    var finalSurgeActiveTimer: Float = 0f
+        private set
+    private var wasBerserkerLowHpSurge: Boolean = false
 
     // Passives
     var warriorEliteStacks: Int = 0
@@ -106,6 +135,7 @@ class ClassAbilityController(
         private set
 
     private var archerFocusTargetId: Int = -1
+    val focusedTargetId: Int get() = if (activeClassId == HeroClassId.ARCHER) archerFocusTargetId else -1
     var archerFocusStacks: Int = 0
         private set
 
@@ -119,6 +149,8 @@ class ClassAbilityController(
     var bossIgnoreDamage: ((EnemyEntity) -> Boolean)? = null
     var bossShieldAbsorb: ((EnemyEntity, Float) -> Float)? = null
     var onPlaySkillSound: ((ClassSkillId) -> Unit)? = null
+    var onPlayShamanShieldSound: (() -> Unit)? = null
+    var onPlayBerserkerRageSound: (() -> Unit)? = null
     var globalDamageSupplier: (() -> Float)? = null
     var regenMultiplierSupplier: (() -> Float)? = null
     // Phase 14 Mastery Trial telemetry hooks
@@ -126,6 +158,11 @@ class ClassAbilityController(
     var onHealthRestored: ((Float) -> Unit)? = null
     var onLowHpDamage: ((Float) -> Unit)? = null
     private var currentPlayerHpRatioForTelemetry: Float = 1f
+
+    val isRagingHeartActive: Boolean
+        get() = activeClassId == HeroClassId.BERSERKER &&
+            activeLegendaryMod == LegendarySkillModId.RAGING_HEART &&
+            currentPlayerHpRatioForTelemetry <= 0.30f
 
     val isAnySkillActive: Boolean
         get() = eagleArrowActive || spiritCircleActive || bloodRushActive || flankArrowActive[0] || flankArrowActive[1]
@@ -163,6 +200,18 @@ class ClassAbilityController(
         rushHitIds.clear()
         ancestralWallTimer = 0f
         windStepTimer = 0f
+        spiritEchoPending = false
+        spiritEchoTimer = 0f
+        spiritEchoFlashTimer = 0f
+        finalSurgeActiveTimer = 0f
+        wasBerserkerLowHpSurge = false
+        for (i in 0 until 4) {
+            bloodRushTrailActive[i] = false
+            bloodTrailMarkLife[i] = 0f
+        }
+        bloodRushTrailSampleTimer = 0f
+        bloodRushTrailWriteIdx = 0
+        bloodTrailMarkWriteIdx = 0
         warriorEliteStacks = 0
         warriorEliteArmorBonus = 0f
         archerFocusTargetId = -1
@@ -181,12 +230,21 @@ class ClassAbilityController(
         flankHitIds[1].clear()
         spiritCircleActive = false
         spiritCircleLife = 0f
+        spiritEchoPending = false
+        spiritEchoTimer = 0f
+        spiritEchoFlashTimer = 0f
         bloodRushActive = false
         bloodRushLife = 0f
         bloodTrailTimer = 0f
         rushHitIds.clear()
         ancestralWallTimer = 0f
         windStepTimer = 0f
+        finalSurgeActiveTimer = 0f
+        wasBerserkerLowHpSurge = false
+        for (i in 0 until 4) {
+            bloodRushTrailActive[i] = false
+            bloodTrailMarkLife[i] = 0f
+        }
     }
 
     fun onEliteDefeated(player: PlayerEntity) {
@@ -204,6 +262,9 @@ class ClassAbilityController(
         } else if (activeClassId == HeroClassId.BERSERKER) {
             if (activeLegendaryMod == LegendarySkillModId.FINAL_SURGE && cooldownRemaining > 0f) {
                 cooldownRemaining = (cooldownRemaining * 0.70f).coerceAtLeast(0f)
+                finalSurgeActiveTimer = 1.4f
+                player.finalSurgeFlashTimer = 1.4f
+                onPlayBerserkerRageSound?.invoke()
             }
         }
     }
@@ -244,7 +305,7 @@ class ClassAbilityController(
         damageTextPool: ObjectPool<DamageText>,
     ) {
         if (activeClassId != HeroClassId.SHAMAN) return
-        if (shamanHealCooldown > 0f || !player.isAlive() || player.hp >= player.maxHp) return
+        if (shamanHealCooldown > 0f || !player.isAlive()) return
         if (random.nextFloat() >= HeroClassCaps.SHAMAN_HEAL_CHANCE) return
 
         val regenMult = (regenMultiplierSupplier?.invoke() ?: 1f).coerceIn(0.25f, 1f)
@@ -252,17 +313,41 @@ class ClassAbilityController(
             .coerceAtLeast(1f)
         val before = player.hp
         player.hp = (player.hp + healAmt).coerceAtMost(player.maxHp)
-        val actualGain = player.hp - before
-        if (actualGain > 0f) onHealthRestored?.invoke(actualGain)
+        val actualGain = (player.hp - before).coerceAtLeast(0f)
         shamanHealCooldown = HeroClassCaps.SHAMAN_HEAL_COOLDOWN_SEC
-        damageTextPool.obtain()?.init(
-            spawnX = player.x,
-            spawnY = player.y - 26f,
-            valueText = "+${healAmt.roundToInt()}",
-            tint = COLOR_SHAMAN,
-            crit = false,
-            random = random,
-        )
+        if (actualGain >= healAmt - 0.5f) {
+            onHealthRestored?.invoke(actualGain)
+            damageTextPool.obtain()?.init(
+                spawnX = player.x,
+                spawnY = player.y - 26f,
+                valueText = "+${actualGain.roundToInt()}",
+                tint = COLOR_HEAL,
+                crit = false,
+                random = random,
+                textStyle = DamageTextStyle.HEAL,
+            )
+        } else if (actualGain > 0f) {
+            onHealthRestored?.invoke(actualGain)
+            damageTextPool.obtain()?.init(
+                spawnX = player.x,
+                spawnY = player.y - 26f,
+                valueText = "+${actualGain.roundToInt()} MAX",
+                tint = COLOR_OVERHEAL,
+                crit = false,
+                random = random,
+                textStyle = DamageTextStyle.OVERHEAL,
+            )
+        } else {
+            damageTextPool.obtain()?.init(
+                spawnX = player.x,
+                spawnY = player.y - 26f,
+                valueText = "FULL",
+                tint = COLOR_OVERHEAL,
+                crit = false,
+                random = random,
+                textStyle = DamageTextStyle.OVERHEAL,
+            )
+        }
     }
 
     /**
@@ -299,10 +384,13 @@ class ClassAbilityController(
                     ancestralWallTimer = 3.0f
                     player.classAncestralWallMitigationPct = 0.25f
                 }
-                impactRingPool.obtain()?.init(player.x, player.y, 18f, effectiveRadius, 9f, 0.36f, COLOR_GOLD, true)
+                // Defensive timing window: reduces incoming damage & grants counterattack window on absorb/hit
+                player.warriorGuardWindowTimer = 1.6f
+                player.warriorCounterattackTimer = 2.4f
+                impactRingPool.obtain()?.init(player.x, player.y, 18f, effectiveRadius, 10f, 0.38f, COLOR_GOLD, true)
                 EffectsHelper.burstParticles(
-                    particlePool, player.x, player.y, count = 20,
-                    speedMin = 80f, speedMax = 260f,
+                    particlePool, player.x, player.y, count = 22,
+                    speedMin = 85f, speedMax = 270f,
                     colorA = COLOR_GOLD, colorB = COLOR_ICE, size = 6f, random = random,
                 )
                 applyRadialDamage(
@@ -319,6 +407,15 @@ class ClassAbilityController(
                     impactRingPool = impactRingPool,
                     experienceSystem = experienceSystem,
                     tint = COLOR_GOLD,
+                )
+                damageTextPool.obtain()?.init(
+                    spawnX = player.x,
+                    spawnY = player.y - 30f,
+                    valueText = if (activeLegendaryMod == LegendarySkillModId.ANCESTRAL_WALL) "WALL!" else "GUARD!",
+                    tint = COLOR_GOLD,
+                    crit = false,
+                    random = random,
+                    textStyle = DamageTextStyle.STATUS,
                 )
                 onScreenShake?.invoke(if (activeLegendaryMod == LegendarySkillModId.EARTHQUAKE) 9.5f else 7.5f)
                 onPlaySkillSound?.invoke(skill.id)
@@ -385,9 +482,20 @@ class ClassAbilityController(
                     .coerceIn(10f, maxAllowedShield)
                 player.spiritShieldMaxHp = maxOf(player.spiritShieldMaxHp, shieldGain).coerceAtMost(maxAllowedShield)
                 player.spiritShieldHp = (player.spiritShieldHp + shieldGain).coerceAtMost(maxAllowedShield)
+                player.spiritShieldGainFlashTimer = 0.55f
+                damageTextPool.obtain()?.init(
+                    spawnX = player.x,
+                    spawnY = player.y - 30f,
+                    valueText = if (activeLegendaryMod == LegendarySkillModId.SOUL_BARRIER) "BARRIER +${shieldGain.roundToInt()}" else "SHIELD +${shieldGain.roundToInt()}",
+                    tint = COLOR_SHAMAN,
+                    crit = false,
+                    random = random,
+                    textStyle = DamageTextStyle.STATUS,
+                )
                 impactRingPool.obtain()?.init(player.x, player.y, 20f, spiritCircleRadius, 7f, 0.42f, COLOR_SHAMAN, true)
                 onScreenShake?.invoke(4.0f)
                 onPlaySkillSound?.invoke(skill.id)
+                onPlayShamanShieldSound?.invoke()
                 return true
             }
 
@@ -403,6 +511,12 @@ class ClassAbilityController(
                 bloodRushSpeed = skill.range / skill.durationSec
                 bloodRushDamage = scaledBase * mods.meleeDamageMult
                 bloodTrailTimer = 0.06f
+                bloodRushTrailSampleTimer = 0.02f
+                for (tIdx in 0 until 4) {
+                    bloodRushTrailX[tIdx] = player.x
+                    bloodRushTrailY[tIdx] = player.y
+                    bloodRushTrailActive[tIdx] = false
+                }
                 rushHitIds.clear()
                 player.isDashing = true
                 player.invulnTimer = maxOf(player.invulnTimer, skill.durationSec + 0.08f)
@@ -442,7 +556,36 @@ class ClassAbilityController(
         } else {
             player.classWindStepSpeedBonus = 0f
         }
+        if (finalSurgeActiveTimer > 0f) finalSurgeActiveTimer = (finalSurgeActiveTimer - dt).coerceAtLeast(0f)
+        if (spiritEchoFlashTimer > 0f) spiritEchoFlashTimer = (spiritEchoFlashTimer - dt).coerceAtLeast(0f)
+        for (idx in 0 until 4) {
+            if (bloodTrailMarkLife[idx] > 0f) {
+                bloodTrailMarkLife[idx] = (bloodTrailMarkLife[idx] - dt).coerceAtLeast(0f)
+            }
+        }
         currentPlayerHpRatioForTelemetry = if (player.maxHp > 0f) (player.hp / player.maxHp).coerceIn(0f, 1f) else 1f
+        // Unmistakable Berserker low-HP surge trigger notification (once per crossing into <= 0.35f)
+        if (activeClassId == HeroClassId.BERSERKER && player.isAlive()) {
+            val isLow = currentPlayerHpRatioForTelemetry <= 0.35f
+            if (isLow && !wasBerserkerLowHpSurge) {
+                wasBerserkerLowHpSurge = true
+                finalSurgeActiveTimer = 1.6f
+                player.finalSurgeFlashTimer = 1.6f
+                damageTextPool.obtain()?.init(
+                    spawnX = player.x,
+                    spawnY = player.y - 32f,
+                    valueText = if (activeLegendaryMod == LegendarySkillModId.RAGING_HEART) "RAGE HEART!" else "SURGE!",
+                    tint = COLOR_BERSERKER,
+                    crit = false,
+                    random = random,
+                    textStyle = DamageTextStyle.STATUS,
+                )
+                impactRingPool.obtain()?.init(player.x, player.y, 14f, 72f, 5.5f, 0.34f, COLOR_BERSERKER, true)
+                onPlayBerserkerRageSound?.invoke()
+            } else if (!isLow && currentPlayerHpRatioForTelemetry > 0.42f) {
+                wasBerserkerLowHpSurge = false
+            }
+        }
 
         var kills = 0
         val wall = GameConfig.ARENA_HALF_WIDTH - GameConfig.ARENA_WALL_THICKNESS
@@ -515,6 +658,7 @@ class ClassAbilityController(
             spiritPulseTimer -= dt
             if (spiritPulseTimer <= 0f) {
                 spiritPulseTimer = 0.55f
+                val pulseTint = if (activeLegendaryMod == LegendarySkillModId.ANCESTRAL_FLAME) COLOR_ANCESTRAL_FLAME else COLOR_SHAMAN
                 kills += applyRadialDamage(
                     centerX = spiritCircleX,
                     centerY = spiritCircleY,
@@ -528,21 +672,61 @@ class ClassAbilityController(
                     damageTextPool = damageTextPool,
                     impactRingPool = impactRingPool,
                     experienceSystem = experienceSystem,
-                    tint = COLOR_SHAMAN,
+                    tint = pulseTint,
                 )
-                impactRingPool.obtain()?.init(spiritCircleX, spiritCircleY, 22f, spiritCircleRadius, 4.5f, 0.30f, COLOR_SHAMAN, false)
+                impactRingPool.obtain()?.init(spiritCircleX, spiritCircleY, 22f, spiritCircleRadius, 4.5f, 0.30f, pulseTint, activeLegendaryMod == LegendarySkillModId.ANCESTRAL_FLAME)
+                if (activeLegendaryMod == LegendarySkillModId.SPIRIT_ECHO) {
+                    spiritEchoPending = true
+                    spiritEchoTimer = 0.24f
+                    spiritEchoX = spiritCircleX
+                    spiritEchoY = spiritCircleY
+                    spiritEchoRadius = spiritCircleRadius * 0.92f
+                }
+            }
+            if (spiritEchoPending) {
+                spiritEchoTimer -= dt
+                if (spiritEchoTimer <= 0f) {
+                    spiritEchoPending = false
+                    spiritEchoFlashTimer = 0.32f
+                    kills += applyRadialDamage(
+                        centerX = spiritEchoX,
+                        centerY = spiritEchoY,
+                        radius = spiritEchoRadius,
+                        damage = spiritPulseDamage * 0.40f,
+                        staggerDuration = 0.25f,
+                        knockbackStrength = 40f,
+                        enemyPool = enemyPool,
+                        gemPool = gemPool,
+                        particlePool = particlePool,
+                        damageTextPool = damageTextPool,
+                        impactRingPool = impactRingPool,
+                        experienceSystem = experienceSystem,
+                        tint = COLOR_SHAMAN,
+                    )
+                    impactRingPool.obtain()?.init(spiritEchoX, spiritEchoY, 18f, spiritEchoRadius, 3.5f, 0.28f, COLOR_SHAMAN, false)
+                }
             }
             if (spiritCircleLife <= 0f) {
                 spiritCircleActive = false
+                spiritEchoPending = false
                 player.classSpiritMitigationPct = 0f
             }
         } else {
             player.classSpiritMitigationPct = 0f
+            spiritEchoPending = false
         }
 
         // 3. Berserker Blood Rush forward charge
         if (bloodRushActive) {
             bloodRushLife -= dt
+            bloodRushTrailSampleTimer -= dt
+            if (bloodRushTrailSampleTimer <= 0f) {
+                bloodRushTrailSampleTimer = 0.032f
+                bloodRushTrailX[bloodRushTrailWriteIdx] = player.x
+                bloodRushTrailY[bloodRushTrailWriteIdx] = player.y
+                bloodRushTrailActive[bloodRushTrailWriteIdx] = true
+                bloodRushTrailWriteIdx = (bloodRushTrailWriteIdx + 1) and 3
+            }
             val minX = -GameConfig.ARENA_HALF_WIDTH + GameConfig.ARENA_WALL_THICKNESS + player.radius
             val maxX = GameConfig.ARENA_HALF_WIDTH - GameConfig.ARENA_WALL_THICKNESS - player.radius
             val minY = -GameConfig.ARENA_HALF_HEIGHT + GameConfig.ARENA_WALL_THICKNESS + player.radius
@@ -567,6 +751,10 @@ class ClassAbilityController(
                 bloodTrailTimer -= dt
                 if (bloodTrailTimer <= 0f) {
                     bloodTrailTimer = 0.08f
+                    bloodTrailMarkX[bloodTrailMarkWriteIdx] = player.x
+                    bloodTrailMarkY[bloodTrailMarkWriteIdx] = player.y
+                    bloodTrailMarkLife[bloodTrailMarkWriteIdx] = 0.9f
+                    bloodTrailMarkWriteIdx = (bloodTrailMarkWriteIdx + 1) and 3
                     impactRingPool.obtain()?.init(player.x, player.y, 8f, 76f, 4f, 0.28f, COLOR_BERSERKER, false)
                     kills += applyRadialDamage(
                         centerX = player.x,
@@ -778,7 +966,15 @@ class ClassAbilityController(
         tint: Color,
     ): Boolean {
         if (enemy.isBoss && bossIgnoreDamage?.invoke(enemy) == true) {
-            damageTextPool.obtain()?.init(enemy.x, enemy.y - enemy.radius - 6f, "IMMUNE", tint, false, random)
+            damageTextPool.obtain()?.init(
+                spawnX = enemy.x,
+                spawnY = enemy.y - enemy.radius - 6f,
+                valueText = "IMMUNE",
+                tint = COLOR_SHAMAN,
+                crit = false,
+                random = random,
+                textStyle = DamageTextStyle.IMMUNE,
+            )
             return false
         }
         val finalDmg = if (enemy.isBoss) {
@@ -786,7 +982,21 @@ class ClassAbilityController(
         } else {
             rawDamage
         }
-        if (finalDmg <= 0f || !finalDmg.isFinite()) return false
+        val shieldAbsorbed = enemy.isBoss && finalDmg < rawDamage - 0.5f
+        if (finalDmg <= 0f || !finalDmg.isFinite()) {
+            if (enemy.isBoss) {
+                damageTextPool.obtain()?.init(
+                    spawnX = enemy.x,
+                    spawnY = enemy.y - enemy.radius - 6f,
+                    valueText = "BLOCKED",
+                    tint = COLOR_SHIELD_BLUE,
+                    crit = false,
+                    random = random,
+                    textStyle = DamageTextStyle.BLOCKED,
+                )
+            }
+            return false
+        }
 
         enemy.hp = (enemy.hp - finalDmg).coerceAtLeast(0f)
         if (currentPlayerHpRatioForTelemetry <= 0.40f) {
@@ -794,20 +1004,27 @@ class ClassAbilityController(
         }
         enemy.hitFlashTimer = 0.16f
         if (staggerDuration > 0f && !enemy.isBoss) {
-            enemy.applySlow(0.30f, staggerDuration)
+            val effectiveStagger = if (enemy.isHeavyEnemy) staggerDuration * 0.65f else staggerDuration
+            enemy.applySlow(if (enemy.isHeavyEnemy) 0.22f else 0.30f, effectiveStagger)
         }
         val dist = hypot(kbDirX, kbDirY).coerceAtLeast(0.001f)
-        val kbScale = if (enemy.isBoss) 0.12f else 1.0f
+        val kbScale = when {
+            enemy.isBoss -> 0.12f
+            enemy.isHeavyEnemy -> 0.45f
+            enemy.isElite -> 0.65f
+            else -> 1.0f
+        }
         enemy.knockVx += (kbDirX / dist) * knockbackStrength * kbScale
         enemy.knockVy += (kbDirY / dist) * knockbackStrength * kbScale
 
         damageTextPool.obtain()?.init(
             spawnX = enemy.x,
             spawnY = enemy.y - enemy.radius,
-            valueText = finalDmg.roundToInt().toString(),
-            tint = tint,
-            crit = true,
+            valueText = if (shieldAbsorbed) "${finalDmg.roundToInt()} BLK" else finalDmg.roundToInt().toString(),
+            tint = if (shieldAbsorbed) COLOR_SHIELD_BLUE else tint,
+            crit = !shieldAbsorbed,
             random = random,
+            textStyle = if (shieldAbsorbed) DamageTextStyle.BLOCKED else DamageTextStyle.CRIT,
         )
 
         if (enemy.hp <= 0f) {
@@ -837,6 +1054,10 @@ class ClassAbilityController(
         private val COLOR_GOLD = Color(0xFFF2C94C)
         private val COLOR_ARCHER = Color(0xFF34D399)
         private val COLOR_SHAMAN = Color(0xFF67E8F9)
+        private val COLOR_ANCESTRAL_FLAME = Color(0xFFFB923C)
+        private val COLOR_SHIELD_BLUE = Color(0xFF7DD3FC)
+        private val COLOR_HEAL = Color(0xFF4ADE80)
+        private val COLOR_OVERHEAL = Color(0xFFA7F3D0)
         private val COLOR_BERSERKER = Color(0xFFFF4D6D)
         private val COLOR_ICE = Color(0xFFE2F9FF)
     }

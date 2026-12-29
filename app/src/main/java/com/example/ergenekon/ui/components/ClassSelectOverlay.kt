@@ -43,11 +43,14 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -298,6 +301,36 @@ private fun HeroClassCard(
     val accent = Color(def.id.accentHex)
     val skillAccent = Color(def.id.skillAccentHex)
     val sprites = atlas.heroSprites(def.id)
+    var animFrame by remember(def.id) { mutableIntStateOf(0) }
+    LaunchedEffect(def.id, isSelected, isUnlocked) {
+        if (!isUnlocked) return@LaunchedEffect
+        while (true) {
+            delay(if (isSelected) 320L else 520L)
+            animFrame = (animFrame + 1) % 3
+        }
+    }
+    val previewSprite = when {
+        !isUnlocked -> sprites.idle
+        isSelected && animFrame == 1 -> sprites.walkA
+        isSelected && animFrame == 2 -> sprites.walkB
+        animFrame == 2 -> sprites.walkA
+        else -> sprites.idle
+    }
+    val styleLabel = when (def.id) {
+        HeroClassId.WARRIOR -> strings.classStyleWarrior
+        HeroClassId.ARCHER -> strings.classStyleArcher
+        HeroClassId.SHAMAN -> strings.classStyleShaman
+        HeroClassId.BERSERKER -> strings.classStyleBerserker
+    }
+    val masteryRatio = if (mastery.isMastered) {
+        1f
+    } else {
+        val thresholds = ClassMasterySystem.LEVEL_XP_THRESHOLDS
+        val prevThreshold = if (mastery.level <= 0) 0 else thresholds[(mastery.level - 1).coerceIn(0, thresholds.lastIndex)]
+        val nextThreshold = thresholds[mastery.level.coerceIn(0, thresholds.lastIndex)]
+        val span = (nextThreshold - prevThreshold).coerceAtLeast(1)
+        ((mastery.xp - prevThreshold).toFloat() / span.toFloat()).coerceIn(0f, 1f)
+    }
 
     Surface(
         shape = RoundedCornerShape(8.dp),
@@ -319,18 +352,24 @@ private fun HeroClassCard(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                // Crisp pixel-art portrait
+                // Animated pixel-art portrait preview
                 Box(
                     modifier = Modifier
                         .size(64.dp)
                         .clip(RoundedCornerShape(8.dp))
-                        .background(AbyssNight.copy(alpha = 0.85f))
+                        .background(AbyssNight.copy(alpha = 0.88f))
                         .padding(6.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Canvas(modifier = Modifier.fillMaxSize()) {
+                        if (isSelected) {
+                            drawCircle(
+                                color = accent.copy(alpha = 0.16f),
+                                radius = size.minDimension * 0.48f,
+                            )
+                        }
                         drawImage(
-                            image = sprites.idle,
+                            image = previewSprite,
                             dstOffset = IntOffset.Zero,
                             dstSize = IntSize(size.width.toInt(), size.height.toInt()),
                             filterQuality = FilterQuality.None,
@@ -375,6 +414,16 @@ private fun HeroClassCard(
                         text = def.displayRole(strings.language),
                         style = MaterialTheme.typography.labelSmall,
                         color = ParchmentWhite.copy(alpha = 0.72f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = styleLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = accent.copy(alpha = 0.90f),
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
@@ -385,7 +434,23 @@ private fun HeroClassCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(AbyssNight.copy(alpha = 0.85f)),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(masteryRatio)
+                                .fillMaxHeight()
+                                .background(AntiqueGold),
+                        )
+                    }
                     if (selectedLegendaryMod != null) {
+                        Spacer(modifier = Modifier.height(3.dp))
                         Text(
                             text = strings.masteryTrialActiveModFormat.format(selectedLegendaryMod.displayName(strings.language)),
                             style = MaterialTheme.typography.labelSmall,

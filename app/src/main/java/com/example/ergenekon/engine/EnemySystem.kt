@@ -46,6 +46,13 @@ class EnemyEntity : Poolable {
     var burnDps: Float = 0f
     var burnTickTimer: Float = 0f
 
+    val isHeavyEnemy: Boolean
+        get() = type == EnemyType.GULYABANI ||
+            type == EnemyType.MAGMA_BRUTE ||
+            type == EnemyType.STORM_SENTINEL ||
+            type == EnemyType.ABYSS_GUARD ||
+            type == EnemyType.ERLIKS_CHOSEN
+
     fun applySlow(strength: Float, duration: Float) {
         if (!strength.isFinite() || !duration.isFinite() || duration <= 0f) return
         val effectiveStrength = if (isBoss) strength * DemirKurtConfig.SLOW_RESISTANCE else strength
@@ -377,11 +384,7 @@ class EnemySystem {
             if (e.isBoss) continue
 
             // Heavy brutes & citadel guardians always keep knockback resistance and wider separation
-            val isHeavyBrute = e.type == EnemyType.GULYABANI ||
-                e.type == EnemyType.MAGMA_BRUTE ||
-                e.type == EnemyType.STORM_SENTINEL ||
-                e.type == EnemyType.ABYSS_GUARD ||
-                e.type == EnemyType.ERLIKS_CHOSEN
+            val isHeavyBrute = e.isHeavyEnemy
 
             // Direction toward player
             val dx = safePlayerX - e.x

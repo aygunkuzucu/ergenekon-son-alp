@@ -252,7 +252,11 @@ class GameEngine(
 
     // Pre-allocated callbacks object to avoid allocating every frame inside step()
     private val combatCallbacks = CombatSystem.CombatCallbacks(
-        onEnemyHit = { soundEngine.playHit() },
+        onEnemyHit = {
+            if (activeHeroClassId != HeroClassId.WARRIOR && activeHeroClassId != HeroClassId.BERSERKER) {
+                soundEngine.playHit()
+            }
+        },
         onEnemyKilled = { soundEngine.playKill() },
         onPlayerHurt = {
             blessingSystem.onPlayerDamaged(player)
@@ -279,6 +283,8 @@ class GameEngine(
             soundEngine.playCritHit()
             triggerImpactFlash(COLOR_GOLD, 0.14f)
         },
+        onWarriorHeavyHit = { soundEngine.playWarriorHeavyHit() },
+        onBerserkerStrike = { soundEngine.playBerserkerStrike() },
         onImpactRing = { x, y, fromR, toR, width, life, color, crossFlash ->
             impactRingPool.obtain()?.init(x, y, fromR, toR, width, life, color, crossFlash)
         },
@@ -361,6 +367,8 @@ class GameEngine(
                 ClassSkillId.BLOOD_RUSH -> soundEngine.playBloodRush()
             }
         }
+        classAbilityController.onPlayShamanShieldSound = { soundEngine.playShamanShield() }
+        classAbilityController.onPlayBerserkerRageSound = { soundEngine.playBerserkerRage() }
         hazardSystem.callbacks = object : HazardCallbacks {
             override fun onHazardActivated(kind: HazardKind, x: Float, y: Float, radius: Float) {
                 val color = when (kind) {
@@ -904,6 +912,7 @@ class GameEngine(
         weaponManager.classAreaDamageMult = classModifiers.areaDamageMult
         weaponManager.classEffectDurationMult = classModifiers.effectDurationMult
         weaponManager.classAttackCooldownMult = classModifiers.attackCooldownMult
+        weaponSystem.activeClassStyle = classId
         classAbilityController.configureForClass(classId, activeLegendaryMod)
     }
 
@@ -1097,6 +1106,7 @@ class GameEngine(
         classAbilityController.reset(activeHeroClassId)
         enemySpawner.reset()
         weaponSystem.reset()
+        weaponSystem.activeClassStyle = activeHeroClassId
         weaponManager.reset()
         bossController.reset()
         hazardSystem.reset()
@@ -1343,6 +1353,7 @@ class GameEngine(
         damageTextPool.releaseAll()
         impactRingPool.releaseAll()
         weaponSystem.reset()
+        weaponSystem.activeClassStyle = activeHeroClassId
         weaponManager.releaseVisualsOnly()
         mapChestSystem.releaseVisualsOnly()
         pendingChoices = emptyList()
@@ -1691,9 +1702,13 @@ class GameEngine(
             )
         }
 
-        // 4. Update automatic sword slash weapon
+        // 4. Update automatic class-styled primary weapon attack
         weaponSystem.update(dt, player, enemyPool.active) {
-            soundEngine.playSlash()
+            if (activeHeroClassId == HeroClassId.ARCHER) {
+                soundEngine.playArrowLaunch()
+            } else {
+                soundEngine.playSlash()
+            }
         }
 
         // 5. Resolve combat hits, enemy deaths, XP drops, and contact damage

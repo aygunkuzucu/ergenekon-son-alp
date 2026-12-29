@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import com.example.ergenekon.config.GameConfig
+import com.example.ergenekon.engine.DamageTextStyle
 import com.example.ergenekon.engine.EnemyEntity
 import com.example.ergenekon.engine.GameEngine
 import com.example.ergenekon.engine.SlashEffect
@@ -29,6 +30,8 @@ import com.example.ergenekon.engine.boss.BossPhase
 import com.example.ergenekon.engine.boss.BossProfile
 import com.example.ergenekon.engine.boss.BossZoneKind
 import com.example.ergenekon.engine.boss.DemirKurtConfig
+import com.example.ergenekon.engine.classes.HeroClassId
+import com.example.ergenekon.engine.classes.LegendarySkillModId
 import com.example.ergenekon.engine.hazards.HazardState
 import com.example.ergenekon.engine.weapons.ProjectileKind
 import com.example.ergenekon.engine.weapons.WeaponId
@@ -1710,6 +1713,21 @@ private fun DrawScope.drawEnemies(
             drawRect(COLOR_HP_BG, Offset(bx - 1f, by - 1f), Size(barW + 2f, 6f))
             drawRect(COLOR_HP_FILL, Offset(bx, by), Size(barW * ratio, 4f))
         }
+
+        // Archer Focused Hunt / MARKED_PREY target reticle (zero allocations)
+        if (engine.classAbilityController.focusedTargetId == e.id) {
+            val isMarkedPrey = engine.activeLegendaryMod == LegendarySkillModId.MARKED_PREY
+            val reticleR = e.radius * (if (isMarkedPrey) 1.48f else 1.32f)
+            val pulse = 0.75f + 0.25f * sin(engine.worldTime * 10f)
+            val rColor = (if (isMarkedPrey) COLOR_ELITE_GOLD else Color(0xFF34D399)).copy(alpha = 0.90f * pulse)
+            val cy = e.y + renderOffsetY
+            drawCircle(color = rColor, radius = reticleR, center = Offset(e.x, cy), style = cache.stroke2)
+            val tick = 7f
+            drawLine(rColor, Offset(e.x - reticleR - tick, cy), Offset(e.x - reticleR + 3f, cy), 2.8f, StrokeCap.Round)
+            drawLine(rColor, Offset(e.x + reticleR - 3f, cy), Offset(e.x + reticleR + tick, cy), 2.8f, StrokeCap.Round)
+            drawLine(rColor, Offset(e.x, cy - reticleR - tick), Offset(e.x, cy - reticleR + 3f), 2.8f, StrokeCap.Round)
+            drawLine(rColor, Offset(e.x, cy + reticleR - 3f), Offset(e.x, cy + reticleR + tick), 2.8f, StrokeCap.Round)
+        }
     }
 }
 
@@ -2465,8 +2483,31 @@ private fun DrawScope.drawPlayer(engine: GameEngine, atlas: PixelSpriteAtlas) {
         )
     }
 
-    // Blood Rush crimson dash aura/trail behind Berserker
-    if (engine.classAbilityController.bloodRushActive) {
+    val ctrl = engine.classAbilityController
+
+    // Berserker Blood Trail ground scorch marks (zero allocs)
+    for (i in 0 until 4) {
+        val life = ctrl.bloodTrailMarkLife[i]
+        if (life > 0f) {
+            val a = (life / 0.9f).coerceIn(0f, 1f)
+            val mx = ctrl.bloodTrailMarkX[i]
+            val my = ctrl.bloodTrailMarkY[i]
+            drawCircle(color = Color(0xFF991B1B).copy(alpha = 0.28f * a), radius = 34f, center = Offset(mx, my))
+            drawCircle(color = Color(0xFFFF4D6D).copy(alpha = 0.65f * a), radius = 34f * (0.75f + 0.25f * (1f - a)), center = Offset(mx, my), style = Stroke(width = 2.5f))
+        }
+    }
+
+    // Berserker Blood Rush crimson dash aura & pre-allocated afterimages
+    if (ctrl.bloodRushActive) {
+        for (i in 0 until 4) {
+            if (ctrl.bloodRushTrailActive[i]) {
+                drawCircle(
+                    color = Color(0xFFEF4444).copy(alpha = 0.20f),
+                    radius = 22f,
+                    center = Offset(ctrl.bloodRushTrailX[i], ctrl.bloodRushTrailY[i]),
+                )
+            }
+        }
         drawCircle(
             color = Color(0xFFEF4444).copy(alpha = 0.34f),
             radius = 38f,
@@ -2478,6 +2519,123 @@ private fun DrawScope.drawPlayer(engine: GameEngine, atlas: PixelSpriteAtlas) {
             center = Offset(p.x, p.y + 4f),
             style = Stroke(width = 3f),
         )
+    }
+
+    // Berserker Raging Heart / Final Surge unmistakable low-HP fury ring
+    if (ctrl.isRagingHeartActive || ctrl.finalSurgeActiveTimer > 0f) {
+        val rPulse = 0.72f + 0.28f * sin(engine.worldTime * 16f)
+        drawCircle(
+            color = Color(0xFFE11D48).copy(alpha = 0.20f * rPulse),
+            radius = 44f * rPulse,
+            center = Offset(p.x, p.y + 2f),
+        )
+        drawCircle(
+            color = (if (ctrl.finalSurgeActiveTimer > 0f) COLOR_GOLD else Color(0xFFFF4D6D)).copy(alpha = 0.85f * rPulse),
+            radius = 39f,
+            center = Offset(p.x, p.y + 2f),
+            style = Stroke(width = 3.2f),
+        )
+    }
+
+    // Warrior defensive guard / Ancestral Wall / counterattack window indicator
+    if (p.warriorGuardWindowTimer > 0f || ctrl.ancestralWallTimer > 0f) {
+        val gPulse = 0.78f + 0.22f * sin(engine.worldTime * 9f)
+        val wallActive = ctrl.ancestralWallTimer > 0f
+        drawCircle(
+            color = Color(0xFFF59E0B).copy(alpha = 0.16f * gPulse),
+            radius = if (wallActive) 44f else 38f,
+            center = Offset(p.x, p.y + 2f),
+        )
+        drawCircle(
+            color = (if (wallActive) COLOR_ELITE_GOLD else Color(0xFFFDE047)).copy(alpha = 0.82f * gPulse),
+            radius = if (wallActive) 44f else 38f,
+            center = Offset(p.x, p.y + 2f),
+            style = Stroke(width = if (wallActive) 4f else 2.8f),
+        )
+    } else if (p.warriorCounterattackTimer > 0f) {
+        val cPulse = 0.70f + 0.30f * sin(engine.worldTime * 14f)
+        drawArc(
+            color = COLOR_ELITE_GOLD.copy(alpha = 0.90f * cPulse),
+            startAngle = engine.worldTime * 180f,
+            sweepAngle = 120f,
+            useCenter = false,
+            topLeft = Offset(p.x - 36f, p.y - 34f),
+            size = Size(72f, 72f),
+            style = Stroke(width = 3f, cap = StrokeCap.Round),
+        )
+    }
+
+    // Archer WIND_STEP readable movement streak arcs
+    if (ctrl.windStepTimer > 0f) {
+        val backX = -p.facingX
+        val backY = -p.facingY
+        val wAlpha = (ctrl.windStepTimer / 2.2f).coerceIn(0.35f, 0.95f)
+        val perpX = -backY
+        val perpY = backX
+        drawLine(
+            color = Color(0xFF6EE7B7).copy(alpha = wAlpha),
+            start = Offset(p.x + backX * 12f + perpX * 12f, p.y + backY * 12f + perpY * 12f),
+            end = Offset(p.x + backX * 42f + perpX * 16f, p.y + backY * 42f + perpY * 16f),
+            strokeWidth = 3f,
+            cap = StrokeCap.Round,
+        )
+        drawLine(
+            color = Color(0xFF34D399).copy(alpha = wAlpha * 0.85f),
+            start = Offset(p.x + backX * 14f - perpX * 12f, p.y + backY * 14f - perpY * 12f),
+            end = Offset(p.x + backX * 40f - perpX * 16f, p.y + backY * 40f - perpY * 16f),
+            strokeWidth = 2.6f,
+            cap = StrokeCap.Round,
+        )
+    }
+
+    // Shaman Soul Barrier / Spirit Shield visual dome + activation/break flash
+    if (p.spiritShieldHp > 0f && p.spiritShieldMaxHp > 0f) {
+        val ratio = (p.spiritShieldHp / p.spiritShieldMaxHp).coerceIn(0.2f, 1f)
+        val gainBoost = if (p.spiritShieldGainFlashTimer > 0f) 0.28f else 0f
+        drawCircle(
+            color = Color(0xFF22D3EE).copy(alpha = (0.14f + 0.14f * ratio + gainBoost).coerceAtMost(0.55f)),
+            radius = 36f,
+            center = Offset(p.x, p.y + 2f),
+        )
+        drawCircle(
+            color = Color(0xFFA5F3FC).copy(alpha = (0.55f + 0.35f * ratio).coerceAtMost(0.95f)),
+            radius = 36f,
+            center = Offset(p.x, p.y + 2f),
+            style = Stroke(width = 1.8f + 2.4f * ratio),
+        )
+    } else if (p.spiritShieldBrokenFlashTimer > 0f) {
+        val bA = (p.spiritShieldBrokenFlashTimer / 0.45f).coerceIn(0f, 1f)
+        drawCircle(
+            color = Color(0xFF7DD3FC).copy(alpha = 0.85f * bA),
+            radius = 38f + (1f - bA) * 20f,
+            center = Offset(p.x, p.y + 2f),
+            style = Stroke(width = 3.5f * bA),
+        )
+    }
+
+    // Subtle per-class primary attack stance indicator (bow draw / spirit cast)
+    if (p.attackAnimTimer > 0f && p.attackAnimDuration > 0f) {
+        val ap = 1f - (p.attackAnimTimer / p.attackAnimDuration).coerceIn(0f, 1f)
+        if (engine.activeHeroClassId == HeroClassId.ARCHER) {
+            val ax = cos(p.attackAnimAngle)
+            val ay = sin(p.attackAnimAngle)
+            val fade = (1f - ap).coerceIn(0f, 1f)
+            drawLine(
+                color = Color(0xFFD1FAE5).copy(alpha = fade * 0.90f),
+                start = Offset(p.x + ax * 14f, p.y + ay * 14f),
+                end = Offset(p.x + ax * (44f + ap * 26f), p.y + ay * (44f + ap * 26f)),
+                strokeWidth = 3f,
+                cap = StrokeCap.Round,
+            )
+        } else if (engine.activeHeroClassId == HeroClassId.SHAMAN) {
+            val fade = (1f - ap).coerceIn(0f, 1f)
+            drawCircle(
+                color = Color(0xFF67E8F9).copy(alpha = fade * 0.45f),
+                radius = 22f + ap * 20f,
+                center = Offset(p.x, p.y),
+                style = Stroke(width = 2.5f),
+            )
+        }
     }
 
     drawOval(
@@ -2531,21 +2689,34 @@ private fun DrawScope.drawSpiritCircle(engine: GameEngine) {
     val cx = ctrl.spiritCircleX
     val cy = ctrl.spiritCircleY
     val r = ctrl.spiritCircleRadius
-    val fade = (ctrl.spiritCircleLife / ctrl.spiritCircleMaxLife.coerceAtLeast(0.1f)).coerceIn(0f, 1f)
-    val pulse = 0.92f + 0.08f * sin(engine.worldTime * 5.2f)
-    val ringColor = Color(0xFF22D3EE)
-    val innerColor = Color(0xFF6366F1)
+    val lifeRatio = (ctrl.spiritCircleLife / ctrl.spiritCircleMaxLife.coerceAtLeast(0.1f)).coerceIn(0f, 1f)
+    val fade = lifeRatio.coerceAtLeast(0.22f)
+    val pulse = 0.94f + 0.06f * sin(engine.worldTime * 5.2f)
+    val isFlameMod = engine.activeLegendaryMod == LegendarySkillModId.ANCESTRAL_FLAME
+    val ringColor = if (isFlameMod) Color(0xFFFB923C) else Color(0xFF22D3EE)
+    val innerColor = if (isFlameMod) Color(0xFFEA580C) else Color(0xFF6366F1)
 
     drawCircle(
         color = innerColor.copy(alpha = 0.14f * fade),
         radius = r * pulse,
         center = Offset(cx, cy),
     )
+    // Crisp boundary ring
     drawCircle(
-        color = ringColor.copy(alpha = 0.55f * fade),
+        color = ringColor.copy(alpha = 0.32f * fade),
         radius = r,
         center = Offset(cx, cy),
-        style = Stroke(width = 3.5f),
+        style = Stroke(width = 2.5f),
+    )
+    // Shrinking active-duration progress arc around boundary
+    drawArc(
+        color = (if (isFlameMod) Color(0xFFFDE047) else Color(0xFFA5F3FC)).copy(alpha = 0.88f),
+        startAngle = -90f,
+        sweepAngle = 360f * lifeRatio,
+        useCenter = false,
+        topLeft = Offset(cx - r, cy - r),
+        size = Size(r * 2f, r * 2f),
+        style = Stroke(width = 4.2f, cap = StrokeCap.Round),
     )
     drawCircle(
         color = Color(0xFFA5F3FC).copy(alpha = 0.35f * fade),
@@ -2553,6 +2724,16 @@ private fun DrawScope.drawSpiritCircle(engine: GameEngine) {
         center = Offset(cx, cy),
         style = Stroke(width = 1.8f),
     )
+    // Secondary SPIRIT_ECHO reproducing pulse wave
+    if (ctrl.spiritEchoPending || ctrl.spiritEchoFlashTimer > 0f) {
+        val eAlpha = if (ctrl.spiritEchoFlashTimer > 0f) (ctrl.spiritEchoFlashTimer / 0.32f).coerceIn(0f, 1f) else 0.45f
+        drawCircle(
+            color = Color(0xFFA5F3FC).copy(alpha = 0.65f * eAlpha),
+            radius = ctrl.spiritEchoRadius * (if (ctrl.spiritEchoFlashTimer > 0f) 1.0f else 0.84f),
+            center = Offset(ctrl.spiritEchoX, ctrl.spiritEchoY),
+            style = Stroke(width = 3.5f),
+        )
+    }
     // Rotating 4-point steppe spirit rune cross
     val rot = engine.worldTime * 1.1f
     for (i in 0 until 4) {
@@ -2562,54 +2743,62 @@ private fun DrawScope.drawSpiritCircle(engine: GameEngine) {
         val x2 = cx + kotlin.math.cos(a) * r
         val y2 = cy + kotlin.math.sin(a) * r
         drawLine(
-            color = ringColor.copy(alpha = 0.45f * fade),
+            color = ringColor.copy(alpha = 0.55f * fade),
             start = Offset(x1, y1),
             end = Offset(x2, y2),
-            strokeWidth = 2.5f,
+            strokeWidth = 2.6f,
             cap = StrokeCap.Round,
         )
+        if (isFlameMod) {
+            drawCircle(
+                color = Color(0xFFFDE047).copy(alpha = 0.75f * fade),
+                radius = 5f,
+                center = Offset(x2, y2),
+            )
+        }
     }
 }
 
 private fun DrawScope.drawEagleShotArrow(engine: GameEngine) {
     val ctrl = engine.classAbilityController
+    val isThree = engine.activeLegendaryMod == LegendarySkillModId.THREE_EAGLES
     if (ctrl.eagleArrowActive) {
-        drawSingleEagleArrow(ctrl.eagleArrowX, ctrl.eagleArrowY, ctrl.eagleArrowAngle, 1f)
+        drawSingleEagleArrow(ctrl.eagleArrowX, ctrl.eagleArrowY, ctrl.eagleArrowAngle, if (isThree) 1.12f else 1f, isThree)
     }
     for (i in 0 until 2) {
         if (ctrl.flankArrowActive[i]) {
-            drawSingleEagleArrow(ctrl.flankArrowX[i], ctrl.flankArrowY[i], ctrl.flankArrowAngle[i], 0.82f)
+            drawSingleEagleArrow(ctrl.flankArrowX[i], ctrl.flankArrowY[i], ctrl.flankArrowAngle[i], 0.86f, true)
         }
     }
 }
 
-private fun DrawScope.drawSingleEagleArrow(ax: Float, ay: Float, angle: Float, scale: Float) {
+private fun DrawScope.drawSingleEagleArrow(ax: Float, ay: Float, angle: Float, scale: Float, goldenTip: Boolean = false) {
     val cosA = kotlin.math.cos(angle)
     val sinA = kotlin.math.sin(angle)
 
-    val tailX = ax - cosA * (46f * scale)
-    val tailY = ay - sinA * (46f * scale)
-    val tipX = ax + cosA * (22f * scale)
-    val tipY = ay + sinA * (22f * scale)
+    val tailX = ax - cosA * (52f * scale)
+    val tailY = ay - sinA * (52f * scale)
+    val tipX = ax + cosA * (24f * scale)
+    val tipY = ay + sinA * (24f * scale)
 
-    // Glowing emerald-jade spirit trail
+    // Glowing emerald-jade spirit piercing trail
     drawLine(
-        color = Color(0xFF10B981).copy(alpha = 0.45f),
+        color = Color(0xFF10B981).copy(alpha = 0.42f),
         start = Offset(tailX, tailY),
         end = Offset(tipX, tipY),
-        strokeWidth = 14f * scale,
+        strokeWidth = 16f * scale,
         cap = StrokeCap.Round,
     )
     drawLine(
-        color = Color(0xFF6EE7B7).copy(alpha = 0.92f),
-        start = Offset(tailX + cosA * (10f * scale), tailY + sinA * (10f * scale)),
+        color = (if (goldenTip) Color(0xFFFDE047) else Color(0xFF6EE7B7)).copy(alpha = 0.94f),
+        start = Offset(tailX + cosA * (12f * scale), tailY + sinA * (12f * scale)),
         end = Offset(tipX, tipY),
-        strokeWidth = 5f * scale,
+        strokeWidth = 5.5f * scale,
         cap = StrokeCap.Round,
     )
     drawCircle(
-        color = Color(0xFFD1FAE5),
-        radius = 6f * scale,
+        color = if (goldenTip) COLOR_ELITE_GOLD else Color(0xFFD1FAE5),
+        radius = 6.5f * scale,
         center = Offset(tipX, tipY),
     )
 }
@@ -2623,11 +2812,35 @@ private fun DrawScope.drawSlashes(slashes: List<SlashEffect>) {
         val startDeg = Math.toDegrees((slash.angle - slash.arcWidth * 0.5f).toDouble()).toFloat()
         val sweepDeg = Math.toDegrees(slash.arcWidth.toDouble()).toFloat()
 
-        val outerR = slash.range * (0.86f + 0.14f * t)
-        val innerStroke = (22f * (1f - t * 0.55f)).coerceAtLeast(5f)
+        val outerR = slash.range * (0.84f + 0.16f * t)
+        val outerColor = when (slash.attackStyle) {
+            HeroClassId.WARRIOR -> Color(0xFFF59E0B)
+            HeroClassId.ARCHER -> Color(0xFF10B981)
+            HeroClassId.SHAMAN -> Color(0xFF06B6D4)
+            HeroClassId.BERSERKER -> Color(0xFFE11D48)
+        }
+        val coreColor = when (slash.attackStyle) {
+            HeroClassId.WARRIOR -> Color(0xFFFEF3C7)
+            HeroClassId.ARCHER -> Color(0xFFD1FAE5)
+            HeroClassId.SHAMAN -> Color(0xFFCFFAFE)
+            HeroClassId.BERSERKER -> Color(0xFFFFE4E6)
+        }
+        val accentColor = when (slash.attackStyle) {
+            HeroClassId.WARRIOR -> COLOR_ELITE_GOLD
+            HeroClassId.ARCHER -> Color(0xFF34D399)
+            HeroClassId.SHAMAN -> Color(0xFF67E8F9)
+            HeroClassId.BERSERKER -> Color(0xFFFF4D6D)
+        }
+        val widthMult = when (slash.attackStyle) {
+            HeroClassId.WARRIOR -> 1.32f
+            HeroClassId.ARCHER -> 0.72f
+            HeroClassId.SHAMAN -> 1.05f
+            HeroClassId.BERSERKER -> 1.12f
+        }
+        val innerStroke = (22f * widthMult * (1f - t * 0.52f)).coerceAtLeast(4.5f)
 
         drawArc(
-            color = COLOR_TURQUOISE.copy(alpha = fade * 0.45f),
+            color = outerColor.copy(alpha = fade * 0.48f),
             startAngle = startDeg,
             sweepAngle = sweepDeg,
             useCenter = false,
@@ -2637,31 +2850,59 @@ private fun DrawScope.drawSlashes(slashes: List<SlashEffect>) {
         )
 
         drawArc(
-            color = COLOR_BLADE_CORE.copy(alpha = fade * 0.95f),
+            color = coreColor.copy(alpha = fade * 0.96f),
             startAngle = startDeg,
             sweepAngle = sweepDeg,
             useCenter = false,
             topLeft = Offset(slash.x - outerR * 0.95f, slash.y - outerR * 0.95f),
             size = Size(outerR * 1.9f, outerR * 1.9f),
-            style = Stroke(width = innerStroke * 0.55f, cap = StrokeCap.Round),
+            style = Stroke(width = innerStroke * 0.58f, cap = StrokeCap.Round),
         )
 
-        val goldR = outerR * 0.72f
+        val innerR = outerR * 0.72f
         drawArc(
-            color = COLOR_GOLD.copy(alpha = fade * 0.72f),
-            startAngle = startDeg + sweepDeg * 0.12f,
-            sweepAngle = sweepDeg * 0.76f,
+            color = accentColor.copy(alpha = fade * 0.78f),
+            startAngle = startDeg + sweepDeg * 0.10f,
+            sweepAngle = sweepDeg * 0.80f,
             useCenter = false,
-            topLeft = Offset(slash.x - goldR, slash.y - goldR),
-            size = Size(goldR * 2f, goldR * 2f),
-            style = Stroke(width = 4f, cap = StrokeCap.Round),
+            topLeft = Offset(slash.x - innerR, slash.y - innerR),
+            size = Size(innerR * 2f, innerR * 2f),
+            style = Stroke(width = if (slash.isHeavyCleave) 5.5f else 3.8f, cap = StrokeCap.Round),
         )
+
+        // Warrior heavy ground-shock arc ripple
+        if (slash.isHeavyCleave) {
+            val shockR = outerR * (0.94f + 0.16f * t)
+            drawArc(
+                color = COLOR_ELITE_GOLD.copy(alpha = fade * 0.42f),
+                startAngle = startDeg - 4f,
+                sweepAngle = sweepDeg + 8f,
+                useCenter = false,
+                topLeft = Offset(slash.x - shockR, slash.y - shockR),
+                size = Size(shockR * 2f, shockR * 2f),
+                style = Stroke(width = 3.2f, cap = StrokeCap.Round),
+            )
+        }
+
+        // Berserker aggressive double-edge rend streak
+        if (slash.attackStyle == HeroClassId.BERSERKER) {
+            val rendR = outerR * 0.86f
+            drawArc(
+                color = Color(0xFFFFE4E6).copy(alpha = fade * 0.82f),
+                startAngle = startDeg + sweepDeg * 0.08f,
+                sweepAngle = sweepDeg * 0.84f,
+                useCenter = false,
+                topLeft = Offset(slash.x - rendR, slash.y - rendR),
+                size = Size(rendR * 2f, rendR * 2f),
+                style = Stroke(width = 2.8f, cap = StrokeCap.Round),
+            )
+        }
 
         val tipFraction = if (slash.swingDirection > 0) t else (1f - t)
         val tipAngle = slash.angle - slash.arcWidth * 0.5f + slash.arcWidth * tipFraction
         drawCircle(
             color = Color.White.copy(alpha = fade),
-            radius = 8f * (1f - t * 0.4f),
+            radius = (if (slash.isHeavyCleave) 10f else 7.5f) * (1f - t * 0.4f),
             center = Offset(slash.x + cos(tipAngle) * outerR, slash.y + sin(tipAngle) * outerR),
         )
     }
@@ -2714,7 +2955,14 @@ private fun DrawScope.drawDamageTexts(
     val native = drawContext.canvas.nativeCanvas
     for (i in active.indices) {
         val d = active[i]
-        paint.textSize = if (d.isCritical) 22f else 17f
+        paint.textSize = when (d.style) {
+            DamageTextStyle.CRIT -> 24f
+            DamageTextStyle.STATUS -> 21f
+            DamageTextStyle.BLOCKED, DamageTextStyle.IMMUNE -> 16f
+            DamageTextStyle.HEAL -> 19f
+            DamageTextStyle.OVERHEAL -> 16f
+            DamageTextStyle.NORMAL -> if (d.isCritical) 22f else 17f
+        }
         val alphaInt = (d.alpha * 255).toInt().coerceIn(0, 255)
         paint.color = android.graphics.Color.argb(
             alphaInt,

@@ -415,6 +415,9 @@ class AncientBlessingsPhase7Test {
         e4.startNewRun(RegionId.ERLIKIN_GOLGESI, enableCurses = true)
         repeat(150) {
             e4.player.hp = e4.player.maxHp
+            if (e4.phase == GamePhase.LEVEL_UP && e4.pendingChoices.isNotEmpty()) {
+                e4.selectUpgrade(e4.pendingChoices.first())
+            }
             e4.step(0.05f)
         }
         assertEquals(CursePhase.ACTIVE, e4.regionCurseSystem.phase)

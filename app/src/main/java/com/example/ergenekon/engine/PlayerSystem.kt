@@ -59,6 +59,20 @@ class PlayerEntity {
     var classAncestralWallMitigationPct: Float = 0f
     var classWindStepSpeedBonus: Float = 0f
 
+    // Phase 16: Hero class combat-feel & animation state (strictly temporary, cleared on reset)
+    var warriorGuardWindowTimer: Float = 0f
+    var warriorCounterattackTimer: Float = 0f
+    var spiritShieldBrokenFlashTimer: Float = 0f
+    var spiritShieldGainFlashTimer: Float = 0f
+    var finalSurgeFlashTimer: Float = 0f
+    var attackAnimTimer: Float = 0f
+    var attackAnimDuration: Float = 0.20f
+    var attackAnimAngle: Float = 0f
+    var attackAnimSwingDir: Int = 1
+    var lastDamageAbsorbed: Float = 0f
+    var lastDamageBrokeShield: Boolean = false
+    var lastDamageMitigatedTotal: Float = 0f
+
     // Upgrade levels
     var damageRank: Int = 1
     var speedRank: Int = 1
@@ -97,6 +111,18 @@ class PlayerEntity {
         classSpiritMitigationPct = 0f
         classAncestralWallMitigationPct = 0f
         classWindStepSpeedBonus = 0f
+        warriorGuardWindowTimer = 0f
+        warriorCounterattackTimer = 0f
+        spiritShieldBrokenFlashTimer = 0f
+        spiritShieldGainFlashTimer = 0f
+        finalSurgeFlashTimer = 0f
+        attackAnimTimer = 0f
+        attackAnimDuration = 0.20f
+        attackAnimAngle = 0f
+        attackAnimSwingDir = 1
+        lastDamageAbsorbed = 0f
+        lastDamageBrokeShield = false
+        lastDamageMitigatedTotal = 0f
         isDashing = false
         damageRank = 1
         speedRank = 1
@@ -111,6 +137,12 @@ class PlayerEntity {
 
         if (invulnTimer > 0f) invulnTimer = (invulnTimer - dt).coerceAtLeast(0f)
         if (hurtFlashTimer > 0f) hurtFlashTimer = (hurtFlashTimer - dt).coerceAtLeast(0f)
+        if (warriorGuardWindowTimer > 0f) warriorGuardWindowTimer = (warriorGuardWindowTimer - dt).coerceAtLeast(0f)
+        if (warriorCounterattackTimer > 0f) warriorCounterattackTimer = (warriorCounterattackTimer - dt).coerceAtLeast(0f)
+        if (spiritShieldBrokenFlashTimer > 0f) spiritShieldBrokenFlashTimer = (spiritShieldBrokenFlashTimer - dt).coerceAtLeast(0f)
+        if (spiritShieldGainFlashTimer > 0f) spiritShieldGainFlashTimer = (spiritShieldGainFlashTimer - dt).coerceAtLeast(0f)
+        if (finalSurgeFlashTimer > 0f) finalSurgeFlashTimer = (finalSurgeFlashTimer - dt).coerceAtLeast(0f)
+        if (attackAnimTimer > 0f) attackAnimTimer = (attackAnimTimer - dt).coerceAtLeast(0f)
 
         val safeInX = if (inputX.isFinite()) inputX else 0f
         val safeInY = if (inputY.isFinite()) inputY else 0f
@@ -159,6 +191,10 @@ class PlayerEntity {
         if (!amount.isFinite() || amount <= 0f) return false
         if (invulnTimer > 0f || hp <= 0f) return false
 
+        lastDamageAbsorbed = 0f
+        lastDamageBrokeShield = false
+        lastDamageMitigatedTotal = 0f
+
         val safeTempArmor = if (flatArmor.isFinite()) flatArmor.coerceAtLeast(0f) else 0f
         val safePermArmor = if (permanentArmor.isFinite()) permanentArmor.coerceIn(0f, 5f) else 0f
         val safeClassArmor = if (classArmorBonus.isFinite()) classArmorBonus.coerceIn(-2f, 6.5f) else 0f
@@ -168,17 +204,24 @@ class PlayerEntity {
         val lowHpMit = if (lowHpActive && classLowHpMitigationPct.isFinite()) classLowHpMitigationPct.coerceIn(0f, 0.22f) else 0f
         val spiritMit = if (classSpiritMitigationPct.isFinite()) classSpiritMitigationPct.coerceIn(0f, 0.25f) else 0f
         val wallMit = if (classAncestralWallMitigationPct.isFinite()) classAncestralWallMitigationPct.coerceIn(0f, 0.25f) else 0f
+        val guardMit = if (warriorGuardWindowTimer > 0f) 0.20f else 0f
         val baseMit = if (damageMitigationPct.isFinite()) damageMitigationPct.coerceIn(0f, 0.45f) else 0f
-        val safeMitigation = (baseMit + spiritMit + wallMit + lowHpMit).coerceIn(0f, 0.55f)
+        val safeMitigation = (baseMit + spiritMit + wallMit + lowHpMit + guardMit).coerceIn(0f, 0.60f)
         val mitigated = if (safeArmor > 0f || safeMitigation > 0f) {
             ((amount - safeArmor) * (1f - safeMitigation)).coerceAtLeast(1f)
         } else {
             amount
         }
+        lastDamageMitigatedTotal = (amount - mitigated).coerceAtLeast(0f)
 
         val remainingAfterShield = if (spiritShieldHp > 0f) {
             val absorbed = minOf(spiritShieldHp, mitigated)
             spiritShieldHp = (spiritShieldHp - absorbed).coerceAtLeast(0f)
+            lastDamageAbsorbed = absorbed
+            if (spiritShieldHp <= 0f) {
+                lastDamageBrokeShield = true
+                spiritShieldBrokenFlashTimer = 0.45f
+            }
             (mitigated - absorbed).coerceAtLeast(0f)
         } else {
             mitigated

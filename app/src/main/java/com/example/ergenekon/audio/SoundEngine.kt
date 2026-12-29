@@ -46,6 +46,10 @@ interface SoundPlayer {
     fun playEagleShot() {}
     fun playSpiritCircle() {}
     fun playBloodRush() {}
+    fun playWarriorHeavyHit() {}
+    fun playShamanShield() {}
+    fun playBerserkerRage() {}
+    fun playBerserkerStrike() {}
     fun setMusicContext(inBattle: Boolean) {}
     fun pause()
     fun resume()
@@ -131,8 +135,12 @@ class SoundEngine(
     private val eagleShotVoices by lazy { createVoicePool(generateEagleShot(), volume = 0.36f, voiceCount = 1) }
     private val spiritCircleVoices by lazy { createVoicePool(generateSpiritCircle(), volume = 0.34f, voiceCount = 1) }
     private val bloodRushVoices by lazy { createVoicePool(generateBloodRush(), volume = 0.38f, voiceCount = 1) }
+    private val warriorHeavyHitVoices by lazy { createVoicePool(generateWarriorHeavyHit(), volume = 0.34f, voiceCount = 2) }
+    private val shamanShieldVoices by lazy { createVoicePool(generateShamanShield(), volume = 0.34f, voiceCount = 1) }
+    private val berserkerRageVoices by lazy { createVoicePool(generateBerserkerRage(), volume = 0.40f, voiceCount = 1) }
+    private val berserkerStrikeVoices by lazy { createVoicePool(generateBerserkerStrike(), volume = 0.32f, voiceCount = 2) }
 
-    private val initializedPools = ArrayList<VoicePool>(28)
+    private val initializedPools = ArrayList<VoicePool>(32)
 
     @Volatile private var lastXpPlayNs = 0L
     @Volatile private var lastHitPlayNs = 0L
@@ -149,6 +157,9 @@ class SoundEngine(
     @Volatile private var lastBossShockwaveNs = 0L
     @Volatile private var lastBossPounceNs = 0L
     @Volatile private var lastButtonPlayNs = 0L
+    @Volatile private var lastWarriorHeavyHitNs = 0L
+    @Volatile private var lastBerserkerStrikeNs = 0L
+    @Volatile private var lastBerserkerRageNs = 0L
 
     init {
         // Warm up tracks on background audio thread so first gameplay action has zero stutter
@@ -181,6 +192,10 @@ class SoundEngine(
             eagleShotVoices
             spiritCircleVoices
             bloodRushVoices
+            warriorHeavyHitVoices
+            shamanShieldVoices
+            berserkerRageVoices
+            berserkerStrikeVoices
         }
     }
 
@@ -257,6 +272,26 @@ class SoundEngine(
     override fun playBloodRush() {
         if (!canPlay()) return
         submitSafe { bloodRushVoices.playNext() }
+    }
+
+    override fun playWarriorHeavyHit() {
+        if (!canPlay() || !acquireCooldown(HIT_COOLDOWN_NS, lastWarriorHeavyHitNs) { lastWarriorHeavyHitNs = it }) return
+        submitSafe { warriorHeavyHitVoices.playNext() }
+    }
+
+    override fun playShamanShield() {
+        if (!canPlay()) return
+        submitSafe { shamanShieldVoices.playNext() }
+    }
+
+    override fun playBerserkerRage() {
+        if (!canPlay() || !acquireCooldown(BOSS_CUE_COOLDOWN_NS, lastBerserkerRageNs) { lastBerserkerRageNs = it }) return
+        submitSafe { berserkerRageVoices.playNext() }
+    }
+
+    override fun playBerserkerStrike() {
+        if (!canPlay() || !acquireCooldown(HIT_COOLDOWN_NS, lastBerserkerStrikeNs) { lastBerserkerStrikeNs = it }) return
+        submitSafe { berserkerStrikeVoices.playNext() }
     }
 
     override fun playStageClear() {
@@ -854,6 +889,60 @@ class SoundEngine(
             val growl = sin(2.0 * PI * (110.0 + 140.0 * p) * t) * 0.50
             val rush = (Random.nextFloat() * 2f - 1f) * 0.44
             (kotlin.math.tanh((growl + rush) * 1.25).toFloat() * env * Short.MAX_VALUE * 0.72f).toInt().toShort()
+        }
+    }
+
+    private fun generateWarriorHeavyHit(): ShortArray {
+        // Low iron thud + metallic ring for Warrior heavy sword cleave impact
+        val count = (sampleRate * 0.16f).toInt()
+        return ShortArray(count) { i ->
+            val t = i.toDouble() / sampleRate
+            val p = i.toFloat() / count
+            val env = exp(-p * 6.8).toFloat()
+            val thud = sin(2.0 * PI * (128.0 - 52.0 * p) * t) * 0.62
+            val clang = sin(2.0 * PI * 410.0 * t) * 0.24 * exp(-p * 9.5) +
+                (Random.nextFloat() * 2f - 1f) * 0.18 * exp(-p * 12.0)
+            (kotlin.math.tanh((thud + clang) * 1.3).toFloat() * env * Short.MAX_VALUE * 0.72f).toInt().toShort()
+        }
+    }
+
+    private fun generateShamanShield(): ShortArray {
+        // Rising harmonic turquoise ward chime for Soul Barrier activation
+        val count = (sampleRate * 0.30f).toInt()
+        return ShortArray(count) { i ->
+            val t = i.toDouble() / sampleRate
+            val p = i.toFloat() / count
+            val env = sin(p * PI).toFloat() * exp(-p * 1.8).toFloat()
+            val tone = sin(2.0 * PI * (523.25 + 160.0 * p) * t) * 0.42 +
+                sin(2.0 * PI * 783.99 * t) * 0.28 +
+                sin(2.0 * PI * 1046.5 * t) * 0.16
+            (tone.toFloat() * env * Short.MAX_VALUE * 0.62f).toInt().toShort()
+        }
+    }
+
+    private fun generateBerserkerRage(): ShortArray {
+        // Ferocious low brass-like surge growl for Final Surge / Raging Heart
+        val count = (sampleRate * 0.28f).toInt()
+        return ShortArray(count) { i ->
+            val t = i.toDouble() / sampleRate
+            val p = i.toFloat() / count
+            val env = sin(p * PI).toFloat()
+            val sub = sin(2.0 * PI * (92.0 + 48.0 * p) * t) * 0.56
+            val grit = sin(2.0 * PI * 184.0 * t) * 0.28 + (Random.nextFloat() * 2f - 1f) * 0.20
+            (kotlin.math.tanh((sub + grit) * 1.45).toFloat() * env * Short.MAX_VALUE * 0.76f).toInt().toShort()
+        }
+    }
+
+    private fun generateBerserkerStrike(): ShortArray {
+        // Crisp aggressive fast slash-rend impact
+        val count = (sampleRate * 0.11f).toInt()
+        return ShortArray(count) { i ->
+            val t = i.toDouble() / sampleRate
+            val p = i.toFloat() / count
+            val env = exp(-p * 8.2).toFloat()
+            val bite = sin(2.0 * PI * (240.0 - 110.0 * p) * t) * 0.52
+            val tear = (Random.nextFloat() * 2f - 1f) * 0.36 * exp(-p * 9.0)
+            (kotlin.math.tanh((bite + tear) * 1.25).toFloat() * env * Short.MAX_VALUE * 0.68f).toInt().toShort()
         }
     }
 

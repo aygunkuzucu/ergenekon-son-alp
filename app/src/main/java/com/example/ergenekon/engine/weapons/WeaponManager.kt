@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.Color
 import com.example.ergenekon.audio.SoundPlayer
 import com.example.ergenekon.config.GameConfig
 import com.example.ergenekon.engine.DamageText
+import com.example.ergenekon.engine.DamageTextStyle
 import com.example.ergenekon.engine.EffectsHelper
 import com.example.ergenekon.engine.EnemyEntity
 import com.example.ergenekon.engine.ExperienceSystem
@@ -914,6 +915,15 @@ class WeaponManager(
         val enemy = enemyPool.active.getOrNull(activeIndex) ?: return false
         if (!enemy.active || enemy.hp <= 0f || damage <= 0f || !damage.isFinite()) return false
         if (enemy.isBoss && bossIgnoreDamage?.invoke(enemy) == true) {
+            damageTextPool.obtain()?.init(
+                spawnX = enemy.x,
+                spawnY = enemy.y - enemy.radius - 6f,
+                valueText = "IMMUNE",
+                tint = Color(0xFF22D3EE),
+                crit = false,
+                random = random,
+                textStyle = DamageTextStyle.IMMUNE,
+            )
             return false
         }
         val isWounded = enemy.maxHp > 0f && (enemy.hp / enemy.maxHp) <= 0.50f
@@ -926,6 +936,19 @@ class WeaponManager(
         } else {
             scaledDamage
         }
+        val shieldAbsorbed = enemy.isBoss && hpDamage < scaledDamage - 0.5f
+        if (enemy.isBoss && hpDamage <= 0.01f) {
+            damageTextPool.obtain()?.init(
+                spawnX = enemy.x,
+                spawnY = enemy.y - enemy.radius - 6f,
+                valueText = "BLOCKED",
+                tint = Color(0xFF7DD3FC),
+                crit = false,
+                random = random,
+                textStyle = DamageTextStyle.BLOCKED,
+            )
+            return false
+        }
         enemy.hp = (enemy.hp - hpDamage).coerceAtLeast(0f)
         enemy.hitFlashTimer = 0.12f
 
@@ -933,7 +956,12 @@ class WeaponManager(
             val dx = enemy.x - sourceX
             val dy = enemy.y - sourceY
             val dist = hypot(dx, dy).coerceAtLeast(0.001f)
-            val kbMult = if (enemy.isBoss) 0.14f else 1.0f
+            val kbMult = when {
+                enemy.isBoss -> 0.12f
+                enemy.isHeavyEnemy -> 0.45f
+                enemy.isElite -> 0.65f
+                else -> 1.0f
+            }
             enemy.knockVx += (dx / dist) * knockback * kbMult
             enemy.knockVy += (dy / dist) * knockback * kbMult
         }
@@ -941,10 +969,11 @@ class WeaponManager(
         damageTextPool.obtain()?.init(
             spawnX = enemy.x,
             spawnY = enemy.y - enemy.radius,
-            valueText = hpDamage.roundToInt().toString(),
-            tint = tint,
+            valueText = if (shieldAbsorbed) "${hpDamage.roundToInt()} BLK" else hpDamage.roundToInt().toString(),
+            tint = if (shieldAbsorbed) Color(0xFF7DD3FC) else tint,
             crit = false,
             random = random,
+            textStyle = if (shieldAbsorbed) DamageTextStyle.BLOCKED else DamageTextStyle.NORMAL,
         )
 
         if (enemy.hp <= 0f) {
