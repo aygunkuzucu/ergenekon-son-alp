@@ -241,13 +241,17 @@ data class GameStrings(
     val classRelicLockedProgressFormat: String,
     val masteryTrialClearedBadge: String,
     val masteryTrialRewardFormat: String,
+    val masteryTrialRewardClaimed: String,
     val masteryTrialBestTimeFormat: String,
+    val masteryTrialBestTimeSecFormat: String,
+    val masteryTrialActiveModFormat: String,
     val masteryTrialStartButton: String,
     val masteryTrialVictoryTitle: String,
     val masteryTrialFailedTitle: String,
     val masteryTrialUnlockRelicBanner: String,
     val masteryTrialObjectiveProgressFormat: String,
     val masteryTrialTimeLimitFormat: String,
+    val masteryTrialRemainingTimeFormat: String,
 ) {
     fun formatLevelReached(level: Int): String = levelReachedFormat.format(level)
     fun formatOwnedCount(owned: Int, total: Int): String = ownedCountFormat.format(owned, total)
@@ -637,13 +641,17 @@ data class GameStrings(
             classRelicLockedProgressFormat = "%d/4 Trials cleared",
             masteryTrialClearedBadge = "CLEARED",
             masteryTrialRewardFormat = "+%d G",
+            masteryTrialRewardClaimed = "CLAIMED",
             masteryTrialBestTimeFormat = "BEST %s",
+            masteryTrialBestTimeSecFormat = "BEST %ds",
+            masteryTrialActiveModFormat = "MOD: %s",
             masteryTrialStartButton = "START",
             masteryTrialVictoryTitle = "MASTERY TRIAL CLEARED",
             masteryTrialFailedTitle = "MASTERY TRIAL FAILED",
             masteryTrialUnlockRelicBanner = "CLASS RELIC UNLOCKED!",
             masteryTrialObjectiveProgressFormat = "%d / %d",
             masteryTrialTimeLimitFormat = "LIMIT %ds",
+            masteryTrialRemainingTimeFormat = "%ds",
         )
 
         val TURKISH = GameStrings(
@@ -863,13 +871,17 @@ data class GameStrings(
             classRelicLockedProgressFormat = "%d/4 Sınav tamamlandı",
             masteryTrialClearedBadge = "TAMAMLANDI",
             masteryTrialRewardFormat = "+%d A",
+            masteryTrialRewardClaimed = "ALINDI",
             masteryTrialBestTimeFormat = "EN İYİ %s",
+            masteryTrialBestTimeSecFormat = "EN İYİ %dsn",
+            masteryTrialActiveModFormat = "MOD: %s",
             masteryTrialStartButton = "BAŞLA",
             masteryTrialVictoryTitle = "USTALIK SINAVI TAMAM",
             masteryTrialFailedTitle = "USTALIK SINAVI BAŞARISIZ",
             masteryTrialUnlockRelicBanner = "SINIF YADİGARI AÇILDI!",
             masteryTrialObjectiveProgressFormat = "%d / %d",
             masteryTrialTimeLimitFormat = "SÜRE %dsn",
+            masteryTrialRemainingTimeFormat = "%dsn",
         )
 
         fun forLanguage(language: AppLanguage): GameStrings = when (language) {

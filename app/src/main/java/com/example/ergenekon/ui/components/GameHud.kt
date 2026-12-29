@@ -674,7 +674,7 @@ fun GameHud(
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
@@ -686,11 +686,14 @@ fun GameHud(
                             modifier = Modifier.weight(1f),
                         )
                         Text(
-                            text = strings.masteryTrialObjectiveProgressFormat.format(prog.currentValue, prog.targetValue) +
-                                " • ${((prog.timeLimitSeconds - prog.elapsedSeconds).coerceAtLeast(0f)).toInt()}s",
+                            text = mtDef.formatProgress(prog.currentValue, prog.targetValue, strings.language) +
+                                " • " + strings.masteryTrialRemainingTimeFormat.format(
+                                    ((prog.timeLimitSeconds - prog.elapsedSeconds).coerceAtLeast(0f)).toInt(),
+                                ),
                             style = MaterialTheme.typography.labelSmall,
                             color = ParchmentWhite,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                     Box(

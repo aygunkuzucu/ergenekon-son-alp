@@ -72,6 +72,7 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -1760,10 +1761,12 @@ private fun MasteryTrialResultSummaryBox(
                 textAlign = TextAlign.Center,
             )
             Text(
-                text = strings.masteryTrialObjectiveProgressFormat.format(result.progressValue, result.targetValue) +
+                text = def.formatProgress(result.progressValue, result.targetValue, strings.language) +
                     " • ${formatTime(result.elapsedSeconds)}",
                 style = MaterialTheme.typography.labelMedium,
                 color = ParchmentWhite,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             if (result.succeeded && result.grantedGold > 0) {
                 Text(
@@ -1771,7 +1774,14 @@ private fun MasteryTrialResultSummaryBox(
                     style = MaterialTheme.typography.titleMedium,
                     color = AntiqueGold,
                 )
-            } else if (!result.succeeded) {
+            } else if (result.succeeded) {
+                Text(
+                    text = strings.masteryTrialRewardClaimed,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFF34D399),
+                    fontWeight = FontWeight.Bold,
+                )
+            } else {
                 Text(
                     text = strings.trialNoRewardOnFail,
                     style = MaterialTheme.typography.labelSmall,

@@ -209,6 +209,23 @@ data class MasteryTrialDefinition(
 
     fun goldRewardFor(difficulty: TrialDifficulty): Int =
         (baseGoldReward * difficulty.rewardMult).toInt().coerceAtLeast(baseGoldReward)
+
+    fun unitLabel(language: AppLanguage): String = when (objectiveType) {
+        MasteryObjectiveType.SURVIVE_TIME,
+        MasteryObjectiveType.DISTANT_SURVIVE,
+        MasteryObjectiveType.CIRCLE_ACTIVE_TIME,
+        MasteryObjectiveType.HAZARD_SURVIVE_TIME,
+        MasteryObjectiveType.LOW_HP_SURVIVE_TIME -> if (language == AppLanguage.TR) "sn" else "s"
+        MasteryObjectiveType.DEFEAT_ELITES -> if (language == AppLanguage.TR) "elit" else "elites"
+        MasteryObjectiveType.DEFEAT_BOSS -> "boss"
+        MasteryObjectiveType.CONSECUTIVE_CRITS -> if (language == AppLanguage.TR) "kritik" else "crits"
+        MasteryObjectiveType.PIERCE_HITS -> if (language == AppLanguage.TR) "vuruş" else "hits"
+        MasteryObjectiveType.RESTORE_HEALTH -> if (language == AppLanguage.TR) "Can" else "HP"
+        MasteryObjectiveType.LOW_HP_DAMAGE -> if (language == AppLanguage.TR) "hsr" else "dmg"
+    }
+
+    fun formatProgress(current: Int, target: Int, language: AppLanguage): String =
+        "$current / $target ${unitLabel(language)}"
 }
 
 object MasteryTrialCatalog {
@@ -273,8 +290,8 @@ object MasteryTrialCatalog {
         MasteryTrialDefinition(
             id = MasteryTrialId.ARCHER_DISTANT_HUNTER,
             nameEn = "Distant Hunter", nameTr = "Uzak Avcı",
-            descEn = "Survive while keeping enemies at bay.",
-            descTr = "Düşmanları uzak tutarak hayatta kal.",
+            descEn = "Keep enemies at least 150 units away while surviving.",
+            descTr = "Hayatta kalırken düşmanları en az 150 birim uzakta tut.",
             objectiveType = MasteryObjectiveType.DISTANT_SURVIVE,
             baseTarget = 25, baseGoldReward = 185,
             enemyDmgMult = 1.20f, timeLimitSec = 110f,
@@ -331,8 +348,8 @@ object MasteryTrialCatalog {
         MasteryTrialDefinition(
             id = MasteryTrialId.BERSERKER_BLOOD_RAGE,
             nameEn = "Blood Rage", nameTr = "Kan Öfkesi",
-            descEn = "Deal heavy damage while below 40% HP.",
-            descTr = "%40 Can altındayken yoğun hasar ver.",
+            descEn = "Deal heavy damage while at or below 40% HP.",
+            descTr = "%40 Can veya altındayken yoğun hasar ver.",
             objectiveType = MasteryObjectiveType.LOW_HP_DAMAGE,
             baseTarget = 220, baseGoldReward = 150,
             enemyDmgMult = 1.15f, timeLimitSec = 120f,
@@ -349,8 +366,8 @@ object MasteryTrialCatalog {
         MasteryTrialDefinition(
             id = MasteryTrialId.BERSERKER_LAST_BREATH,
             nameEn = "Last Breath", nameTr = "Son Nefes",
-            descEn = "Survive dangerously close to defeat.",
-            descTr = "Düşmeye çok yakınken hayatta kal.",
+            descEn = "Survive while at or below 45% HP.",
+            descTr = "%45 Can veya altındayken hayatta kal.",
             objectiveType = MasteryObjectiveType.LOW_HP_SURVIVE_TIME,
             baseTarget = 12, baseGoldReward = 200,
             enemyDmgMult = 1.25f, timeLimitSec = 120f,

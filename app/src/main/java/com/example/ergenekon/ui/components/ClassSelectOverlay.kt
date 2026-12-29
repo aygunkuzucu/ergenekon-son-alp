@@ -209,6 +209,7 @@ fun ClassSelectOverlay(
                                 isSelected = isSelected,
                                 mastery = mastery,
                                 record = record,
+                                selectedLegendaryMod = selectedLegendaryMods[def.id],
                                 onSelect = { onSelectClass(def.id) },
                                 onOpenMastery = {
                                     masteryClassName = def.id.name
@@ -237,6 +238,7 @@ fun ClassSelectOverlay(
                         atlas = atlas,
                         activeClassId = masteryClassId,
                         unlockedClassIds = unlockedClassIds,
+                        selectedLegendaryMod = selectedLegendaryMods[masteryClassId],
                         completedMasteryTrialIds = completedMasteryTrialIds,
                         claimedMasteryRewardIds = claimedMasteryRewardIds,
                         masteryTrialBestTimes = masteryTrialBestTimes,
@@ -288,6 +290,7 @@ private fun HeroClassCard(
     isSelected: Boolean,
     mastery: ClassMasteryProgress,
     record: ClassBestRecord,
+    selectedLegendaryMod: LegendarySkillModId?,
     onSelect: () -> Unit,
     onOpenMastery: () -> Unit,
 ) {
@@ -379,7 +382,19 @@ private fun HeroClassCard(
                             if (mastery.isMastered) " (${strings.classMasteryMax})" else " • ${mastery.xp} XP",
                         style = MaterialTheme.typography.labelSmall,
                         color = AntiqueGold.copy(alpha = 0.9f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
+                    if (selectedLegendaryMod != null) {
+                        Text(
+                            text = strings.masteryTrialActiveModFormat.format(selectedLegendaryMod.displayName(strings.language)),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(selectedLegendaryMod.accentHex),
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
 
@@ -935,6 +950,7 @@ private fun MasteryTrialsTabContent(
     atlas: PixelSpriteAtlas,
     activeClassId: HeroClassId,
     unlockedClassIds: Set<HeroClassId>,
+    selectedLegendaryMod: LegendarySkillModId?,
     completedMasteryTrialIds: Set<String>,
     claimedMasteryRewardIds: Set<String>,
     masteryTrialBestTimes: Map<String, Int>,
@@ -1046,13 +1062,34 @@ private fun MasteryTrialsTabContent(
                     accent = accent,
                 )
             }
+            item(key = "mt_active_mod_chip") {
+                val modColor = if (selectedLegendaryMod != null) Color(selectedLegendaryMod.accentHex) else MutedSteel
+                val modLabel = selectedLegendaryMod?.displayName(strings.language) ?: strings.legendaryModNone
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = AbyssNight.copy(alpha = 0.72f),
+                    border = BorderStroke(1.dp, modColor.copy(alpha = 0.55f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("mastery_trial_active_mod_chip"),
+                ) {
+                    Text(
+                        text = strings.masteryTrialActiveModFormat.format(modLabel),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (selectedLegendaryMod != null) modColor else ParchmentWhite.copy(alpha = 0.75f),
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    )
+                }
+            }
             items(classTrials, key = { it.id.name }) { def ->
                 MasteryTrialChallengeCard(
                     def = def,
                     difficulty = selectedDifficulty,
                     classUnlocked = classUnlocked,
                     isClearedTier = completedMasteryTrialIds.contains(def.id.rewardKey(selectedDifficulty)),
-                    isClearedAny = completedMasteryTrialIds.contains(def.id.name),
                     rewardClaimed = claimedMasteryRewardIds.contains(def.id.rewardKey(selectedDifficulty)),
                     bestTimeSeconds = masteryTrialBestTimes[def.id.rewardKey(selectedDifficulty)],
                     onStart = { onStartTrial(def.id, selectedDifficulty) },
@@ -1068,7 +1105,6 @@ private fun MasteryTrialChallengeCard(
     difficulty: TrialDifficulty,
     classUnlocked: Boolean,
     isClearedTier: Boolean,
-    isClearedAny: Boolean,
     rewardClaimed: Boolean,
     bestTimeSeconds: Int?,
     onStart: () -> Unit,
@@ -1092,7 +1128,7 @@ private fun MasteryTrialChallengeCard(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
                     text = def.displayName(strings.language),
@@ -1103,12 +1139,13 @@ private fun MasteryTrialChallengeCard(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                if (isClearedTier || isClearedAny) {
+                if (isClearedTier) {
                     Text(
                         text = strings.masteryTrialClearedBadge,
                         style = MaterialTheme.typography.labelSmall,
                         color = Color(0xFF34D399),
                         fontWeight = FontWeight.Bold,
+                        maxLines = 1,
                     )
                 }
             }
@@ -1119,28 +1156,37 @@ private fun MasteryTrialChallengeCard(
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "0/$target • ${strings.masteryTrialTimeLimitFormat.format(def.timeLimitSec.toInt())}",
+                    text = def.formatProgress(0, target, strings.language) +
+                        " • " + strings.masteryTrialTimeLimitFormat.format(def.timeLimitSec.toInt()),
                     style = MaterialTheme.typography.labelSmall,
                     color = MutedSteel,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
                 Text(
-                    text = buildString {
-                        if (!rewardClaimed) {
-                            append(strings.masteryTrialRewardFormat.format(rewardGold))
-                        } else {
-                            append(strings.masteryTrialClearedBadge)
-                        }
-                        if (bestTimeSeconds != null && bestTimeSeconds > 0) {
-                            append(" • ")
-                            append(strings.masteryTrialBestTimeFormat.format("${bestTimeSeconds}s"))
-                        }
+                    text = if (!rewardClaimed) {
+                        strings.masteryTrialRewardFormat.format(rewardGold)
+                    } else {
+                        strings.masteryTrialRewardClaimed
                     },
                     style = MaterialTheme.typography.labelSmall,
                     color = if (!rewardClaimed) AntiqueGold else Color(0xFF34D399),
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                )
+            }
+            if (bestTimeSeconds != null && bestTimeSeconds > 0) {
+                Text(
+                    text = strings.masteryTrialBestTimeSecFormat.format(bestTimeSeconds),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFF34D399).copy(alpha = 0.9f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             Button(

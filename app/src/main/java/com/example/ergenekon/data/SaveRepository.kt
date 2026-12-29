@@ -838,7 +838,7 @@ class SaveRepository(context: Context) {
         val safeTime = timeSeconds.coerceAtLeast(0)
         val nextBestTimes = LinkedHashMap<String, Int>(prev.masteryTrialBestTimes)
         val prevBest = nextBestTimes[tierKey]
-        if (prevBest == null || (safeTime > 0 && safeTime < prevBest)) {
+        if (prevBest == null || (safeTime > 0 && (prevBest == 0 || safeTime < prevBest))) {
             nextBestTimes[tierKey] = safeTime
         }
 
@@ -1060,14 +1060,14 @@ class SaveRepository(context: Context) {
         } else {
             claimedTrialRewardsRaw.split(",")
                 .map { it.trim() }
-                .filter { isValidTrialRewardKey(it) }
+                .filter { isValidLegacyTrialRewardKey(it) }
                 .toCollection(LinkedHashSet())
         }
 
-        val trialBestTimesMap = decodeStringIntMap(
+        val trialBestTimesMap = decodeLegacyTrialBestTimes(
             runCatching { prefs.getString(KEY_TRIAL_BEST_TIMES, null) }.getOrNull(),
         )
-        val trialBestKillsMap = decodeStringIntMap(
+        val trialBestKillsMap = decodeLegacyTrialBestTimes(
             runCatching { prefs.getString(KEY_TRIAL_BEST_KILLS, null) }.getOrNull(),
         )
 
@@ -1144,9 +1144,9 @@ class SaveRepository(context: Context) {
         )
 
         // Phase 14: Mastery Trials, Legendary Skill Mods & Bounded Event-Token Ledger (migrates Phase 13 last token)
-        val completedMasteryTrials = decodeStringSet(runCatching { prefs.getString(KEY_COMPLETED_MASTERY_TRIALS, null) }.getOrNull())
-        val claimedMasteryRewards = decodeStringSet(runCatching { prefs.getString(KEY_CLAIMED_MASTERY_REWARDS, null) }.getOrNull())
-        val masteryTrialBestTimes = decodeStringIntMap(runCatching { prefs.getString(KEY_MASTERY_TRIAL_BEST_TIMES, null) }.getOrNull())
+        val completedMasteryTrials = decodeCompletedMasteryTrials(runCatching { prefs.getString(KEY_COMPLETED_MASTERY_TRIALS, null) }.getOrNull())
+        val claimedMasteryRewards = decodeClaimedMasteryRewards(runCatching { prefs.getString(KEY_CLAIMED_MASTERY_REWARDS, null) }.getOrNull())
+        val masteryTrialBestTimes = decodeMasteryTrialBestTimes(runCatching { prefs.getString(KEY_MASTERY_TRIAL_BEST_TIMES, null) }.getOrNull())
         val selectedLegendaryMods = decodeLegendaryMods(runCatching { prefs.getString(KEY_SELECTED_LEGENDARY_MODS, null) }.getOrNull())
         val processedTokensRaw = runCatching { prefs.getString(KEY_PROCESSED_CLASS_TOKENS, null) }.getOrNull()
         val parsedTokens = if (!processedTokensRaw.isNullOrBlank()) {
@@ -1233,9 +1233,30 @@ class SaveRepository(context: Context) {
         return out
     }
 
-    private fun decodeStringSet(raw: String?): Set<String> {
+    private fun decodeCompletedMasteryTrials(raw: String?): Set<String> {
         if (raw.isNullOrBlank()) return emptySet()
-        return raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toCollection(LinkedHashSet())
+        val out = LinkedHashSet<String>()
+        for (entry in raw.split(",")) {
+            val token = entry.trim()
+            if (token.isEmpty()) continue
+            val isExactBaseId = MasteryTrialId.entries.any { it.name == token }
+            if (isExactBaseId || isValidMasteryTrialRewardKey(token)) {
+                out.add(token)
+            }
+        }
+        return out
+    }
+
+    private fun decodeClaimedMasteryRewards(raw: String?): Set<String> {
+        if (raw.isNullOrBlank()) return emptySet()
+        val out = LinkedHashSet<String>()
+        for (entry in raw.split(",")) {
+            val token = entry.trim()
+            if (isValidMasteryTrialRewardKey(token)) {
+                out.add(token)
+            }
+        }
+        return out
     }
 
     private fun encodeTalentRanks(ranks: Map<TalentId, Int>): String =
@@ -1255,23 +1276,53 @@ class SaveRepository(context: Context) {
         return MetaProgressionEngine.sanitizeTalentRanks(parsed)
     }
 
-    private fun isValidTrialRewardKey(raw: String): Boolean {
+    private fun isValidLegacyTrialRewardKey(raw: String): Boolean {
         val parts = raw.split(":")
         if (parts.size != 2) return false
-        return TrialId.fromName(parts[0]) != null && TrialDifficulty.fromName(parts[1]) != null
+        val trialPart = parts[0]
+        val diffPart = parts[1]
+        if (trialPart.isEmpty() || diffPart.isEmpty()) return false
+        val hasTrial = TrialId.entries.any { it.name == trialPart }
+        val hasDiff = TrialDifficulty.entries.any { it.name == diffPart }
+        return hasTrial && hasDiff
+    }
+
+    private fun isValidMasteryTrialRewardKey(raw: String): Boolean {
+        val sep = raw.lastIndexOf('_')
+        if (sep <= 0 || sep >= raw.lastIndex) return false
+        val trialPart = raw.substring(0, sep)
+        val diffPart = raw.substring(sep + 1)
+        val hasTrial = MasteryTrialId.entries.any { it.name == trialPart }
+        val hasDiff = TrialDifficulty.entries.any { it.name == diffPart }
+        return hasTrial && hasDiff
     }
 
     private fun encodeStringIntMap(map: Map<String, Int>): String =
         map.entries.filter { it.value >= 0 }.joinToString(",") { "${it.key}=${it.value.coerceAtLeast(0)}" }
 
-    private fun decodeStringIntMap(raw: String?): Map<String, Int> {
+    private fun decodeLegacyTrialBestTimes(raw: String?): Map<String, Int> {
         if (raw.isNullOrBlank()) return emptyMap()
         val parsed = LinkedHashMap<String, Int>()
         for (entry in raw.split(",")) {
             val parts = entry.split("=")
             if (parts.size != 2) continue
             val key = parts[0].trim()
-            if (!isValidTrialRewardKey(key)) continue
+            if (!isValidLegacyTrialRewardKey(key)) continue
+            val value = parts[1].trim().toIntOrNull() ?: continue
+            if (value < 0) continue
+            parsed[key] = value
+        }
+        return parsed
+    }
+
+    private fun decodeMasteryTrialBestTimes(raw: String?): Map<String, Int> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        val parsed = LinkedHashMap<String, Int>()
+        for (entry in raw.split(",")) {
+            val parts = entry.split("=")
+            if (parts.size != 2) continue
+            val key = parts[0].trim()
+            if (!isValidMasteryTrialRewardKey(key)) continue
             val value = parts[1].trim().toIntOrNull() ?: continue
             if (value < 0) continue
             parsed[key] = value

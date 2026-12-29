@@ -1586,8 +1586,10 @@ class GameEngine(
             }
             if (masteryTrialController.completed) {
                 stageClearPending = true
-            } else if (masteryTrialController.failed && !gameOverDispatched) {
+            } else if (masteryTrialController.failed) {
                 player.hp = 0f
+                finalizeGameOver()
+                return
             }
         } else if (gameMode == GameMode.ENDLESS) {
             endlessDirector.update(dt)
@@ -1752,7 +1754,7 @@ class GameEngine(
                 GameMode.MASTERY_TRIAL -> {
                     val elitesDelta = (runEliteKills - masteryTrialController.elitesKilled).coerceAtLeast(0)
                     masteryTrialController.recordKills(totalNewKills, elitesDelta)
-                    if (player.maxHp > 0f && player.hp / player.maxHp <= 0.45f) {
+                    if (player.maxHp > 0f && player.hp / player.maxHp <= 0.40f) {
                         masteryTrialController.recordLowHpDamage(weaponSystem.baseDamage * totalNewKills)
                     }
                     stageKills += totalNewKills
@@ -1815,17 +1817,22 @@ class GameEngine(
             player.hp = (hpBeforeChest + rawGain * trialController.healMultiplier).coerceAtMost(player.maxHp)
         }
 
-        // 6. Update XP gems magnetic pull & collection
-        experienceSystem.updateGems(dt, player, gemPool) {
-            classAbilityController.onXpGemCollected(player, classModifiers, damageTextPool)
-            soundEngine.playXp()
-        }
-        // Track non-skill healing (regen, supply chests) for Shaman Mastery Trial
+        // Track non-skill healing (regen, supply chests) before XP gem collection
+        // so Shaman XP gem heals counted via ClassAbilityController.onHealthRestored are never double-counted.
         if (gameMode == GameMode.MASTERY_TRIAL && player.hp > hpBeforePassiveStep) {
             masteryTrialController.recordHealthRestored(player.hp - hpBeforePassiveStep)
             if (masteryTrialController.completed) {
                 stageClearPending = true
             }
+        }
+
+        // 6. Update XP gems magnetic pull & collection
+        experienceSystem.updateGems(dt, player, gemPool) {
+            classAbilityController.onXpGemCollected(player, classModifiers, damageTextPool)
+            soundEngine.playXp()
+        }
+        if (gameMode == GameMode.MASTERY_TRIAL && masteryTrialController.completed) {
+            stageClearPending = true
         }
 
         // 7. Update pooled visual effects
@@ -1841,68 +1848,9 @@ class GameEngine(
             screenShake = (screenShake - dt * 26f).coerceAtLeast(0f)
         }
 
-        // 9. Check Game Over (guarded against duplicate dispatch)
-        if (!player.isAlive()) {
-            moveInputX = 0f
-            moveInputY = 0f
-            hazardSystem.stopAndClear()
-            bossController.clearActiveProjectilesAndZones()
-            classAbilityController.clearActiveEffectsOnTransition()
-            regionCurseSystem.clear(player)
-            pendingBlessingChoices = emptyList()
-            phase = GamePhase.GAME_OVER
-            soundEngine.setMusicContext(inBattle = false)
-            if (!gameOverDispatched) {
-                gameOverDispatched = true
-                when (gameMode) {
-                    GameMode.ENDLESS -> {
-                        onEndlessGameOverCallback?.invoke(
-                            elapsedSeconds.toInt(),
-                            endlessDirector.currentWave,
-                            kills,
-                            runEliteKills,
-                            endlessDirector.bossesDefeated,
-                            experienceSystem.level,
-                            runEvolvedWeaponIds.size,
-                        )
-                    }
-                    GameMode.TRIAL -> {
-                        trialController.markFailed()
-                        onGameOverCallback?.invoke(
-                            elapsedSeconds.toInt(),
-                            kills,
-                            experienceSystem.level,
-                        )
-                    }
-                    GameMode.MASTERY_TRIAL -> {
-                        masteryTrialController.markFailed()
-                        val snap = masteryTrialController.snapshot()
-                        if (snap != null && !masteryTrialCompleteDispatched) {
-                            masteryTrialCompleteDispatched = true
-                            onMasteryTrialCompleteCallback?.invoke(
-                                snap.trialId,
-                                snap.difficulty,
-                                false,
-                                snap.currentValue,
-                                snap.targetValue,
-                                elapsedSeconds.toInt(),
-                            )
-                        }
-                        onGameOverCallback?.invoke(
-                            elapsedSeconds.toInt(),
-                            kills,
-                            experienceSystem.level,
-                        )
-                    }
-                    GameMode.CAMPAIGN -> {
-                        onGameOverCallback?.invoke(
-                            elapsedSeconds.toInt(),
-                            kills,
-                            experienceSystem.level,
-                        )
-                    }
-                }
-            }
+        // 9. Check Game Over (guarded against duplicate dispatch and same-tick mastery completion)
+        if (!player.isAlive() && !(gameMode == GameMode.MASTERY_TRIAL && masteryTrialController.completed)) {
+            finalizeGameOver()
             return
         }
 
@@ -2022,6 +1970,69 @@ class GameEngine(
             )
         }
         return list
+    }
+
+    private fun finalizeGameOver() {
+        moveInputX = 0f
+        moveInputY = 0f
+        hazardSystem.stopAndClear()
+        bossController.clearActiveProjectilesAndZones()
+        classAbilityController.clearActiveEffectsOnTransition()
+        regionCurseSystem.clear(player)
+        pendingBlessingChoices = emptyList()
+        phase = GamePhase.GAME_OVER
+        soundEngine.setMusicContext(inBattle = false)
+        if (!gameOverDispatched) {
+            gameOverDispatched = true
+            when (gameMode) {
+                GameMode.ENDLESS -> {
+                    onEndlessGameOverCallback?.invoke(
+                        elapsedSeconds.toInt(),
+                        endlessDirector.currentWave,
+                        kills,
+                        runEliteKills,
+                        endlessDirector.bossesDefeated,
+                        experienceSystem.level,
+                        runEvolvedWeaponIds.size,
+                    )
+                }
+                GameMode.TRIAL -> {
+                    trialController.markFailed()
+                    onGameOverCallback?.invoke(
+                        elapsedSeconds.toInt(),
+                        kills,
+                        experienceSystem.level,
+                    )
+                }
+                GameMode.MASTERY_TRIAL -> {
+                    masteryTrialController.markFailed()
+                    val snap = masteryTrialController.snapshot()
+                    if (snap != null && !masteryTrialCompleteDispatched) {
+                        masteryTrialCompleteDispatched = true
+                        onMasteryTrialCompleteCallback?.invoke(
+                            snap.trialId,
+                            snap.difficulty,
+                            false,
+                            snap.currentValue,
+                            snap.targetValue,
+                            elapsedSeconds.toInt(),
+                        )
+                    }
+                    onGameOverCallback?.invoke(
+                        elapsedSeconds.toInt(),
+                        kills,
+                        experienceSystem.level,
+                    )
+                }
+                GameMode.CAMPAIGN -> {
+                    onGameOverCallback?.invoke(
+                        elapsedSeconds.toInt(),
+                        kills,
+                        experienceSystem.level,
+                    )
+                }
+            }
+        }
     }
 
     private fun buildFloorRunes(): List<FloorRune> {
