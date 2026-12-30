@@ -67,11 +67,12 @@ data class RuntimeDiagnosticsSnapshot(
     val avgFrameMs: Float,
     val worstFrameMs: Float,
 ) {
-    fun toCompactReport(): String = buildString(256) {
-        appendLine("AUDIO: track=${audio.activeTrackCount} init=${audio.audioTrackInitialized} state=${audio.audioTrackStateCode}")
-        appendLine("ROUTE: ${audio.audioRoute} | FOCUS: ${audio.audioFocusState}")
+    fun toCompactReport(): String = buildString(384) {
+        appendLine("AUDIO: track=${audio.activeTrackCount} init=${audio.audioTrackInitialized} state=${audio.audioTrackStateCode} thr=${audio.mixerThreadAlive}")
+        appendLine("ROUTE: ${audio.audioRoute} | resets=${audio.routeResetCount} | duck=${audio.isDucked}")
+        appendLine("FOCUS: ${audio.audioFocusState} sess=${audio.focusSessionActive} req=${audio.focusRequestCount} deny=${audio.focusDenialCount} stale=${audio.staleCallbackRejectedCount}")
         appendLine("VOICES: ${audio.activeVoiceCount}/${audio.maxVoiceCapacity} | DROPPED: ${audio.droppedSoundCount}")
-        appendLine("WRITES: err=${audio.writeErrorCount} part=${audio.partialWriteCount} zero=${audio.zeroWriteRetryCount} rec=${audio.trackRecreationCount}")
+        appendLine("WRITES: err=${audio.writeErrorCount} part=${audio.partialWriteCount} zero=${audio.zeroWriteRetryCount} rec=${audio.trackRecreationCount} fail=${audio.trackCreationFailureCount} lastErr=${audio.lastAudioErrorCode}")
         appendLine("HOOKS: focus=${audio.focusListenerRegistered} noisy=${audio.routeReceiverRegistered} devCb=${audio.deviceCallbackRegistered}")
         appendLine(
             "POOLS: E=${enemies.active}/${enemies.capacity} P=${projectiles.active}/${projectiles.capacity} " +

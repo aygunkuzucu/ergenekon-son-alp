@@ -83,14 +83,19 @@ class Phase19AndroidAudioCompatibilityTest {
         sound.isMusicEnabled = true
         assertFalse(sound.isMusicEnabled)
 
+        // Establish an active focus session before simulating interruptions
+        sound.playButton()
+        assertEquals(1, focus.requestCount)
+        assertTrue(sound.hasValidAudioFocusForTest())
+
         // Transient loss blocks playback and records diagnostics state
         sound.onAudioFocusLost(permanent = false, canDuck = false)
         assertTrue(sound.hasFocusLossBlockForTest())
         assertEquals(AudioFocusState.LOST_TRANSIENT, sound.diagnosticsSnapshot().audioFocusState)
 
         // Trying to play during focus loss must NOT request focus or enqueue audio
-        sound.playButton()
-        assertEquals(0, focus.requestCount)
+        sound.playHurt()
+        assertEquals(1, focus.requestCount)
         assertEquals(0, sound.diagnosticsSnapshot().activeVoiceCount)
 
         // Duck loss records LOST_TRANSIENT_CAN_DUCK
@@ -162,8 +167,8 @@ class Phase19AndroidAudioCompatibilityTest {
     @Test
     fun androidBridgePreventsDuplicateReceiversAndDetachesCleanly() {
         val sink = object : AudioInterruptSink {
-            override fun onAudioFocusLost(permanent: Boolean, canDuck: Boolean) {}
-            override fun onAudioFocusRegained() {}
+            override fun onAudioFocusLost(permanent: Boolean, canDuck: Boolean, callbackGeneration: Long) {}
+            override fun onAudioFocusRegained(callbackGeneration: Long) {}
             override fun onAudioRouteChanged(newRoute: AudioRouteState, requiresTrackReset: Boolean) {}
         }
         val bridge = AndroidAudioSystemBridge(context, sink)

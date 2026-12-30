@@ -14,6 +14,7 @@ import android.os.Handler
 import android.os.Looper
 import androidx.compose.runtime.Immutable
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Current Android audio focus state observed by [SoundEngine].
@@ -48,6 +49,15 @@ data class AudioDiagnosticsSnapshot(
     val activeTrackCount: Int,
     val audioRoute: AudioRouteState,
     val audioFocusState: AudioFocusState,
+    val focusSessionActive: Boolean,
+    val isDucked: Boolean,
+    val focusRequestCount: Int,
+    val focusDenialCount: Int,
+    val staleCallbackRejectedCount: Int,
+    val routeResetCount: Int,
+    val trackCreationFailureCount: Int,
+    val lastAudioErrorCode: Int,
+    val mixerThreadAlive: Boolean,
     val writeErrorCount: Int,
     val partialWriteCount: Int,
     val zeroWriteRetryCount: Int,
@@ -62,28 +72,39 @@ data class AudioDiagnosticsSnapshot(
 
 /**
  * Deterministic seam for audio focus management so JVM tests can exercise
- * interruption/focus transitions without real Android hardware.
+ * delayed callbacks, overlapping requests, denials, and abandonment races
+ * without real Android hardware.
  */
 interface AudioFocusController {
     val isRegistered: Boolean
     fun requestFocus(): Boolean
+    fun requestFocus(generation: Long): Boolean = requestFocus()
     fun abandonFocus()
 }
 
 /**
  * Callback target for audio focus interruptions and output route changes.
+ * Optional [callbackGeneration] lets [SoundEngine] reject delayed callbacks
+ * belonging to obsolete/abandoned focus requests.
  */
 interface AudioInterruptSink {
-    fun onAudioFocusLost(permanent: Boolean, canDuck: Boolean)
-    fun onAudioFocusRegained()
+    fun onAudioFocusLost(permanent: Boolean, canDuck: Boolean, callbackGeneration: Long = -1L)
+    fun onAudioFocusRegained(callbackGeneration: Long = -1L)
     fun onAudioRouteChanged(newRoute: AudioRouteState, requiresTrackReset: Boolean)
 }
 
 /**
  * Android platform bridge handling:
- * - Audio focus (API 26+ AudioFocusRequest, API 24-25 legacy fallback)
- * - ACTION_AUDIO_BECOMING_NOISY (wired/Bluetooth headset disconnect)
- * - AudioDeviceCallback output route monitoring & safe recovery
+ * - Audio focus with explicit generation tracking:
+ *   - API 26+: [AudioFocusRequest] (`USAGE_GAME` + `CONTENT_TYPE_SONIFICATION`,
+ *     `AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK`, `setWillPauseWhenDucked(false)`).
+ *     The OS automatically ducks when appropriate without interrupting SFX.
+ *   - API 24-25: legacy `AudioManager.requestAudioFocus(..., STREAM_MUSIC,
+ *     AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)`. Any delivered
+ *     `AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK` callback applies soft volume ducking
+ *     consistently rather than flushing/muting gameplay SFX.
+ * - `ACTION_AUDIO_BECOMING_NOISY` (wired/Bluetooth headset disconnect)
+ * - `AudioDeviceCallback` output route monitoring & safe recovery
  *
  * Strictly prevents duplicate listener/receiver registration and releases all
  * system hooks idempotently on shutdown.
@@ -102,6 +123,7 @@ internal class AndroidAudioSystemBridge(
     private val noisyReceiverRegistered = AtomicBoolean(false)
     private val deviceCallbackRegistered = AtomicBoolean(false)
     private val released = AtomicBoolean(false)
+    private val registeredFocusGeneration = AtomicLong(0L)
 
     private var focusRequest: AudioFocusRequest? = null
     private var lastReportedRoute: AudioRouteState = AudioRouteState.UNKNOWN
@@ -117,22 +139,24 @@ internal class AndroidAudioSystemBridge(
 
     private val focusListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
         if (released.get()) return@OnAudioFocusChangeListener
+        val gen = registeredFocusGeneration.get()
+        if (gen <= 0L) return@OnAudioFocusChangeListener
         when (focusChange) {
             AudioManager.AUDIOFOCUS_GAIN -> {
                 focusGranted.set(true)
-                sink.onAudioFocusRegained()
+                sink.onAudioFocusRegained(callbackGeneration = gen)
             }
             AudioManager.AUDIOFOCUS_LOSS -> {
                 focusGranted.set(false)
-                sink.onAudioFocusLost(permanent = true, canDuck = false)
+                sink.onAudioFocusLost(permanent = true, canDuck = false, callbackGeneration = gen)
             }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
                 focusGranted.set(false)
-                sink.onAudioFocusLost(permanent = false, canDuck = false)
+                sink.onAudioFocusLost(permanent = false, canDuck = false, callbackGeneration = gen)
             }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
-                focusGranted.set(false)
-                sink.onAudioFocusLost(permanent = false, canDuck = true)
+                // Soft-duck policy: keep focus registration active so GAIN restores 100% volume.
+                sink.onAudioFocusLost(permanent = false, canDuck = true, callbackGeneration = gen)
             }
         }
     }
@@ -199,11 +223,18 @@ internal class AndroidAudioSystemBridge(
         }
     }
 
-    override fun requestFocus(): Boolean {
-        if (released.get()) return false
-        if (focusGranted.get()) return true
-        val am = audioManager ?: return true // fail-open if platform service unavailable
+    override fun requestFocus(): Boolean = requestFocus(registeredFocusGeneration.incrementAndGet())
 
+    override fun requestFocus(generation: Long): Boolean {
+        if (released.get() || generation <= 0L) return false
+        if (focusGranted.get() && registeredFocusGeneration.get() == generation) return true
+        val am = audioManager ?: run {
+            registeredFocusGeneration.set(generation)
+            focusGranted.set(true)
+            return true // fail-open if platform service unavailable
+        }
+
+        registeredFocusGeneration.set(generation)
         val granted = runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 val req = focusRequest ?: AudioFocusRequest.Builder(
@@ -232,14 +263,31 @@ internal class AndroidAudioSystemBridge(
             }
         }.getOrDefault(false)
 
-        focusGranted.set(granted)
+        if (registeredFocusGeneration.get() == generation && !released.get()) {
+            focusGranted.set(granted)
+            if (!granted) {
+                registeredFocusGeneration.set(0L)
+            }
+        } else {
+            // Focus was abandoned or superseded while requestAudioFocus was executing.
+            focusGranted.set(false)
+            if (granted) {
+                abandonPlatformFocus(am)
+            }
+            return false
+        }
         return granted
     }
 
     override fun abandonFocus() {
+        registeredFocusGeneration.set(0L)
         focusGranted.set(false)
         if (!focusRegistered.compareAndSet(true, false)) return
         val am = audioManager ?: return
+        abandonPlatformFocus(am)
+    }
+
+    private fun abandonPlatformFocus(am: AudioManager) {
         runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 focusRequest?.let { am.abandonAudioFocusRequest(it) }

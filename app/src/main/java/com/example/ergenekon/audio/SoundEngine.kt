@@ -6,6 +6,7 @@ import android.media.AudioFormat
 import android.media.AudioTrack
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
@@ -86,14 +87,28 @@ class SoundEngine(
     private val isPaused = AtomicBoolean(false)
     private val isFocusLost = AtomicBoolean(false)
     private val hasAudioFocus = AtomicBoolean(false)
+    private val focusSessionActive = AtomicBoolean(false)
+    private val focusRequestInFlight = AtomicBoolean(false)
+    private val isDucked = AtomicBoolean(false)
+    private val focusGeneration = AtomicLong(0L)
+    private val activeFocusGeneration = AtomicLong(0L)
+    private val trackGeneration = AtomicLong(0L)
     private val pendingRouteReset = AtomicBoolean(false)
     private val activeTrackCount = AtomicInteger(0)
     private val trackRecreationCount = AtomicInteger(0)
+    private val trackCreationFailureCount = AtomicInteger(0)
+    private val routeResetCount = AtomicInteger(0)
+    private val focusRequestCount = AtomicInteger(0)
+    private val focusDenialCount = AtomicInteger(0)
+    private val staleCallbackRejectedCount = AtomicInteger(0)
+    private val lastAudioErrorCode = AtomicInteger(0)
     private val currentTrackStateCode = AtomicInteger(AudioTrack.STATE_UNINITIALIZED)
     private val trackInitialized = AtomicBoolean(false)
     @Volatile private var currentRoute: AudioRouteState = AudioRouteState.UNKNOWN
     @Volatile private var currentFocusState: AudioFocusState = AudioFocusState.NONE
     private val sampleRate = 22050
+
+    private val focusLock = Any()
 
     private val androidBridge: AndroidAudioSystemBridge? = context?.let { ctx ->
         AndroidAudioSystemBridge(ctx, this).also { bridge ->
@@ -353,32 +368,85 @@ class SoundEngine(
         enqueueClip(evolutionClip)
     }
 
-    override fun onAudioFocusLost(permanent: Boolean, canDuck: Boolean) {
-        hasAudioFocus.set(false)
-        isFocusLost.set(true)
-        currentFocusState = when {
-            permanent -> AudioFocusState.LOST_PERMANENT
-            canDuck -> AudioFocusState.LOST_TRANSIENT_CAN_DUCK
-            else -> AudioFocusState.LOST_TRANSIENT
+    override fun onAudioFocusLost(permanent: Boolean, canDuck: Boolean, callbackGeneration: Long) {
+        val rejected = synchronized(focusLock) {
+            if (isReleased.get()) {
+                staleCallbackRejectedCount.incrementAndGet()
+                return@synchronized true
+            }
+            val currentGen = activeFocusGeneration.get()
+            if (callbackGeneration >= 0L && (callbackGeneration == 0L || callbackGeneration != currentGen)) {
+                staleCallbackRejectedCount.incrementAndGet()
+                return@synchronized true
+            }
+            if (callbackGeneration < 0L && isPaused.get() && !focusSessionActive.get()) {
+                staleCallbackRejectedCount.incrementAndGet()
+                return@synchronized true
+            }
+
+            if (canDuck && !permanent) {
+                // Explicit soft-duck policy: keep playback alive at attenuated volume.
+                // Do not treat ducking as a full focus loss or flush active cues.
+                isDucked.set(true)
+                currentFocusState = AudioFocusState.LOST_TRANSIENT_CAN_DUCK
+                synchronized(mixLock) {
+                    mixer.setOutputVolumeScale(DUCK_VOLUME_SCALE)
+                }
+                return@synchronized false
+            }
+
+            isDucked.set(false)
+            hasAudioFocus.set(false)
+            isFocusLost.set(true)
+            if (permanent) {
+                focusSessionActive.set(false)
+                activeFocusGeneration.set(0L)
+                focusGeneration.incrementAndGet()
+                currentFocusState = AudioFocusState.LOST_PERMANENT
+            } else {
+                // Keep focusSessionActive=true during transient loss so matching GAIN can restore playability.
+                currentFocusState = AudioFocusState.LOST_TRANSIENT
+            }
+            false
         }
-        synchronized(mixLock) {
-            mixer.flushPendingAndVoices()
-            needsPauseFlush = true
-            mixLock.notifyAll()
+        if (rejected) return
+        if (!canDuck || permanent) {
+            synchronized(mixLock) {
+                mixer.setOutputVolumeScale(1f)
+                mixer.flushPendingAndVoices()
+                needsPauseFlush = true
+                mixLock.notifyAll()
+            }
         }
     }
 
-    override fun onAudioFocusRegained() {
-        if (isReleased.get()) return
-        hasAudioFocus.set(true)
-        isFocusLost.set(false)
-        currentFocusState = AudioFocusState.GRANTED
+    override fun onAudioFocusRegained(callbackGeneration: Long) {
+        synchronized(focusLock) {
+            if (isReleased.get() || isPaused.get() || !focusSessionActive.get()) {
+                staleCallbackRejectedCount.incrementAndGet()
+                return
+            }
+            val currentGen = activeFocusGeneration.get()
+            if (callbackGeneration >= 0L && (callbackGeneration == 0L || callbackGeneration != currentGen)) {
+                staleCallbackRejectedCount.incrementAndGet()
+                return
+            }
+            isDucked.set(false)
+            hasAudioFocus.set(true)
+            isFocusLost.set(false)
+            currentFocusState = AudioFocusState.GRANTED
+        }
+        synchronized(mixLock) {
+            mixer.setOutputVolumeScale(1f)
+        }
         // Never resume flushed old SFX automatically — wait for fresh sounds
     }
 
     override fun onAudioRouteChanged(newRoute: AudioRouteState, requiresTrackReset: Boolean) {
         currentRoute = newRoute
         if (requiresTrackReset) {
+            routeResetCount.incrementAndGet()
+            trackGeneration.incrementAndGet()
             pendingRouteReset.set(true)
             synchronized(mixLock) {
                 mixer.flushPendingAndVoices()
@@ -392,6 +460,7 @@ class SoundEngine(
         isPaused.set(true)
         abandonFocusIfHeld()
         synchronized(mixLock) {
+            mixer.setOutputVolumeScale(1f)
             mixer.flushPendingAndVoices()
             needsPauseFlush = true
             mixLock.notifyAll()
@@ -400,8 +469,14 @@ class SoundEngine(
 
     override fun resume() {
         if (isReleased.get()) return
-        isPaused.set(false)
+        synchronized(focusLock) {
+            isPaused.set(false)
+            isFocusLost.set(false)
+            isDucked.set(false)
+            // Keep hasAudioFocus as-is (false after pause) so next fresh playback must re-acquire focus.
+        }
         synchronized(mixLock) {
+            mixer.setOutputVolumeScale(1f)
             mixLock.notifyAll()
         }
     }
@@ -409,12 +484,20 @@ class SoundEngine(
     override fun release() {
         if (!isReleased.compareAndSet(false, true)) return
         isPaused.set(true)
-        isFocusLost.set(true)
-        hasAudioFocus.set(false)
-        currentFocusState = AudioFocusState.NONE
+        synchronized(focusLock) {
+            isFocusLost.set(true)
+            isDucked.set(false)
+            hasAudioFocus.set(false)
+            focusSessionActive.set(false)
+            activeFocusGeneration.set(0L)
+            focusGeneration.incrementAndGet()
+            currentFocusState = AudioFocusState.NONE
+        }
+        trackGeneration.incrementAndGet()
         androidBridge?.detachAndRelease()
         focusController?.abandonFocus()
         synchronized(mixLock) {
+            mixer.setOutputVolumeScale(1f)
             mixer.flushPendingAndVoices()
             needsPauseFlush = true
             mixLock.notifyAll()
@@ -427,12 +510,14 @@ class SoundEngine(
         val partial: Int
         val zeroRetry: Int
         val dropped: Int
+        val thrAlive: Boolean
         synchronized(mixLock) {
             activeVoices = mixer.activeVoiceCount()
             writeErr = mixer.errorWriteCount
             partial = mixer.partialWriteCount
             zeroRetry = mixer.zeroWriteRetryCount
             dropped = mixer.droppedSoundCount
+            thrAlive = mixerThread?.isAlive == true
         }
         return AudioDiagnosticsSnapshot(
             audioTrackInitialized = trackInitialized.get(),
@@ -440,6 +525,15 @@ class SoundEngine(
             activeTrackCount = activeTrackCount.get(),
             audioRoute = currentRoute,
             audioFocusState = currentFocusState,
+            focusSessionActive = focusSessionActive.get(),
+            isDucked = isDucked.get(),
+            focusRequestCount = focusRequestCount.get(),
+            focusDenialCount = focusDenialCount.get(),
+            staleCallbackRejectedCount = staleCallbackRejectedCount.get(),
+            routeResetCount = routeResetCount.get(),
+            trackCreationFailureCount = trackCreationFailureCount.get(),
+            lastAudioErrorCode = lastAudioErrorCode.get(),
+            mixerThreadAlive = thrAlive,
             writeErrorCount = writeErr,
             partialWriteCount = partial,
             zeroWriteRetryCount = zeroRetry,
@@ -459,28 +553,94 @@ class SoundEngine(
 
     internal fun hasFocusLossBlockForTest(): Boolean = isFocusLost.get()
 
+    internal fun hasValidAudioFocusForTest(): Boolean = hasAudioFocus.get() && focusSessionActive.get()
+
+    internal fun activeFocusGenerationForTest(): Long = activeFocusGeneration.get()
+
     internal fun isRouteResetPendingForTest(): Boolean = pendingRouteReset.get()
+
+    internal fun currentOutputVolumeScaleForTest(): Float = synchronized(mixLock) { mixer.outputVolumeScale }
 
     private fun canPlay(): Boolean =
         isEnabled && !isPaused.get() && !isReleased.get() && !isFocusLost.get()
 
     private fun ensureFocusForPlayback(): Boolean {
-        if (isFocusLost.get()) return false
+        if (isFocusLost.get() || isPaused.get() || isReleased.get()) return false
         val controller = focusController ?: return true
-        if (hasAudioFocus.get()) return true
-        val granted = controller.requestFocus()
-        hasAudioFocus.set(granted)
-        currentFocusState = if (granted) AudioFocusState.GRANTED else AudioFocusState.LOST_TRANSIENT
-        return granted
+        if (hasAudioFocus.get() && focusSessionActive.get()) return true
+        if (!focusRequestInFlight.compareAndSet(false, true)) {
+            return false // non-blocking suppression of overlapping focus requests
+        }
+        val gen: Long
+        synchronized(focusLock) {
+            if (isReleased.get() || isPaused.get() || isFocusLost.get()) {
+                focusRequestInFlight.set(false)
+                return false
+            }
+            if (hasAudioFocus.get() && focusSessionActive.get()) {
+                focusRequestInFlight.set(false)
+                return true
+            }
+            gen = focusGeneration.incrementAndGet()
+            activeFocusGeneration.set(gen)
+            focusSessionActive.set(true)
+            focusRequestCount.incrementAndGet()
+        }
+        val granted = try {
+            controller.requestFocus(gen)
+        } finally {
+            focusRequestInFlight.set(false)
+        }
+        var shouldAbandonLateGrant = false
+        val validGrant: Boolean
+        synchronized(focusLock) {
+            val stillCurrent = !isReleased.get() && !isPaused.get() && activeFocusGeneration.get() == gen
+            if (stillCurrent) {
+                if (granted) {
+                    hasAudioFocus.set(true)
+                    isFocusLost.set(false)
+                    isDucked.set(false)
+                    currentFocusState = AudioFocusState.GRANTED
+                    validGrant = true
+                } else {
+                    hasAudioFocus.set(false)
+                    focusSessionActive.set(false)
+                    activeFocusGeneration.set(0L)
+                    focusDenialCount.incrementAndGet()
+                    currentFocusState = AudioFocusState.LOST_TRANSIENT
+                    validGrant = false
+                }
+            } else {
+                if (granted) {
+                    staleCallbackRejectedCount.incrementAndGet()
+                    shouldAbandonLateGrant = true
+                }
+                validGrant = false
+            }
+        }
+        if (shouldAbandonLateGrant) {
+            controller.abandonFocus()
+        }
+        return validGrant
     }
 
     private fun abandonFocusIfHeld() {
-        val wasHeld = hasAudioFocus.getAndSet(false)
-        if (wasHeld || focusController?.isRegistered == true) {
-            focusController?.abandonFocus()
-            if (currentFocusState == AudioFocusState.GRANTED) {
+        val shouldAbandon: Boolean
+        synchronized(focusLock) {
+            isDucked.set(false)
+            val wasHeld = hasAudioFocus.getAndSet(false)
+            val wasSessionActive = focusSessionActive.getAndSet(false)
+            activeFocusGeneration.set(0L)
+            focusGeneration.incrementAndGet()
+            if (currentFocusState == AudioFocusState.GRANTED ||
+                currentFocusState == AudioFocusState.LOST_TRANSIENT_CAN_DUCK
+            ) {
                 currentFocusState = AudioFocusState.NONE
             }
+            shouldAbandon = wasHeld || wasSessionActive || focusController?.isRegistered == true
+        }
+        if (shouldAbandon) {
+            focusController?.abandonFocus()
         }
     }
 
@@ -595,6 +755,7 @@ class SoundEngine(
                         continue
                     }
 
+                    val activeTrackGen = trackGeneration.get()
                     val mixBuf = mixer.internalMixBuffer()
                     val written = runCatching {
                         if (track.playState != AudioTrack.PLAYSTATE_PLAYING) {
@@ -603,6 +764,15 @@ class SoundEngine(
                         track.write(mixBuf, writeOffset, writeRemaining, AudioTrack.WRITE_BLOCKING)
                     }.getOrElse {
                         AudioTrack.ERROR_INVALID_OPERATION
+                    }
+
+                    if (written < 0) {
+                        lastAudioErrorCode.set(written)
+                    }
+
+                    // If a route reset happened mid-write, never commit stale state against the new track.
+                    if (trackGeneration.get() != activeTrackGen || pendingRouteReset.get()) {
+                        continue
                     }
 
                     var waitForRetryMs = 0L
@@ -631,7 +801,7 @@ class SoundEngine(
                         nextTrackRetryNs = System.nanoTime() + TRACK_RETRY_BACKOFF_NS
                     } else if (waitForRetryMs > 0L) {
                         synchronized(mixLock) {
-                            if (!isReleased.get() && !needsPauseFlush && !isPaused.get()) {
+                            if (!isReleased.get() && !needsPauseFlush && !isPaused.get() && !pendingRouteReset.get()) {
                                 runCatching { mixLock.wait(waitForRetryMs) }
                             }
                         }
@@ -676,6 +846,8 @@ class SoundEngine(
         }.getOrNull()
         if (created == null || created.state != AudioTrack.STATE_INITIALIZED) {
             runCatching { created?.release() }
+            trackCreationFailureCount.incrementAndGet()
+            lastAudioErrorCode.set(created?.state ?: AudioTrack.ERROR_INVALID_OPERATION)
             trackInitialized.set(false)
             currentTrackStateCode.set(created?.state ?: AudioTrack.STATE_UNINITIALIZED)
             activeTrackCount.set(0)
@@ -1205,6 +1377,7 @@ class SoundEngine(
         private const val TRACK_BACKOFF_WAIT_MAX_MS = 250L
         private const val DEFAULT_MIN_BUFFER_BYTES = 4096
         private const val TRACK_RETRY_BACKOFF_NS = 1_000_000_000L
+        private const val DUCK_VOLUME_SCALE = 0.35f
 
         private const val HIT_COOLDOWN_NS = 55_000_000L
         private const val XP_COOLDOWN_NS = 48_000_000L

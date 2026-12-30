@@ -77,6 +77,12 @@ class SoftwareAudioMixer(
         private set
     var droppedSoundCount: Int = 0
         private set
+    var outputVolumeScale: Float = 1f
+        private set
+
+    fun setOutputVolumeScale(scale: Float) {
+        outputVolumeScale = if (scale.isFinite()) scale.coerceIn(0f, 1f) else 1f
+    }
 
     fun hasActiveVoices(): Boolean {
         for (i in voices.indices) {
@@ -169,7 +175,7 @@ class SoftwareAudioMixer(
                 continue
             }
             anyActive = true
-            val vol = v.volume
+            val vol = v.volume * outputVolumeScale
             var pos = v.position
             val remaining = pcm.size - pos
             val count = if (remaining < chunkSamples) remaining else chunkSamples
