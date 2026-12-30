@@ -14,7 +14,7 @@ import android.os.Handler
 import android.os.Looper
 import androidx.compose.runtime.Immutable
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Current Android audio focus state observed by [SoundEngine].
@@ -40,7 +40,8 @@ enum class AudioRouteState {
 
 /**
  * Snapshot of [SoundEngine] runtime health and mixer telemetry.
- * Constructed only on demand (never per frame).
+ * Constructed only on demand (never per frame). Contains only primitive
+ * runtime counters — no device identifiers or user information.
  */
 @Immutable
 data class AudioDiagnosticsSnapshot(
@@ -54,6 +55,11 @@ data class AudioDiagnosticsSnapshot(
     val focusRequestCount: Int,
     val focusDenialCount: Int,
     val staleCallbackRejectedCount: Int,
+    val currentActiveFocusGeneration: Long,
+    val lastCallbackGenerationReceived: Long,
+    val lastCallbackGenerationRejected: Long,
+    val sessionReplacementCount: Int,
+    val obsoleteSessionCallbackCount: Int,
     val routeResetCount: Int,
     val trackCreationFailureCount: Int,
     val lastAudioErrorCode: Int,
@@ -77,9 +83,70 @@ data class AudioDiagnosticsSnapshot(
  */
 interface AudioFocusController {
     val isRegistered: Boolean
+    val sessionReplacementCount: Int
+        get() = 0
     fun requestFocus(): Boolean
     fun requestFocus(generation: Long): Boolean = requestFocus()
     fun abandonFocus()
+}
+
+/**
+ * Platform adapter encapsulating Android's modern (API 26+ [AudioFocusRequest])
+ * and legacy (API 24-25 [AudioManager.OnAudioFocusChangeListener]) focus APIs.
+ * Allows deterministic JVM tests to retain and fire individual per-session
+ * requests/listeners after abandonment, replacement, or release.
+ */
+internal interface FocusPlatformAdapter {
+    val useModernFocusApi: Boolean
+    fun requestModern(request: AudioFocusRequest, listener: AudioManager.OnAudioFocusChangeListener): Boolean
+    fun abandonModern(request: AudioFocusRequest)
+    fun requestLegacy(listener: AudioManager.OnAudioFocusChangeListener): Boolean
+    fun abandonLegacy(listener: AudioManager.OnAudioFocusChangeListener)
+}
+
+private class AndroidFocusPlatformAdapter(
+    private val audioManager: AudioManager,
+) : FocusPlatformAdapter {
+    override val useModernFocusApi: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+
+    override fun requestModern(request: AudioFocusRequest, listener: AudioManager.OnAudioFocusChangeListener): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+        return audioManager.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+    }
+
+    override fun abandonModern(request: AudioFocusRequest) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        audioManager.abandonAudioFocusRequest(request)
+    }
+
+    override fun requestLegacy(listener: AudioManager.OnAudioFocusChangeListener): Boolean {
+        @Suppress("DEPRECATION")
+        return audioManager.requestAudioFocus(
+            listener,
+            AudioManager.STREAM_MUSIC,
+            AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK,
+        ) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+    }
+
+    override fun abandonLegacy(listener: AudioManager.OnAudioFocusChangeListener) {
+        @Suppress("DEPRECATION")
+        audioManager.abandonAudioFocus(listener)
+    }
+}
+
+/**
+ * Immutable-identity handle for a single audio focus request/session.
+ * Never shared or reused across focus generations.
+ */
+internal class FocusSession(
+    val generation: Long,
+    val useModernApi: Boolean,
+) {
+    @Volatile var listener: AudioManager.OnAudioFocusChangeListener? = null
+    @Volatile var modernRequest: AudioFocusRequest? = null
+    val abandoned = AtomicBoolean(false)
+    val granted = AtomicBoolean(false)
+    val abandonedAfterGrant = AtomicBoolean(false)
 }
 
 /**
@@ -95,71 +162,61 @@ interface AudioInterruptSink {
 
 /**
  * Android platform bridge handling:
- * - Audio focus with explicit generation tracking:
- *   - API 26+: [AudioFocusRequest] (`USAGE_GAME` + `CONTENT_TYPE_SONIFICATION`,
- *     `AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK`, `setWillPauseWhenDucked(false)`).
- *     The OS automatically ducks when appropriate without interrupting SFX.
- *   - API 24-25: legacy `AudioManager.requestAudioFocus(..., STREAM_MUSIC,
- *     AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)`. Any delivered
- *     `AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK` callback applies soft volume ducking
- *     consistently rather than flushing/muting gameplay SFX.
+ * - Per-session audio focus callback identity (never reading a shared mutable generation):
+ *   - API 26+: creates a dedicated [AudioFocusRequest] (`USAGE_GAME` +
+ *     `CONTENT_TYPE_SONIFICATION`, `AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK`,
+ *     `setWillPauseWhenDucked(false)`) and dedicated listener closure per session.
+ *     Abandons the exact [AudioFocusRequest] created for that session.
+ *   - API 24-25: creates a dedicated [AudioManager.OnAudioFocusChangeListener]
+ *     closure per session capturing the immutable session generation token.
+ *     Abandons the exact listener created for that session.
+ *   - Platform limitation note: Android's `abandonAudioFocus*` APIs are asynchronous
+ *     with respect to callbacks already enqueued on a Looper/Handler; rare OEM/HAL
+ *     stacks may still deliver a late event after abandonment returns. Immutable
+ *     per-session generation tokens + [SoundEngine] validation provide authoritative
+ *     rejection when late callbacks arrive.
  * - `ACTION_AUDIO_BECOMING_NOISY` (wired/Bluetooth headset disconnect)
  * - `AudioDeviceCallback` output route monitoring & safe recovery
  *
  * Strictly prevents duplicate listener/receiver registration and releases all
- * system hooks idempotently on shutdown.
+ * system hooks idempotently on shutdown without retaining old session objects.
  */
 internal class AndroidAudioSystemBridge(
     context: Context,
     private val sink: AudioInterruptSink,
+    private val focusPlatformAdapterOverride: FocusPlatformAdapter? = null,
 ) : AudioFocusController {
 
     private val appContext = context.applicationContext
     private val audioManager: AudioManager? =
         runCatching { appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager }.getOrNull()
+    private val platformAdapter: FocusPlatformAdapter? =
+        focusPlatformAdapterOverride ?: audioManager?.let { AndroidFocusPlatformAdapter(it) }
+
+    private val sessionLock = Any()
+    private var activeSession: FocusSession? = null
+    private var nextFallbackGeneration = 0L
 
     private val focusGranted = AtomicBoolean(false)
     private val focusRegistered = AtomicBoolean(false)
     private val noisyReceiverRegistered = AtomicBoolean(false)
     private val deviceCallbackRegistered = AtomicBoolean(false)
     private val released = AtomicBoolean(false)
-    private val registeredFocusGeneration = AtomicLong(0L)
+    private val sessionReplacements = AtomicInteger(0)
 
-    private var focusRequest: AudioFocusRequest? = null
     private var lastReportedRoute: AudioRouteState = AudioRouteState.UNKNOWN
 
     override val isRegistered: Boolean
         get() = focusRegistered.get()
+
+    override val sessionReplacementCount: Int
+        get() = sessionReplacements.get()
 
     val isNoisyReceiverRegistered: Boolean
         get() = noisyReceiverRegistered.get()
 
     val isDeviceCallbackRegistered: Boolean
         get() = deviceCallbackRegistered.get()
-
-    private val focusListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
-        if (released.get()) return@OnAudioFocusChangeListener
-        val gen = registeredFocusGeneration.get()
-        if (gen <= 0L) return@OnAudioFocusChangeListener
-        when (focusChange) {
-            AudioManager.AUDIOFOCUS_GAIN -> {
-                focusGranted.set(true)
-                sink.onAudioFocusRegained(callbackGeneration = gen)
-            }
-            AudioManager.AUDIOFOCUS_LOSS -> {
-                focusGranted.set(false)
-                sink.onAudioFocusLost(permanent = true, canDuck = false, callbackGeneration = gen)
-            }
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
-                focusGranted.set(false)
-                sink.onAudioFocusLost(permanent = false, canDuck = false, callbackGeneration = gen)
-            }
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
-                // Soft-duck policy: keep focus registration active so GAIN restores 100% volume.
-                sink.onAudioFocusLost(permanent = false, canDuck = true, callbackGeneration = gen)
-            }
-        }
-    }
 
     private val becomingNoisyReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -223,77 +280,215 @@ internal class AndroidAudioSystemBridge(
         }
     }
 
-    override fun requestFocus(): Boolean = requestFocus(registeredFocusGeneration.incrementAndGet())
+    override fun requestFocus(): Boolean {
+        val gen = synchronized(sessionLock) { ++nextFallbackGeneration }
+        return requestFocus(gen)
+    }
 
     override fun requestFocus(generation: Long): Boolean {
         if (released.get() || generation <= 0L) return false
-        if (focusGranted.get() && registeredFocusGeneration.get() == generation) return true
-        val am = audioManager ?: run {
-            registeredFocusGeneration.set(generation)
-            focusGranted.set(true)
-            return true // fail-open if platform service unavailable
+
+        val adapter = platformAdapter
+        val alreadyActiveForGen = synchronized(sessionLock) {
+            val current = activeSession
+            if (current != null &&
+                !current.abandoned.get() &&
+                current.generation == generation &&
+                current.granted.get()
+            ) {
+                true
+            } else {
+                if (generation > nextFallbackGeneration) {
+                    nextFallbackGeneration = generation
+                }
+                false
+            }
+        }
+        if (alreadyActiveForGen) return true
+
+        val useModern = adapter?.useModernFocusApi == true
+        val newSession = createSession(generation, useModern)
+
+        var previousSession: FocusSession? = null
+        val canProceed = synchronized(sessionLock) {
+            if (released.get()) return@synchronized false
+            previousSession = activeSession
+            if (previousSession != null) {
+                previousSession.abandoned.set(true)
+                previousSession.granted.set(false)
+                sessionReplacements.incrementAndGet()
+            }
+            activeSession = newSession
+            focusGranted.set(false)
+            focusRegistered.set(adapter != null)
+            true
+        }
+        if (!canProceed) {
+            newSession.abandoned.set(true)
+            return false
         }
 
-        registeredFocusGeneration.set(generation)
+        // Always abandon any replaced session using its own isolated request/listener outside sessionLock.
+        val replaced = previousSession
+        if (replaced != null && adapter != null) {
+            abandonSessionOnPlatform(adapter, replaced, force = false)
+        }
+
+        if (adapter == null) {
+            // Fail-open when Android AudioManager service is unavailable.
+            val accepted = synchronized(sessionLock) {
+                if (!released.get() && activeSession === newSession && !newSession.abandoned.get()) {
+                    newSession.granted.set(true)
+                    focusGranted.set(true)
+                    true
+                } else {
+                    false
+                }
+            }
+            return accepted
+        }
+
         val granted = runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val req = focusRequest ?: AudioFocusRequest.Builder(
-                    AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK
-                )
-                    .setAudioAttributes(
-                        AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_GAME)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                            .build()
-                    )
-                    .setWillPauseWhenDucked(false)
-                    .setOnAudioFocusChangeListener(focusListener)
-                    .build()
-                    .also { focusRequest = it }
-                focusRegistered.set(true)
-                am.requestAudioFocus(req) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+            val listener = newSession.listener ?: return@runCatching false
+            if (newSession.useModernApi) {
+                val req = newSession.modernRequest ?: return@runCatching false
+                adapter.requestModern(req, listener)
             } else {
-                focusRegistered.set(true)
-                @Suppress("DEPRECATION")
-                am.requestAudioFocus(
-                    focusListener,
-                    AudioManager.STREAM_MUSIC,
-                    AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK,
-                ) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+                adapter.requestLegacy(listener)
             }
         }.getOrDefault(false)
 
-        if (registeredFocusGeneration.get() == generation && !released.get()) {
-            focusGranted.set(granted)
-            if (!granted) {
-                registeredFocusGeneration.set(0L)
+        var shouldAbandonOnPlatform = false
+        val accepted = synchronized(sessionLock) {
+            val stillCurrent = !released.get() &&
+                !newSession.abandoned.get() &&
+                activeSession === newSession
+            if (stillCurrent && granted) {
+                newSession.granted.set(true)
+                focusGranted.set(true)
+                focusRegistered.set(true)
+                true
+            } else {
+                newSession.abandoned.set(true)
+                newSession.granted.set(false)
+                if (activeSession === newSession) {
+                    activeSession = null
+                    focusGranted.set(false)
+                    focusRegistered.set(false)
+                }
+                if (granted) {
+                    shouldAbandonOnPlatform = true
+                }
+                false
             }
-        } else {
-            // Focus was abandoned or superseded while requestAudioFocus was executing.
-            focusGranted.set(false)
-            if (granted) {
-                abandonPlatformFocus(am)
-            }
-            return false
         }
-        return granted
+
+        if (shouldAbandonOnPlatform) {
+            abandonSessionOnPlatform(adapter, newSession, force = true)
+        }
+        return accepted
     }
 
     override fun abandonFocus() {
-        registeredFocusGeneration.set(0L)
-        focusGranted.set(false)
-        if (!focusRegistered.compareAndSet(true, false)) return
-        val am = audioManager ?: return
-        abandonPlatformFocus(am)
+        val sessionToAbandon: FocusSession?
+        synchronized(sessionLock) {
+            sessionToAbandon = activeSession
+            activeSession = null
+            sessionToAbandon?.abandoned?.set(true)
+            sessionToAbandon?.granted?.set(false)
+            focusGranted.set(false)
+            focusRegistered.set(false)
+        }
+        val adapter = platformAdapter ?: return
+        if (sessionToAbandon != null) {
+            abandonSessionOnPlatform(adapter, sessionToAbandon, force = false)
+        }
     }
 
-    private fun abandonPlatformFocus(am: AudioManager) {
+    private fun createSession(generation: Long, useModern: Boolean): FocusSession {
+        val session = FocusSession(generation = generation, useModernApi = useModern)
+        // Immutable token captured exclusively by this session's listener closure.
+        val sessionGeneration = generation
+        val listener = AudioManager.OnAudioFocusChangeListener { focusChange ->
+            val isCurrentSession = synchronized(sessionLock) {
+                !released.get() &&
+                    activeSession === session &&
+                    !session.abandoned.get()
+            }
+            when (focusChange) {
+                AudioManager.AUDIOFOCUS_GAIN -> {
+                    if (isCurrentSession) {
+                        session.granted.set(true)
+                        focusGranted.set(true)
+                    }
+                    // Always preserve original sessionGeneration so obsolete/post-release
+                    // callbacks are deterministically rejected by SoundEngine.
+                    sink.onAudioFocusRegained(callbackGeneration = sessionGeneration)
+                }
+                AudioManager.AUDIOFOCUS_LOSS -> {
+                    if (isCurrentSession) {
+                        session.granted.set(false)
+                        focusGranted.set(false)
+                    }
+                    sink.onAudioFocusLost(
+                        permanent = true,
+                        canDuck = false,
+                        callbackGeneration = sessionGeneration,
+                    )
+                }
+                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                    if (isCurrentSession) {
+                        session.granted.set(false)
+                        focusGranted.set(false)
+                    }
+                    sink.onAudioFocusLost(
+                        permanent = false,
+                        canDuck = false,
+                        callbackGeneration = sessionGeneration,
+                    )
+                }
+                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
+                    // Soft-duck policy: do not revoke session focus registration on CAN_DUCK.
+                    sink.onAudioFocusLost(
+                        permanent = false,
+                        canDuck = true,
+                        callbackGeneration = sessionGeneration,
+                    )
+                }
+            }
+        }
+        session.listener = listener
+        if (useModern && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            session.modernRequest = AudioFocusRequest.Builder(
+                AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK
+            )
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_GAME)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                )
+                .setWillPauseWhenDucked(false)
+                .setOnAudioFocusChangeListener(listener)
+                .build()
+        }
+        return session
+    }
+
+    private fun abandonSessionOnPlatform(
+        adapter: FocusPlatformAdapter,
+        session: FocusSession,
+        force: Boolean,
+    ) {
+        if (!force && !session.abandonedAfterGrant.compareAndSet(false, true)) return
+        if (force) {
+            session.abandonedAfterGrant.set(true)
+        }
         runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                focusRequest?.let { am.abandonAudioFocusRequest(it) }
+            if (session.useModernApi) {
+                session.modernRequest?.let { adapter.abandonModern(it) }
             } else {
-                @Suppress("DEPRECATION")
-                am.abandonAudioFocus(focusListener)
+                session.listener?.let { adapter.abandonLegacy(it) }
             }
         }
     }

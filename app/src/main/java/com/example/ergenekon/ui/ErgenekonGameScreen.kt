@@ -40,6 +40,7 @@ import com.example.ergenekon.i18n.GameStrings
 import com.example.ergenekon.i18n.LocalGameStrings
 import com.example.ergenekon.model.GamePhase
 import com.example.ergenekon.renderer.GameCanvas
+import com.example.ergenekon.renderer.EnvironmentAtlas
 import com.example.ergenekon.renderer.PixelSpriteAtlas
 import com.example.ergenekon.ui.components.ActiveSkillButton
 import com.example.ergenekon.ui.components.BestiaryOverlay
@@ -68,6 +69,7 @@ import com.example.ergenekon.viewmodel.GameViewModel
 fun ErgenekonGameScreen(viewModel: GameViewModel) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val atlas = remember { PixelSpriteAtlas() }
+    val envAtlas = remember { EnvironmentAtlas() }
     var showGearOverlay by rememberSaveable { mutableStateOf(false) }
     var showBestiaryOverlay by rememberSaveable { mutableStateOf(false) }
     var showRegionsOverlay by rememberSaveable { mutableStateOf(false) }
@@ -240,6 +242,7 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
             frameTick = frameTick,
             modifier = Modifier.fillMaxSize(),
             atlas = atlas,
+            envAtlas = envAtlas,
         )
 
         when (state.phase) {
@@ -307,6 +310,7 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
                         claimedFirstClearIds = state.saveRecord.claimedFirstClearIds,
                         gold = state.gold,
                         cursesEnabled = state.cursesEnabled,
+                        envAtlas = envAtlas,
                         onToggleCurses = { viewModel.setCursesEnabled(it) },
                         onSelectAndEnter = { regionId ->
                             viewModel.selectRegion(regionId)

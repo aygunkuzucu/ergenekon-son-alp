@@ -1,0 +1,677 @@
+package com.example.ergenekon.renderer
+
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import com.example.ergenekon.config.GameConfig
+import com.example.ergenekon.model.RegionId
+import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+/**
+ * Reusable cached colors, brushes, strokes, sizes, and scratch buffers for
+ * zero-allocation per-frame environment rendering across all 8 regions.
+ */
+internal class EnvironmentRenderCache {
+
+    class RegionColors(cfg: RegionEnvironmentConfig) {
+        val skyTop = Color(cfg.skyTopHex)
+        val skyMid = Color(cfg.skyMidHex)
+        val skyBottom = Color(cfg.skyBottomHex)
+        val silFar = Color(cfg.silhouetteFarHex)
+        val silMid = Color(cfg.silhouetteMidHex)
+        val wallTrim = Color(cfg.wallTrimHex)
+        val wallAccent = Color(cfg.wallAccentHex)
+        val wallTop = Color(cfg.wallTopHex)
+        val wallShadow = Color(cfg.wallShadowHex)
+        val fog = Color(cfg.fogColorHex)
+        val beam = Color(cfg.lightBeamHex)
+        val particlePrimary = Color(cfg.particlePrimaryHex)
+        val particleSecondary = Color(cfg.particleSecondaryHex)
+        val ambientOverlay = Color(cfg.ambientOverlayHex)
+        val glowOuter = Color(cfg.glowOuterHex)
+        val glowInner = Color(cfg.glowInnerHex)
+        val previewSkyStops = listOf(skyTop, skyMid, skyBottom)
+    }
+
+    private val colorsByRegion = Array(RegionId.entries.size) { idx ->
+        RegionColors(RegionEnvironmentCatalog.forRegion(RegionId.entries[idx]))
+    }
+
+    private val cachedSkyBrushes = arrayOfNulls<Brush>(RegionId.entries.size)
+    private var cachedSkyHeight = -1f
+
+    val propScratch = ArrayList<EnvPropPlacement>(48)
+    val shadowColor = Color(0x68000000)
+    val deepShadowColor = Color(0x99000000)
+    val innerRimShadow = Color(0x55000000)
+    val stroke3 = Stroke(width = 3f)
+    val stroke2 = Stroke(width = 2f)
+
+    val tileSizeInt = IntSize(GameConfig.TILE_SIZE.toInt(), GameConfig.TILE_SIZE.toInt())
+    val propSizeInt = IntSize(64, 64)
+    val propSizeTallInt = IntSize(68, 72)
+    val wallTileSizeInt = IntSize(64, 64)
+    val previewTileSizeInt = IntSize(28, 28)
+    val previewPropSizeInt = IntSize(36, 36)
+
+    fun colorsFor(regionId: RegionId): RegionColors = colorsByRegion[regionId.ordinal]
+
+    fun skyBrush(regionId: RegionId, height: Float): Brush {
+        val safeH = height.coerceAtLeast(1f)
+        if (safeH != cachedSkyHeight) {
+            cachedSkyHeight = safeH
+            for (i in cachedSkyBrushes.indices) cachedSkyBrushes[i] = null
+        }
+        val idx = regionId.ordinal
+        return cachedSkyBrushes[idx] ?: Brush.verticalGradient(
+            colors = colorsByRegion[idx].previewSkyStops,
+            startY = 0f,
+            endY = safeH,
+        ).also { cachedSkyBrushes[idx] = it }
+    }
+}
+
+/**
+ * Layer 1 — Screen-space sky gradient, distant layered silhouettes (read-only
+ * parallax derived from cameraX/cameraY), and signature sky landmarks.
+ */
+internal fun DrawScope.drawEnvironmentBackdrop(
+    w: Float,
+    h: Float,
+    camX: Float,
+    camY: Float,
+    worldTime: Float,
+    config: RegionEnvironmentConfig,
+    cache: EnvironmentRenderCache,
+) {
+    val cols = cache.colorsFor(config.regionId)
+    drawRect(brush = cache.skyBrush(config.regionId, h), size = size)
+
+    val farShift = (-camX * 0.04f) % 240f
+    val midShift = (-camX * 0.08f) % 180f
+    val horizonY = h * 0.52f + (-camY * 0.025f).coerceIn(-24f, 24f)
+
+    // Distant celestial/atmospheric light source behind silhouettes
+    when (config.horizonKind) {
+        HorizonKind.ANCIENT_FOREST -> {
+            drawCircle(
+                color = cols.beam.copy(alpha = 0.08f),
+                radius = h * 0.24f,
+                center = Offset(w * 0.72f, horizonY - h * 0.22f),
+            )
+            drawCircle(
+                color = Color(0x28CCFBF1),
+                radius = h * 0.07f,
+                center = Offset(w * 0.72f, horizonY - h * 0.22f),
+            )
+        }
+        HorizonKind.ICE_CLIFFS_AURORA -> {
+            // Subtle shimmering aurora ribbons across upper sky
+            val wave = sin(worldTime * 0.55f) * 18f
+            drawLine(
+                color = cols.beam.copy(alpha = 0.14f),
+                start = Offset(0f, h * 0.16f + wave),
+                end = Offset(w, h * 0.24f - wave),
+                strokeWidth = 28f,
+                cap = StrokeCap.Round,
+            )
+            drawLine(
+                color = cols.particleSecondary.copy(alpha = 0.10f),
+                start = Offset(0f, h * 0.23f - wave * 0.7f),
+                end = Offset(w, h * 0.14f + wave * 0.8f),
+                strokeWidth = 20f,
+                cap = StrokeCap.Round,
+            )
+        }
+        HorizonKind.RED_STEPPE_SUNSET -> {
+            drawCircle(
+                color = Color(0x26EA580C),
+                radius = h * 0.34f,
+                center = Offset(w * 0.5f, horizonY - 12f),
+            )
+            drawCircle(
+                color = Color(0x38F59E0B),
+                radius = h * 0.13f,
+                center = Offset(w * 0.5f, horizonY - 18f),
+            )
+        }
+        HorizonKind.SHADOW_RUINS -> {
+            // Dark eclipse halo
+            drawCircle(
+                color = cols.wallAccent.copy(alpha = 0.12f),
+                radius = h * 0.19f,
+                center = Offset(w * 0.5f, horizonY - h * 0.16f),
+            )
+            drawCircle(
+                color = cols.skyTop,
+                radius = h * 0.09f,
+                center = Offset(w * 0.5f, horizonY - h * 0.16f),
+            )
+        }
+        HorizonKind.VOLCANIC_CALDERAS -> {
+            val pulse = 0.82f + 0.18f * sin(worldTime * 1.9f)
+            drawCircle(
+                color = Color(0x28EA580C).copy(alpha = 0.22f * pulse),
+                radius = h * 0.32f,
+                center = Offset(w * 0.5f, horizonY + 14f),
+            )
+        }
+        HorizonKind.CURSED_SWAMP -> {
+            drawRect(
+                color = cols.fog.copy(alpha = 0.14f),
+                topLeft = Offset(0f, horizonY - 26f),
+                size = Size(w, 64f),
+            )
+        }
+        HorizonKind.CELESTIAL_PALACE -> {
+            // Periodic subtle distant sky lightning flash
+            val cycle = (worldTime * 0.28f) % 1f
+            val flash = if (cycle > 0.94f) ((cycle - 0.94f) / 0.06f) else 0f
+            if (flash > 0.01f) {
+                drawRect(color = Color(0xFFE0F2FE).copy(alpha = flash * 0.12f), size = size)
+            }
+            // Layered cloud horizon strip
+            var cx = farShift - 160f
+            while (cx < w + 180f) {
+                drawRect(
+                    color = cols.fog.copy(alpha = 0.12f),
+                    topLeft = Offset(cx, horizonY - 22f),
+                    size = Size(132f, 22f),
+                )
+                drawRect(
+                    color = cols.fog.copy(alpha = 0.09f),
+                    topLeft = Offset(cx + 22f, horizonY - 34f),
+                    size = Size(78f, 14f),
+                )
+                cx += 180f
+            }
+        }
+        HorizonKind.ERLIK_THRONE_CITADEL -> {
+            val pulse = 0.80f + 0.20f * sin(worldTime * 1.6f)
+            drawCircle(
+                color = cols.wallAccent.copy(alpha = 0.16f * pulse),
+                radius = h * 0.30f,
+                center = Offset(w * 0.5f, horizonY - h * 0.08f),
+            )
+        }
+    }
+
+    // Far & mid pixel-stepped silhouette bands (crisp rectangular pixel architecture)
+    drawHorizonSilhouetteBand(w, h, horizonY, farShift, 120f, cols.silFar, config.horizonKind, isMid = false)
+    drawHorizonSilhouetteBand(w, h, horizonY + 22f, midShift, 90f, cols.silMid, config.horizonKind, isMid = true)
+}
+
+private fun DrawScope.drawHorizonSilhouetteBand(
+    w: Float,
+    h: Float,
+    baseY: Float,
+    shift: Float,
+    stepW: Float,
+    color: Color,
+    kind: HorizonKind,
+    isMid: Boolean,
+) {
+    drawRect(color = color, topLeft = Offset(0f, baseY), size = Size(w, (h - baseY).coerceAtLeast(0f)))
+    var x = shift - stepW * 2f
+    var idx = 0
+    val scaleH = if (isMid) 0.72f else 1.0f
+    while (x < w + stepW * 2f) {
+        val hSeed = RegionEnvironmentCatalog.envTileHash(idx, if (isMid) 2 else 1, kind.ordinal + 3)
+        val peakH = (48f + (hSeed and 0x3F).toFloat() * 1.4f) * scaleH
+        when (kind) {
+            HorizonKind.ANCIENT_FOREST -> {
+                // Stepped pine/ancient tree canopy silhouette
+                drawRect(color, Offset(x + stepW * 0.42f, baseY - peakH * 0.35f), Size(stepW * 0.16f, peakH * 0.35f))
+                drawRect(color, Offset(x + stepW * 0.16f, baseY - peakH * 0.65f), Size(stepW * 0.68f, peakH * 0.34f))
+                drawRect(color, Offset(x + stepW * 0.28f, baseY - peakH * 0.92f), Size(stepW * 0.44f, peakH * 0.30f))
+                drawRect(color, Offset(x + stepW * 0.40f, baseY - peakH * 1.08f), Size(stepW * 0.20f, peakH * 0.18f))
+            }
+            HorizonKind.ICE_CLIFFS_AURORA,
+            HorizonKind.VOLCANIC_CALDERAS,
+            -> {
+                // Crisp jagged pixel-stepped mountain peaks
+                drawRect(color, Offset(x, baseY - peakH * 0.42f), Size(stepW * 0.98f, peakH * 0.42f))
+                drawRect(color, Offset(x + stepW * 0.15f, baseY - peakH * 0.76f), Size(stepW * 0.68f, peakH * 0.36f))
+                drawRect(color, Offset(x + stepW * 0.32f, baseY - peakH), Size(stepW * 0.34f, peakH * 0.26f))
+            }
+            HorizonKind.RED_STEPPE_SUNSET -> {
+                // Flat-topped steppe mesas & distant crags
+                drawRect(color, Offset(x, baseY - peakH * 0.55f), Size(stepW * 0.92f, peakH * 0.55f))
+                if ((hSeed and 3) == 0) {
+                    drawRect(color, Offset(x + stepW * 0.18f, baseY - peakH * 0.85f), Size(stepW * 0.52f, peakH * 0.32f))
+                }
+            }
+            HorizonKind.SHADOW_RUINS,
+            HorizonKind.ERLIK_THRONE_CITADEL,
+            -> {
+                // Monumental dark spires & citadel battlements
+                drawRect(color, Offset(x + stepW * 0.10f, baseY - peakH * 0.55f), Size(stepW * 0.80f, peakH * 0.55f))
+                if ((idx and 1) == 0) {
+                    drawRect(color, Offset(x + stepW * 0.32f, baseY - peakH * 1.15f), Size(stepW * 0.36f, peakH * 0.62f))
+                    drawRect(color, Offset(x + stepW * 0.42f, baseY - peakH * 1.38f), Size(stepW * 0.16f, peakH * 0.25f))
+                }
+            }
+            HorizonKind.CELESTIAL_PALACE -> {
+                // Floating citadel tower blocks
+                drawRect(color, Offset(x + stepW * 0.14f, baseY - peakH * 0.60f), Size(stepW * 0.72f, peakH * 0.60f))
+                drawRect(color, Offset(x + stepW * 0.28f, baseY - peakH * 0.96f), Size(stepW * 0.44f, peakH * 0.38f))
+                drawRect(color, Offset(x + stepW * 0.40f, baseY - peakH * 1.18f), Size(stepW * 0.20f, peakH * 0.24f))
+            }
+            HorizonKind.CURSED_SWAMP -> {
+                // Low gnarled tree wall & crooked trunks
+                drawRect(color, Offset(x, baseY - peakH * 0.30f), Size(stepW, peakH * 0.30f))
+                drawRect(color, Offset(x + stepW * 0.26f, baseY - peakH * 0.78f), Size(stepW * 0.14f, peakH * 0.50f))
+                drawRect(color, Offset(x + stepW * 0.12f, baseY - peakH * 0.68f), Size(stepW * 0.46f, peakH * 0.14f))
+            }
+        }
+        x += stepW
+        idx++
+    }
+}
+
+/**
+ * Layer 2 — Crisp viewport-culled 64x64 pixel-art ground tiles (4 deterministic
+ * variants per region, FilterQuality.None, zero per-frame allocations).
+ */
+internal fun DrawScope.drawEnvironmentFloorTiles(
+    viewLeft: Float,
+    viewRight: Float,
+    viewTop: Float,
+    viewBottom: Float,
+    regionId: RegionId,
+    envAtlas: EnvironmentAtlas,
+    cache: EnvironmentRenderCache,
+) {
+    val tile = GameConfig.TILE_SIZE
+    val minTx = floor(viewLeft.coerceAtLeast(-GameConfig.ARENA_HALF_WIDTH) / tile).toInt()
+    val maxTx = floor(viewRight.coerceAtMost(GameConfig.ARENA_HALF_WIDTH - 1f) / tile).toInt()
+    val minTy = floor(viewTop.coerceAtLeast(-GameConfig.ARENA_HALF_HEIGHT) / tile).toInt()
+    val maxTy = floor(viewBottom.coerceAtMost(GameConfig.ARENA_HALF_HEIGHT - 1f) / tile).toInt()
+
+    val tiles = envAtlas.forRegion(regionId).floorTiles
+    val regionOrdinal = regionId.ordinal
+    val dstSize = cache.tileSizeInt
+
+    for (ty in minTy..maxTy) {
+        val py = (ty * tile).toInt()
+        for (tx in minTx..maxTx) {
+            val variant = RegionEnvironmentCatalog.selectFloorTileVariant(tx, ty, regionOrdinal)
+            drawImage(
+                image = tiles[variant],
+                dstOffset = IntOffset((tx * tile).toInt(), py),
+                dstSize = dstSize,
+                filterQuality = FilterQuality.None,
+            )
+        }
+    }
+}
+
+/**
+ * Layer 3 & 4 — Deterministic, bounded pixel-art environmental props with
+ * contact shadows and localized ambient glow pools.
+ */
+internal fun DrawScope.drawEnvironmentDecorations(
+    viewLeft: Float,
+    viewRight: Float,
+    viewTop: Float,
+    viewBottom: Float,
+    worldTime: Float,
+    config: RegionEnvironmentConfig,
+    envAtlas: EnvironmentAtlas,
+    cache: EnvironmentRenderCache,
+) {
+    val scratch = cache.propScratch
+    val count = RegionEnvironmentCatalog.collectVisibleProps(
+        config = config,
+        viewLeft = viewLeft - 64f,
+        viewRight = viewRight + 64f,
+        viewTop = viewTop - 64f,
+        viewBottom = viewBottom + 64f,
+        out = scratch,
+    )
+    val sprites = envAtlas.forRegion(config.regionId).props
+    val cols = cache.colorsFor(config.regionId)
+    val dstSize = cache.propSizeInt
+
+    for (i in 0 until count) {
+        val p = scratch[i]
+        val x = p.worldX
+        val y = p.worldY
+
+        // Soft localized glow behind glowing biome landmarks (never obscures combat)
+        if (p.hasGlow) {
+            val pulse = 0.80f + 0.20f * sin(worldTime * 3.1f + p.phase)
+            drawCircle(
+                color = cols.glowOuter,
+                radius = 40f * pulse,
+                center = Offset(x, y - 4f),
+            )
+            drawCircle(
+                color = cols.glowInner,
+                radius = 20f * pulse,
+                center = Offset(x, y - 4f),
+            )
+        }
+
+        // Grounded pixel contact shadow
+        drawOval(
+            color = cache.shadowColor,
+            topLeft = Offset(x - 24f, y + 10f),
+            size = Size(48f, 15f),
+        )
+
+        val img = sprites[p.variant]
+        val ox = (x - 32f).roundToInt()
+        val oy = (y - 42f).roundToInt()
+        if (p.flipX) {
+            withTransform({
+                scale(scaleX = -1f, scaleY = 1f, pivot = Offset(x, y))
+            }) {
+                drawImage(
+                    image = img,
+                    dstOffset = IntOffset(ox, oy),
+                    dstSize = dstSize,
+                    filterQuality = FilterQuality.None,
+                )
+            }
+        } else {
+            drawImage(
+                image = img,
+                dstOffset = IntOffset(ox, oy),
+                dstSize = dstSize,
+                filterQuality = FilterQuality.None,
+            )
+        }
+    }
+}
+
+/**
+ * Layer 4b — Repeating pixel-art perimeter walls with beveled rims, inner shadow
+ * depth, and carved monument corner bastions themed per region.
+ */
+internal fun DrawScope.drawEnvironmentWalls(
+    config: RegionEnvironmentConfig,
+    envAtlas: EnvironmentAtlas,
+    cache: EnvironmentRenderCache,
+) {
+    val hw = GameConfig.ARENA_HALF_WIDTH
+    val hh = GameConfig.ARENA_HALF_HEIGHT
+    val t = GameConfig.ARENA_WALL_THICKNESS
+    val wallTile = envAtlas.forRegion(config.regionId).wallTile
+    val cols = cache.colorsFor(config.regionId)
+    val tileW = 64f
+    val dstSize = cache.wallTileSizeInt
+
+    // Top & bottom pixel-art walls
+    var x = -hw
+    while (x < hw) {
+        val xi = x.roundToInt()
+        drawImage(wallTile, dstOffset = IntOffset(xi, (-hh).roundToInt()), dstSize = dstSize, filterQuality = FilterQuality.None)
+        drawImage(wallTile, dstOffset = IntOffset(xi, (hh - t).roundToInt()), dstSize = dstSize, filterQuality = FilterQuality.None)
+        x += tileW
+    }
+    // Left & right pixel-art walls
+    var y = -hh + t
+    while (y < hh - t) {
+        val yi = y.roundToInt()
+        drawImage(wallTile, dstOffset = IntOffset((-hw).roundToInt(), yi), dstSize = dstSize, filterQuality = FilterQuality.None)
+        drawImage(wallTile, dstOffset = IntOffset((hw - t).roundToInt(), yi), dstSize = dstSize, filterQuality = FilterQuality.None)
+        y += tileW
+    }
+
+    // Inner ambient occlusion shadow cast by the perimeter walls onto the arena edge
+    drawRect(cache.innerRimShadow, Offset(-hw + t, -hh + t), Size((hw - t) * 2f, 18f))
+    drawRect(cache.innerRimShadow, Offset(-hw + t, -hh + t), Size(14f, (hh - t) * 2f))
+
+    // Crisp regional trim border
+    drawRect(
+        color = cols.wallTrim,
+        topLeft = Offset(-hw + t, -hh + t),
+        size = Size((hw - t) * 2f, (hh - t) * 2f),
+        style = cache.stroke3,
+    )
+
+    // Carved 4-corner monument bastions with glowing rune studs
+    val cornerSize = Size(t + 16f, t + 16f)
+    val innerCorner = Size(t - 8f, t - 8f)
+    val cOff = arrayOf(
+        Offset(-hw, -hh),
+        Offset(hw - t - 16f, -hh),
+        Offset(-hw, hh - t - 16f),
+        Offset(hw - t - 16f, hh - t - 16f),
+    )
+    for (i in cOff.indices) {
+        val pos = cOff[i]
+        drawRect(cols.wallShadow, pos, cornerSize)
+        drawRect(cols.wallTop, Offset(pos.x + 12f, pos.y + 12f), innerCorner)
+        drawRect(cols.wallTrim, pos, cornerSize, style = cache.stroke3)
+        drawRect(cols.wallAccent, Offset(pos.x + cornerSize.width * 0.5f - 6f, pos.y + cornerSize.height * 0.5f - 6f), Size(12f, 12f))
+    }
+}
+
+/**
+ * Layer 5 — Restrained world-space atmospheric mist, light rays, and pixel-crisp
+ * ambient particles strictly driven by `worldTime` (freezes on pause/clear/over).
+ */
+internal fun DrawScope.drawEnvironmentAtmosphere(
+    viewLeft: Float,
+    viewRight: Float,
+    viewTop: Float,
+    viewBottom: Float,
+    worldTime: Float,
+    config: RegionEnvironmentConfig,
+    cache: EnvironmentRenderCache,
+) {
+    val cols = cache.colorsFor(config.regionId)
+
+    // 1. Subtle drifting horizontal fog / mist bands (very low alpha so combat pops)
+    val fogAlpha = config.fogAlpha.coerceIn(0f, 0.11f)
+    val fogDrift = (worldTime * 22f) % 420f
+    val bandY1 = viewTop + (viewBottom - viewTop) * 0.28f
+    val bandY2 = viewTop + (viewBottom - viewTop) * 0.72f
+    drawRect(
+        color = cols.fog.copy(alpha = fogAlpha),
+        topLeft = Offset(viewLeft - 200f + fogDrift, bandY1),
+        size = Size((viewRight - viewLeft) * 0.65f, 84f),
+    )
+    drawRect(
+        color = cols.fog.copy(alpha = fogAlpha * 0.85f),
+        topLeft = Offset(viewRight - (viewRight - viewLeft) * 0.55f - fogDrift * 0.6f, bandY2),
+        size = Size((viewRight - viewLeft) * 0.58f, 96f),
+    )
+
+    // 2. Bounded pixel-crisp ambient particles anchored in world space
+    val cell = 240f
+    val minCx = floor(viewLeft / cell).toInt()
+    val maxCx = floor(viewRight / cell).toInt()
+    val minCy = floor(viewTop / cell).toInt()
+    val maxCy = floor(viewBottom / cell).toInt()
+    var emitted = 0
+    val maxParticles = config.maxAmbientParticlesPerViewport
+
+    for (cy in minCy..maxCy) {
+        if (emitted >= maxParticles) break
+        for (cx in minCx..maxCx) {
+            if (emitted >= maxParticles) break
+            val sample = RegionEnvironmentCatalog.computeAmbientSample(cx, cy, worldTime, config)
+            val color = if (sample.isSecondary) cols.particleSecondary else cols.particlePrimary
+            if (sample.streakDx != 0f || sample.streakDy != 0f) {
+                drawLine(
+                    color = color.copy(alpha = sample.alpha),
+                    start = Offset(sample.x, sample.y),
+                    end = Offset(sample.x + sample.streakDx, sample.y + sample.streakDy),
+                    strokeWidth = sample.sizePx,
+                    cap = StrokeCap.Square,
+                )
+            } else {
+                // Crisp pixel square matching 16-bit aesthetic
+                drawRect(
+                    color = color.copy(alpha = sample.alpha),
+                    topLeft = Offset(sample.x, sample.y),
+                    size = Size(sample.sizePx, sample.sizePx),
+                )
+            }
+            emitted++
+        }
+    }
+
+    // 3. Restrained regional ambient tint (capped <= 0.08f so hazards/bosses remain clear)
+    val tintAlpha = config.ambientOverlayAlpha.coerceIn(0f, 0.08f)
+    if (tintAlpha > 0.005f) {
+        drawRect(
+            color = cols.ambientOverlay.copy(alpha = tintAlpha),
+            topLeft = Offset(viewLeft, viewTop),
+            size = Size(viewRight - viewLeft, viewBottom - viewTop),
+        )
+    }
+}
+
+/**
+ * Screen-space restrained diagonal light shafts (moonlight / aurora / sunset /
+ * divine rays / crimson throne beams) drawn softly over the arena without obscuring actors.
+ */
+internal fun DrawScope.drawEnvironmentLightShafts(
+    w: Float,
+    h: Float,
+    worldTime: Float,
+    config: RegionEnvironmentConfig,
+    cache: EnvironmentRenderCache,
+) {
+    val cols = cache.colorsFor(config.regionId)
+    val alpha = (config.lightBeamAlpha * (0.85f + 0.15f * sin(worldTime * 0.9f))).coerceIn(0f, 0.075f)
+    if (alpha <= 0.005f) return
+
+    val beamCol = cols.beam.copy(alpha = alpha)
+    when (config.atmosphereKind) {
+        AtmosphereKind.MOONLIGHT_FOG_SPORES,
+        AtmosphereKind.DIVINE_RAYS_STORM,
+        AtmosphereKind.SUNSET_DUST_WIND,
+        -> {
+            // Subtle angled atmospheric shafts sweeping across upper viewport
+            withTransform({
+                rotate(degrees = -18f, pivot = Offset(w * 0.5f, 0f))
+            }) {
+                drawRect(beamCol, Offset(w * 0.14f, -h * 0.1f), Size(w * 0.11f, h * 1.15f))
+                drawRect(beamCol, Offset(w * 0.58f, -h * 0.1f), Size(w * 0.15f, h * 1.15f))
+            }
+        }
+        AtmosphereKind.CRIMSON_FOG_EMBERS -> {
+            drawRect(
+                color = beamCol,
+                topLeft = Offset(w * 0.36f, 0f),
+                size = Size(w * 0.28f, h * 0.55f),
+            )
+        }
+        AtmosphereKind.AURORA_FROST_SNOW -> {
+            drawRect(
+                color = beamCol,
+                topLeft = Offset(0f, 0f),
+                size = Size(w, h * 0.20f),
+            )
+        }
+        AtmosphereKind.SHADOW_FOG_WISPS,
+        AtmosphereKind.ASH_EMBER_HEAT,
+        AtmosphereKind.TOXIC_MIST_SPORES,
+        -> {
+            // Subtle horizon haze glow at top edges
+            drawRect(
+                color = beamCol,
+                topLeft = Offset(0f, 0f),
+                size = Size(w, h * 0.16f),
+            )
+        }
+    }
+}
+
+/**
+ * Compact pixel-art diorama preview used inside Region Select cards so each
+ * region showcases its real sky gradient, silhouette, tiled floor, and props.
+ */
+fun DrawScope.drawRegionPreviewDiorama(
+    config: RegionEnvironmentConfig,
+    sprites: RegionEnvironmentSprites,
+) {
+    val w = size.width
+    val h = size.height
+    val groundY = h * 0.56f
+
+    // Sky gradient
+    drawRect(
+        brush = Brush.verticalGradient(
+            colors = listOf(Color(config.skyTopHex), Color(config.skyMidHex), Color(config.skyBottomHex)),
+            startY = 0f,
+            endY = groundY,
+        ),
+        size = Size(w, groundY),
+    )
+
+    // Distant horizon silhouette band
+    drawHorizonSilhouetteBand(
+        w = w,
+        h = groundY + 4f,
+        baseY = groundY,
+        shift = 12f,
+        stepW = 46f,
+        color = Color(config.silhouetteFarHex),
+        kind = config.horizonKind,
+        isMid = true,
+    )
+
+    // Crisp pixel-art ground tiles across bottom strip
+    val tileW = 28
+    var tx = 0
+    var col = 0
+    while (tx < w.toInt() + tileW) {
+        val v = RegionEnvironmentCatalog.selectFloorTileVariant(col, 0, config.regionId.ordinal)
+        drawImage(
+            image = sprites.floorTiles[v],
+            dstOffset = IntOffset(tx, groundY.roundToInt()),
+            dstSize = IntSize(tileW, (h - groundY).roundToInt().coerceAtLeast(16)),
+            filterQuality = FilterQuality.None,
+        )
+        tx += tileW
+        col++
+    }
+
+    // 3 representative pixel-art regional props grounded along the diorama
+    val propSize = IntSize(36, 36)
+    val positions = floatArrayOf(w * 0.14f, w * 0.50f, w * 0.84f)
+    val variants = intArrayOf(0, 2, 1)
+    for (i in 0 until 3) {
+        val px = positions[i]
+        val py = groundY + 6f
+        drawOval(Color(0x66000000), Offset(px - 14f, py - 2f), Size(28f, 8f))
+        if (i == 1) {
+            drawCircle(Color(config.glowInnerHex), radius = 16f, center = Offset(px, py - 12f))
+        }
+        drawImage(
+            image = sprites.props[variants[i]],
+            dstOffset = IntOffset((px - 18f).roundToInt(), (py - 30f).roundToInt()),
+            dstSize = propSize,
+            filterQuality = FilterQuality.None,
+        )
+    }
+
+    // Subtle atmospheric fog & top sheen strip
+    drawRect(
+        color = Color(config.fogColorHex).copy(alpha = (config.fogAlpha * 1.4f).coerceAtMost(0.16f)),
+        topLeft = Offset(0f, groundY - 8f),
+        size = Size(w, 16f),
+    )
+    drawRect(
+        color = Color(config.wallAccentHex).copy(alpha = 0.25f),
+        topLeft = Offset(0f, h - 2f),
+        size = Size(w, 2f),
+    )
+}

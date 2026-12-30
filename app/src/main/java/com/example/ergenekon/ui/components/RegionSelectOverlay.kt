@@ -1,6 +1,7 @@
 package com.example.ergenekon.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -38,10 +39,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.remember
+import com.example.ergenekon.renderer.EnvironmentAtlas
+import com.example.ergenekon.renderer.RegionEnvironmentCatalog
+import com.example.ergenekon.renderer.drawRegionPreviewDiorama
 import com.example.ergenekon.engine.curses.RegionCurseCatalog
 import com.example.ergenekon.i18n.LocalGameStrings
 import com.example.ergenekon.model.AppLanguage
@@ -71,6 +77,7 @@ fun RegionSelectOverlay(
     claimedFirstClearIds: Set<String>,
     gold: Int,
     cursesEnabled: Boolean = false,
+    envAtlas: EnvironmentAtlas = remember { EnvironmentAtlas() },
     onToggleCurses: (Boolean) -> Unit = {},
     onSelectAndEnter: (RegionId) -> Unit,
     onClose: () -> Unit,
@@ -303,6 +310,7 @@ fun RegionSelectOverlay(
 
                         RegionCard(
                             region = region,
+                            envAtlas = envAtlas,
                             isUnlocked = isUnlocked,
                             isCompleted = isCompleted,
                             isRewardClaimed = isRewardClaimed,
@@ -341,6 +349,7 @@ fun RegionSelectOverlay(
 @Composable
 private fun RegionCard(
     region: RegionDefinition,
+    envAtlas: EnvironmentAtlas,
     isUnlocked: Boolean,
     isCompleted: Boolean,
     isRewardClaimed: Boolean,
@@ -349,6 +358,8 @@ private fun RegionCard(
     onEnter: () -> Unit,
 ) {
     val strings = LocalGameStrings.current
+    val envConfig = remember(region.id) { RegionEnvironmentCatalog.forRegion(region.id) }
+    val envSprites = remember(region.id, envAtlas) { envAtlas.forRegion(region.id) }
     val accent = Color(region.palette.runeAccentHex)
     val secondary = Color(region.palette.secondaryAccentHex)
     val statusGreen = Color(0xFF4ADE80)
@@ -392,9 +403,37 @@ private fun RegionCard(
             .testTag("region_card_${region.id.code}"),
     ) {
         Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth(),
         ) {
+            // Crisp pixel-art mini-diorama showcasing the region's real sky, silhouette, tiles & props
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(58.dp)
+                    .clip(RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp)),
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    drawRegionPreviewDiorama(envConfig, envSprites)
+                }
+                if (!isUnlocked) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(AbyssNight.copy(alpha = 0.56f)),
+                    )
+                }
+                if (isSelected && isUnlocked) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(AntiqueGold.copy(alpha = 0.08f)),
+                    )
+                }
+            }
+            Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
             // Top Row: stage pill + title + status badge
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -580,6 +619,7 @@ private fun RegionCard(
                         style = MaterialTheme.typography.labelLarge,
                     )
                 }
+            }
             }
         }
     }

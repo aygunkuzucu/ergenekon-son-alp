@@ -101,6 +101,9 @@ class SoundEngine(
     private val focusRequestCount = AtomicInteger(0)
     private val focusDenialCount = AtomicInteger(0)
     private val staleCallbackRejectedCount = AtomicInteger(0)
+    private val obsoleteSessionCallbackCount = AtomicInteger(0)
+    private val lastCallbackGenerationReceived = AtomicLong(0L)
+    private val lastCallbackGenerationRejected = AtomicLong(0L)
     private val lastAudioErrorCode = AtomicInteger(0)
     private val currentTrackStateCode = AtomicInteger(AudioTrack.STATE_UNINITIALIZED)
     private val trackInitialized = AtomicBoolean(false)
@@ -369,18 +372,28 @@ class SoundEngine(
     }
 
     override fun onAudioFocusLost(permanent: Boolean, canDuck: Boolean, callbackGeneration: Long) {
+        if (callbackGeneration >= 0L) {
+            lastCallbackGenerationReceived.set(callbackGeneration)
+        }
         val rejected = synchronized(focusLock) {
             if (isReleased.get()) {
+                if (callbackGeneration >= 0L) {
+                    lastCallbackGenerationRejected.set(callbackGeneration)
+                }
                 staleCallbackRejectedCount.incrementAndGet()
+                obsoleteSessionCallbackCount.incrementAndGet()
                 return@synchronized true
             }
             val currentGen = activeFocusGeneration.get()
             if (callbackGeneration >= 0L && (callbackGeneration == 0L || callbackGeneration != currentGen)) {
+                lastCallbackGenerationRejected.set(callbackGeneration)
                 staleCallbackRejectedCount.incrementAndGet()
+                obsoleteSessionCallbackCount.incrementAndGet()
                 return@synchronized true
             }
             if (callbackGeneration < 0L && isPaused.get() && !focusSessionActive.get()) {
                 staleCallbackRejectedCount.incrementAndGet()
+                obsoleteSessionCallbackCount.incrementAndGet()
                 return@synchronized true
             }
 
@@ -421,14 +434,23 @@ class SoundEngine(
     }
 
     override fun onAudioFocusRegained(callbackGeneration: Long) {
+        if (callbackGeneration >= 0L) {
+            lastCallbackGenerationReceived.set(callbackGeneration)
+        }
         synchronized(focusLock) {
             if (isReleased.get() || isPaused.get() || !focusSessionActive.get()) {
+                if (callbackGeneration >= 0L) {
+                    lastCallbackGenerationRejected.set(callbackGeneration)
+                }
                 staleCallbackRejectedCount.incrementAndGet()
+                obsoleteSessionCallbackCount.incrementAndGet()
                 return
             }
             val currentGen = activeFocusGeneration.get()
             if (callbackGeneration >= 0L && (callbackGeneration == 0L || callbackGeneration != currentGen)) {
+                lastCallbackGenerationRejected.set(callbackGeneration)
                 staleCallbackRejectedCount.incrementAndGet()
+                obsoleteSessionCallbackCount.incrementAndGet()
                 return
             }
             isDucked.set(false)
@@ -495,7 +517,9 @@ class SoundEngine(
         }
         trackGeneration.incrementAndGet()
         androidBridge?.detachAndRelease()
-        focusController?.abandonFocus()
+        if (focusController !== androidBridge) {
+            focusController?.abandonFocus()
+        }
         synchronized(mixLock) {
             mixer.setOutputVolumeScale(1f)
             mixer.flushPendingAndVoices()
@@ -530,6 +554,11 @@ class SoundEngine(
             focusRequestCount = focusRequestCount.get(),
             focusDenialCount = focusDenialCount.get(),
             staleCallbackRejectedCount = staleCallbackRejectedCount.get(),
+            currentActiveFocusGeneration = activeFocusGeneration.get(),
+            lastCallbackGenerationReceived = lastCallbackGenerationReceived.get(),
+            lastCallbackGenerationRejected = lastCallbackGenerationRejected.get(),
+            sessionReplacementCount = focusController?.sessionReplacementCount ?: 0,
+            obsoleteSessionCallbackCount = obsoleteSessionCallbackCount.get(),
             routeResetCount = routeResetCount.get(),
             trackCreationFailureCount = trackCreationFailureCount.get(),
             lastAudioErrorCode = lastAudioErrorCode.get(),
@@ -612,7 +641,9 @@ class SoundEngine(
                 }
             } else {
                 if (granted) {
+                    lastCallbackGenerationRejected.set(gen)
                     staleCallbackRejectedCount.incrementAndGet()
+                    obsoleteSessionCallbackCount.incrementAndGet()
                     shouldAbandonLateGrant = true
                 }
                 validGrant = false

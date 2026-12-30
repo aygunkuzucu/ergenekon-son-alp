@@ -61,17 +61,16 @@ fun GameCanvas(
     frameTick: Long,
     modifier: Modifier = Modifier,
     atlas: PixelSpriteAtlas = remember { PixelSpriteAtlas() },
+    envAtlas: EnvironmentAtlas = remember { EnvironmentAtlas() },
 ) {
     val renderCache = remember { RenderCache() }
+    val envCache = remember { EnvironmentRenderCache() }
 
     Canvas(modifier = modifier.fillMaxSize()) {
         // Read frameTick so Compose invalidates cleanly on every simulation frame
         if (frameTick < 0L) return@Canvas
         val w = size.width
         val h = size.height
-
-        // Base deep night sky / abyss background
-        drawRect(color = COLOR_ABYSS_BG, size = size)
 
         // Subtle camera shake offset
         val shakeX = if (engine.screenShake > 0.1f) {
@@ -85,6 +84,12 @@ fun GameCanvas(
         val camY = engine.cameraY - shakeY
         val originX = w * 0.5f - camX
         val originY = h * 0.5f - camY
+        val stage = engine.currentStageDef
+        val region = engine.currentRegion
+        val envConfig = RegionEnvironmentCatalog.forRegion(region.id)
+
+        // Layer 1: Regional sky gradient, distant silhouettes (read-only parallax) & sky lighting
+        drawEnvironmentBackdrop(w, h, camX, camY, engine.worldTime, envConfig, envCache)
 
         withTransform({
             translate(left = originX, top = originY)
@@ -94,23 +99,20 @@ fun GameCanvas(
             val viewTop = camY - h * 0.55f
             val viewBottom = camY + h * 0.55f
 
-            val stage = engine.currentStageDef
-            val region = engine.currentRegion
+            // Layer 2: Multi-tone 32x32->64x64 pixel-art floor tile variants (FilterQuality.None)
+            drawEnvironmentFloorTiles(viewLeft, viewRight, viewTop, viewBottom, region.id, envAtlas, envCache)
 
-            // 1. Region-distinct floor surface driven by DecorationTheme
-            drawArenaFloor(viewLeft, viewRight, viewTop, viewBottom, stage, region)
+            // Layer 3: Deterministic bounded pixel-art environmental props & localized glow
+            drawEnvironmentDecorations(viewLeft, viewRight, viewTop, viewBottom, engine.worldTime, envConfig, envAtlas, envCache)
 
-            // 1b. Deterministic environmental props & terrain landmarks (under actors & telegraphs)
-            drawRegionalDecorations(viewLeft, viewRight, viewTop, viewBottom, engine.worldTime, region, renderCache)
-
-            // 2. Central Ergenekon sanctuary medallion & Göktürk tamgas
+            // 2b. Central Ergenekon sanctuary medallion & Göktürk tamgas
             drawCenterMedallion(engine.worldTime, renderCache, stage)
             drawFloorRunes(engine, viewLeft, viewRight, viewTop, viewBottom, renderCache, stage)
 
-            // 3. Outer basalt walls with bronze corner trims
-            drawArenaWalls(renderCache, stage)
+            // Layer 4: Regional pixel-art perimeter walls & carved corner bastions
+            drawEnvironmentWalls(envConfig, envAtlas, envCache)
 
-            // 4. XP crystals & interactable treasure chests
+            // 4b. XP crystals & interactable treasure chests
             drawXpGems(engine, atlas, viewLeft, viewRight, viewTop, viewBottom)
             drawTreasureChests(engine, atlas, viewLeft, viewRight, viewTop, viewBottom, renderCache)
             drawMapChests(engine, atlas, viewLeft, viewRight, viewTop, viewBottom, renderCache)
@@ -148,12 +150,15 @@ fun GameCanvas(
             drawParticles(engine)
             drawImpactRings(engine)
 
-            // 9b. Subtle non-obscuring regional ambient effects (spores / frost / wind dust / spectral wisps)
-            drawRegionalAmbient(viewLeft, viewRight, viewTop, viewBottom, engine.worldTime, region)
+            // Layer 5: Moving ground fog, pixel-crisp ambient particles & subtle regional tint
+            drawEnvironmentAtmosphere(viewLeft, viewRight, viewTop, viewBottom, engine.worldTime, envConfig, envCache)
 
             // 10. Floating damage popups
             drawDamageTexts(engine, renderCache.damagePaint)
         }
+
+        // Layer 6: Restrained atmospheric light shafts (moonlight / aurora / sunset / divine rays)
+        drawEnvironmentLightShafts(w, h, engine.worldTime, envConfig, envCache)
 
         // Screen-space directional beacon arrow for off-screen treasure chests
         drawOffscreenChestIndicator(engine, camX, camY, w, h, renderCache)
@@ -377,639 +382,6 @@ private val COLOR_TEMPLE_RUNE = Color(0xFFC084FC)
 private val COLOR_TEMPLE_FLAME = Color(0xFFA855F7)
 private val COLOR_TEMPLE_FLAME_CORE = Color(0xFFE9D5FF)
 
-private fun tileHash(tx: Int, ty: Int): Int {
-    var h = (tx * 374761393) xor (ty * 668265263)
-    h = (h xor (h ushr 13)) * 1274126177
-    return h xor (h ushr 16)
-}
-
-private fun DrawScope.drawArenaFloor(
-    viewLeft: Float,
-    viewRight: Float,
-    viewTop: Float,
-    viewBottom: Float,
-    stage: StageDef,
-    region: RegionDefinition,
-) {
-    val tile = GameConfig.TILE_SIZE
-    val minTx = floor((viewLeft.coerceAtLeast(-GameConfig.ARENA_HALF_WIDTH)) / tile).toInt()
-    val maxTx = floor((viewRight.coerceAtMost(GameConfig.ARENA_HALF_WIDTH - 1f)) / tile).toInt()
-    val minTy = floor((viewTop.coerceAtLeast(-GameConfig.ARENA_HALF_HEIGHT)) / tile).toInt()
-    val maxTy = floor((viewBottom.coerceAtMost(GameConfig.ARENA_HALF_HEIGHT - 1f)) / tile).toInt()
-
-    val tileDark = Color(stage.tileDarkHex)
-    val tileAlt = Color(stage.tileAltHex)
-    val tileAccent = Color(stage.tileAccentHex)
-    val tileGrout = Color(stage.tileGroutHex)
-    val tileSize = Size(tile, tile)
-    val groutH = Size(tile, 2f)
-    val groutV = Size(2f, tile)
-
-    when (region.decorationTheme) {
-        DecorationTheme.DARK_FOREST -> {
-            for (ty in minTy..maxTy) {
-                for (tx in minTx..maxTx) {
-                    val h = tileHash(tx, ty)
-                    val hMod = h and 0xF
-                    val baseColor = when {
-                        hMod <= 2 -> tileAccent
-                        (tx + ty + (h and 1)) % 2 == 0 -> tileAlt
-                        else -> tileDark
-                    }
-                    val px = tx * tile
-                    val py = ty * tile
-                    drawRect(color = baseColor, topLeft = Offset(px, py), size = tileSize)
-                    // Subtle forest soil edges instead of rigid tile grid
-                    drawRect(color = tileGrout.copy(alpha = 0.45f), topLeft = Offset(px, py), size = groutH)
-                    // Moss tufts & damp turf patches
-                    if (hMod in 3..6) {
-                        val ox = 8f + ((h ushr 4) and 0x1F)
-                        val oy = 8f + ((h ushr 9) and 0x1F)
-                        drawOval(
-                            color = COLOR_FOREST_MOSS.copy(alpha = 0.65f),
-                            topLeft = Offset(px + ox, py + oy),
-                            size = Size(22f, 12f),
-                        )
-                    } else if (hMod == 9 || hMod == 10) {
-                        // Ancient buried root vein on forest floor
-                        val sy = py + 14f + ((h ushr 5) and 0x1F)
-                        drawLine(
-                            color = COLOR_FOREST_ROOT.copy(alpha = 0.55f),
-                            start = Offset(px + 4f, sy),
-                            end = Offset(px + tile - 8f, sy + 10f),
-                            strokeWidth = 3f,
-                            cap = StrokeCap.Round,
-                        )
-                    } else if (hMod == 13) {
-                        // Tiny forest pebbles
-                        drawCircle(color = COLOR_FOREST_STONE.copy(alpha = 0.6f), radius = 4f, center = Offset(px + 18f, py + 24f))
-                        drawCircle(color = COLOR_FOREST_STONE.copy(alpha = 0.5f), radius = 2.5f, center = Offset(px + 28f, py + 20f))
-                    }
-                }
-            }
-        }
-        DecorationTheme.FROST_HIGHLANDS -> {
-            val sheen = COLOR_FROST_GLINT.copy(alpha = 0.10f)
-            val snowPatch = COLOR_FROST_SNOW.copy(alpha = 0.12f)
-            val iceCrack = COLOR_FROST_ICE.copy(alpha = 0.24f)
-            for (ty in minTy..maxTy) {
-                for (tx in minTx..maxTx) {
-                    val h = tileHash(tx, ty)
-                    val hMod = h and 0xF
-                    val baseColor = when {
-                        hMod <= 3 -> tileAccent
-                        (tx xor ty) and 1 == 0 -> tileAlt
-                        else -> tileDark
-                    }
-                    val px = tx * tile
-                    val py = ty * tile
-                    drawRect(color = baseColor, topLeft = Offset(px, py), size = tileSize)
-                    drawRect(color = tileGrout, topLeft = Offset(px, py), size = groutH)
-                    drawRect(color = tileGrout, topLeft = Offset(px, py), size = groutV)
-                    // Diagonal specular frozen sheet streaks
-                    if (hMod == 1 || hMod == 4 || hMod == 11) {
-                        drawLine(
-                            color = sheen,
-                            start = Offset(px + 8f, py + tile - 10f),
-                            end = Offset(px + tile - 12f, py + 8f),
-                            strokeWidth = 5f,
-                        )
-                    }
-                    // Jagged ice hairline cracks
-                    if (hMod == 6 || hMod == 14) {
-                        val cx = px + 14f + ((h ushr 4) and 0x17)
-                        val cy = py + 12f + ((h ushr 9) and 0x17)
-                        drawLine(iceCrack, Offset(cx, cy), Offset(cx + 16f, cy + 9f), 1.8f)
-                        drawLine(iceCrack, Offset(cx + 16f, cy + 9f), Offset(cx + 28f, cy + 2f), 1.4f)
-                        drawLine(iceCrack, Offset(cx + 16f, cy + 9f), Offset(cx + 12f, cy + 22f), 1.3f)
-                    } else if (hMod == 8 || hMod == 9) {
-                        // Subtle windblown snowdrift
-                        drawOval(
-                            color = snowPatch,
-                            topLeft = Offset(px + 6f, py + 16f),
-                            size = Size(tile - 16f, 18f),
-                        )
-                    }
-                }
-            }
-        }
-        DecorationTheme.CRIMSON_STEPPE -> {
-            val crackColor = COLOR_STEPPE_CRACK.copy(alpha = 0.72f)
-            val earthHi = COLOR_STEPPE_EARTH_HI.copy(alpha = 0.42f)
-            for (ty in minTy..maxTy) {
-                for (tx in minTx..maxTx) {
-                    val h = tileHash(tx, ty)
-                    val hMod = h and 0xF
-                    val baseColor = when {
-                        hMod <= 2 -> tileAccent
-                        hMod in 3..7 -> tileAlt
-                        else -> tileDark
-                    }
-                    val px = tx * tile
-                    val py = ty * tile
-                    drawRect(color = baseColor, topLeft = Offset(px, py), size = tileSize)
-                    // Irregular cracked red earth seams
-                    if (hMod % 2 == 0) {
-                        val ox = 6f + ((h ushr 4) and 0x17)
-                        val oy = 10f + ((h ushr 9) and 0x17)
-                        drawLine(crackColor, Offset(px + ox, py + 2f), Offset(px + ox + 14f, py + oy + 8f), 2.2f)
-                        drawLine(crackColor, Offset(px + ox + 14f, py + oy + 8f), Offset(px + ox + 6f, py + tile - 4f), 1.8f)
-                        if (hMod <= 6) {
-                            drawLine(crackColor, Offset(px + ox + 14f, py + oy + 8f), Offset(px + tile - 4f, py + oy + 18f), 1.6f)
-                        }
-                    } else if (hMod == 5 || hMod == 11) {
-                        // Parched terracotta highlight flake
-                        drawRect(color = earthHi, topLeft = Offset(px + 12f, py + 16f), size = Size(26f, 14f))
-                    } else if (hMod == 13) {
-                        // Scorched war-ash scuff
-                        drawOval(color = COLOR_STEPPE_CRACK.copy(alpha = 0.35f), topLeft = Offset(px + 10f, py + 14f), size = Size(34f, 20f))
-                    }
-                }
-            }
-        }
-        DecorationTheme.UNDERWORLD_TEMPLE -> {
-            val insetStroke = COLOR_TEMPLE_STONE_HI.copy(alpha = 0.25f)
-            val runeGlow = COLOR_TEMPLE_RUNE.copy(alpha = 0.14f)
-            for (ty in minTy..maxTy) {
-                for (tx in minTx..maxTx) {
-                    val h = tileHash(tx, ty)
-                    val hMod = h and 0xF
-                    val baseColor = when {
-                        (tx + ty) % 2 == 0 && hMod < 4 -> tileAccent
-                        (tx + ty) % 2 == 0 -> tileAlt
-                        else -> tileDark
-                    }
-                    val px = tx * tile
-                    val py = ty * tile
-                    drawRect(color = baseColor, topLeft = Offset(px, py), size = tileSize)
-                    drawRect(color = tileGrout, topLeft = Offset(px, py), size = groutH)
-                    drawRect(color = tileGrout, topLeft = Offset(px, py), size = groutV)
-                    // Carved sunken obsidian temple flagstone bevel
-                    if ((tx + ty) % 2 == 0) {
-                        drawRect(
-                            color = COLOR_TEMPLE_INSET.copy(alpha = 0.45f),
-                            topLeft = Offset(px + 8f, py + 8f),
-                            size = Size(tile - 16f, tile - 16f),
-                        )
-                        drawLine(insetStroke, Offset(px + 8f, py + 8f), Offset(px + tile - 8f, py + 8f), 1.5f)
-                        drawLine(insetStroke, Offset(px + 8f, py + 8f), Offset(px + 8f, py + tile - 8f), 1.5f)
-                    }
-                    if (hMod == 2) {
-                        // Hairline glowing violet temple seam
-                        drawLine(runeGlow, Offset(px + 12f, py + tile * 0.5f), Offset(px + tile - 12f, py + tile * 0.5f), 2f)
-                    } else if (hMod == 12) {
-                        drawLine(COLOR_TEMPLE_INSET, Offset(px + 10f, py + 14f), Offset(px + 34f, py + 38f), 2.2f)
-                    }
-                }
-            }
-        }
-        DecorationTheme.VOLCANIC_MOUNTAINS -> {
-            val lavaSeam = Color(0x55F97316)
-            val ashCrack = Color(0xFF1C0C08)
-            val basaltHi = Color(0x2857362D)
-            for (ty in minTy..maxTy) {
-                for (tx in minTx..maxTx) {
-                    val h = tileHash(tx, ty)
-                    val hMod = h and 0xF
-                    val baseColor = when {
-                        hMod < 3 -> tileAccent
-                        (tx + ty) % 2 == 0 -> tileAlt
-                        else -> tileDark
-                    }
-                    val px = tx * tile
-                    val py = ty * tile
-                    drawRect(color = baseColor, topLeft = Offset(px, py), size = tileSize)
-                    drawRect(color = tileGrout, topLeft = Offset(px, py), size = groutH)
-                    drawRect(color = tileGrout, topLeft = Offset(px, py), size = groutV)
-                    drawLine(basaltHi, Offset(px + 2f, py + 2f), Offset(px + tile - 4f, py + 2f), 1.5f)
-                    if (hMod == 1 || hMod == 9) {
-                        drawLine(lavaSeam, Offset(px + 8f, py + 14f), Offset(px + tile - 10f, py + tile - 12f), 2.4f)
-                    } else if (hMod == 5 || hMod == 13) {
-                        drawLine(ashCrack, Offset(px + 14f, py + 8f), Offset(px + 36f, py + tile - 12f), 2.0f)
-                    }
-                }
-            }
-        }
-        DecorationTheme.FORGOTTEN_SWAMP -> {
-            val mireTint = Color(0x264D7C0F)
-            val reedShadow = Color(0xFF0E1D11)
-            for (ty in minTy..maxTy) {
-                for (tx in minTx..maxTx) {
-                    val h = tileHash(tx, ty)
-                    val hMod = h and 0xF
-                    val baseColor = when {
-                        hMod < 4 -> tileAccent
-                        (tx * 2 + ty) % 3 == 0 -> tileAlt
-                        else -> tileDark
-                    }
-                    val px = tx * tile
-                    val py = ty * tile
-                    drawRect(color = baseColor, topLeft = Offset(px, py), size = tileSize)
-                    drawRect(color = tileGrout, topLeft = Offset(px, py), size = groutH)
-                    drawRect(color = tileGrout, topLeft = Offset(px, py), size = groutV)
-                    if (hMod == 2 || hMod == 7) {
-                        drawOval(mireTint, Offset(px + 10f, py + 16f), Size(tile - 20f, tile - 28f))
-                    } else if (hMod == 11) {
-                        drawLine(reedShadow, Offset(px + 12f, py + 20f), Offset(px + tile - 12f, py + 38f), 2f)
-                    }
-                }
-            }
-        }
-        DecorationTheme.SKY_TEMPLE -> {
-            val marbleHi = Color(0x38E0F2FE)
-            val goldInlay = Color(0x2CFACC15)
-            for (ty in minTy..maxTy) {
-                for (tx in minTx..maxTx) {
-                    val h = tileHash(tx, ty)
-                    val hMod = h and 0xF
-                    val baseColor = when {
-                        (tx + ty) % 2 == 0 -> tileAlt
-                        hMod < 3 -> tileAccent
-                        else -> tileDark
-                    }
-                    val px = tx * tile
-                    val py = ty * tile
-                    drawRect(color = baseColor, topLeft = Offset(px, py), size = tileSize)
-                    drawRect(color = tileGrout, topLeft = Offset(px, py), size = groutH)
-                    drawRect(color = tileGrout, topLeft = Offset(px, py), size = groutV)
-                    drawLine(marbleHi, Offset(px + 6f, py + 6f), Offset(px + tile - 6f, py + 6f), 1.5f)
-                    if ((tx + ty) % 2 == 0 && hMod == 4) {
-                        drawRect(goldInlay, Offset(px + 12f, py + 12f), Size(tile - 24f, tile - 24f))
-                    }
-                }
-            }
-        }
-        DecorationTheme.ERLIK_CITADEL -> {
-            val bloodSeam = Color(0x38BE123C)
-            val goldEdge = Color(0x28F2C94C)
-            val inset = Color(0x550C0617)
-            for (ty in minTy..maxTy) {
-                for (tx in minTx..maxTx) {
-                    val h = tileHash(tx, ty)
-                    val hMod = h and 0xF
-                    val baseColor = when {
-                        (tx + ty) % 2 == 0 && hMod < 4 -> tileAccent
-                        (tx + ty) % 2 == 0 -> tileAlt
-                        else -> tileDark
-                    }
-                    val px = tx * tile
-                    val py = ty * tile
-                    drawRect(color = baseColor, topLeft = Offset(px, py), size = tileSize)
-                    drawRect(color = tileGrout, topLeft = Offset(px, py), size = groutH)
-                    drawRect(color = tileGrout, topLeft = Offset(px, py), size = groutV)
-                    if ((tx + ty) % 2 == 0) {
-                        drawRect(inset, Offset(px + 7f, py + 7f), Size(tile - 14f, tile - 14f))
-                        drawLine(goldEdge, Offset(px + 7f, py + 7f), Offset(px + tile - 7f, py + 7f), 1.5f)
-                    }
-                    if (hMod == 3 || hMod == 10) {
-                        drawLine(bloodSeam, Offset(px + 10f, py + tile * 0.5f), Offset(px + tile - 10f, py + tile * 0.5f), 2.2f)
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
- * Deterministic environmental props keyed off coarse world grid cells (220px).
- * Skips the center sanctuary medallion radius so boss/player combat stays uncluttered.
- * Strictly zero heap allocations inside DrawScope.
- */
-private fun DrawScope.drawRegionalDecorations(
-    viewLeft: Float,
-    viewRight: Float,
-    viewTop: Float,
-    viewBottom: Float,
-    worldTime: Float,
-    region: RegionDefinition,
-    cache: RenderCache,
-) {
-    val cell = 220f
-    val wallPad = GameConfig.ARENA_WALL_THICKNESS + 52f
-    val minCx = floor((viewLeft.coerceAtLeast(-GameConfig.ARENA_HALF_WIDTH + wallPad)) / cell).toInt()
-    val maxCx = floor((viewRight.coerceAtMost(GameConfig.ARENA_HALF_WIDTH - wallPad)) / cell).toInt()
-    val minCy = floor((viewTop.coerceAtLeast(-GameConfig.ARENA_HALF_HEIGHT + wallPad)) / cell).toInt()
-    val maxCy = floor((viewBottom.coerceAtMost(GameConfig.ARENA_HALF_HEIGHT - wallPad)) / cell).toInt()
-
-    for (cy in minCy..maxCy) {
-        for (cx in minCx..maxCx) {
-            val h = tileHash(cx * 17 + 3, cy * 31 + 7)
-            val roll = h and 0x7
-            if (roll > 4) continue // keep arena breathable and readable (~62% cell density)
-
-            val ox = (((h ushr 4) and 0x7F) - 64).toFloat() * 0.85f
-            val oy = (((h ushr 11) and 0x7F) - 64).toFloat() * 0.85f
-            val px = cx * cell + cell * 0.5f + ox
-            val py = cy * cell + cell * 0.5f + oy
-
-            // Keep center sanctuary medallion clear
-            if (px * px + py * py < 225f * 225f) continue
-
-            when (region.decorationTheme) {
-                DecorationTheme.DARK_FOREST -> {
-                    when (roll) {
-                        0, 1 -> {
-                            // Dead gnarled tree stump & crooked branches
-                            drawOval(COLOR_SHADOW.copy(alpha = 0.55f), Offset(px - 22f, py + 6f), Size(44f, 16f))
-                            drawLine(COLOR_FOREST_ROOT, Offset(px, py + 10f), Offset(px - 18f, py + 18f), 5f, StrokeCap.Round)
-                            drawLine(COLOR_FOREST_ROOT, Offset(px, py + 10f), Offset(px + 20f, py + 16f), 4.5f, StrokeCap.Round)
-                            drawLine(COLOR_FOREST_BARK, Offset(px, py + 10f), Offset(px - 2f, py - 24f), 9f, StrokeCap.Round)
-                            drawLine(COLOR_FOREST_BARK, Offset(px - 1f, py - 10f), Offset(px - 17f, py - 26f), 4.5f, StrokeCap.Round)
-                            drawLine(COLOR_FOREST_BARK, Offset(px, py - 14f), Offset(px + 16f, py - 30f), 4f, StrokeCap.Round)
-                            drawLine(COLOR_FOREST_MOSS_BRIGHT.copy(alpha = 0.7f), Offset(px - 6f, py + 2f), Offset(px + 5f, py + 4f), 3.5f, StrokeCap.Round)
-                        }
-                        2 -> {
-                            // Moss-covered forest boulder
-                            drawOval(COLOR_SHADOW.copy(alpha = 0.5f), Offset(px - 20f, py + 4f), Size(40f, 14f))
-                            drawOval(COLOR_FOREST_STONE, Offset(px - 18f, py - 12f), Size(36f, 26f))
-                            drawOval(COLOR_FOREST_STONE_HI.copy(alpha = 0.75f), Offset(px - 12f, py - 10f), Size(20f, 10f))
-                            drawOval(COLOR_FOREST_MOSS_BRIGHT.copy(alpha = 0.85f), Offset(px - 15f, py - 13f), Size(24f, 11f))
-                        }
-                        else -> {
-                            // Ancient twisted roots cluster emerging from damp ground
-                            val flip = if ((h and 0x100) != 0) 1f else -1f
-                            drawCircle(COLOR_FOREST_MOSS.copy(alpha = 0.45f), radius = 22f, center = Offset(px, py))
-                            drawLine(COLOR_FOREST_ROOT, Offset(px - 24f * flip, py + 6f), Offset(px + 8f * flip, py - 8f), 6f, StrokeCap.Round)
-                            drawLine(COLOR_FOREST_ROOT, Offset(px - 10f * flip, py - 14f), Offset(px + 22f * flip, py + 10f), 5f, StrokeCap.Round)
-                            drawCircle(COLOR_FOREST_SPORE.copy(alpha = 0.55f), radius = 3f, center = Offset(px - 4f * flip, py - 4f))
-                            drawCircle(COLOR_FOREST_SPORE.copy(alpha = 0.45f), radius = 2f, center = Offset(px + 10f * flip, py + 4f))
-                        }
-                    }
-                }
-                DecorationTheme.FROST_HIGHLANDS -> {
-                    when (roll) {
-                        0, 1 -> {
-                            // Jagged translucent ice crystal spire cluster
-                            drawOval(COLOR_SHADOW.copy(alpha = 0.45f), Offset(px - 20f, py + 6f), Size(40f, 14f))
-                            drawLine(COLOR_FROST_ICE_DARK, Offset(px - 8f, py + 8f), Offset(px - 16f, py - 18f), 9f, StrokeCap.Butt)
-                            drawLine(COLOR_FROST_ICE.copy(alpha = 0.72f), Offset(px + 10f, py + 8f), Offset(px + 18f, py - 14f), 8f, StrokeCap.Butt)
-                            drawLine(COLOR_FROST_ICE.copy(alpha = 0.85f), Offset(px, py + 10f), Offset(px + 2f, py - 28f), 11f, StrokeCap.Butt)
-                            drawLine(COLOR_FROST_SNOW.copy(alpha = 0.85f), Offset(px - 2f, py - 2f), Offset(px + 2f, py - 28f), 3.5f, StrokeCap.Round)
-                            drawCircle(COLOR_FROST_GLINT.copy(alpha = 0.22f), radius = 24f, center = Offset(px, py - 6f))
-                        }
-                        2 -> {
-                            // Snow-covered highland rock
-                            drawOval(COLOR_SHADOW.copy(alpha = 0.48f), Offset(px - 22f, py + 5f), Size(44f, 14f))
-                            drawOval(COLOR_FROST_ROCK, Offset(px - 20f, py - 10f), Size(40f, 24f))
-                            drawOval(COLOR_FROST_SNOW.copy(alpha = 0.88f), Offset(px - 17f, py - 12f), Size(32f, 13f))
-                            drawLine(COLOR_FROST_GLINT.copy(alpha = 0.55f), Offset(px - 12f, py - 9f), Offset(px + 8f, py - 9f), 2f)
-                        }
-                        else -> {
-                            // Frozen ground star fracture
-                            val r = 20f
-                            drawCircle(COLOR_FROST_ICE.copy(alpha = 0.14f), radius = r, center = Offset(px, py))
-                            drawLine(COLOR_FROST_GLINT.copy(alpha = 0.42f), Offset(px - r, py), Offset(px + r, py), 1.8f)
-                            drawLine(COLOR_FROST_GLINT.copy(alpha = 0.38f), Offset(px, py - r * 0.7f), Offset(px, py + r * 0.7f), 1.8f)
-                            drawLine(COLOR_FROST_SNOW.copy(alpha = 0.32f), Offset(px - r * 0.65f, py - r * 0.55f), Offset(px + r * 0.65f, py + r * 0.55f), 1.5f)
-                        }
-                    }
-                }
-                DecorationTheme.CRIMSON_STEPPE -> {
-                    when (roll) {
-                        0, 1 -> {
-                            // Broken crimson war banner gently rippling in the steppe wind
-                            val sway = sin(worldTime * 3.1f + (h and 0xF)) * 4.5f
-                            drawOval(COLOR_SHADOW.copy(alpha = 0.52f), Offset(px - 14f, py + 8f), Size(32f, 10f))
-                            drawLine(COLOR_STEPPE_WOOD, Offset(px, py + 12f), Offset(px + 6f, py - 32f), 4.5f, StrokeCap.Round)
-                            drawCircle(COLOR_STEPPE_BANNER_TRIM, radius = 3.5f, center = Offset(px + 6f, py - 33f))
-                            // Tattered double-ribbon banner cloth
-                            drawLine(COLOR_STEPPE_BANNER, Offset(px + 5f, py - 24f), Offset(px + 26f + sway, py - 19f), 9f, StrokeCap.Butt)
-                            drawLine(COLOR_STEPPE_BANNER.copy(alpha = 0.85f), Offset(px + 12f, py - 17f), Offset(px + 22f + sway * 1.15f, py - 13f), 5f, StrokeCap.Butt)
-                            drawLine(COLOR_STEPPE_BANNER_TRIM.copy(alpha = 0.85f), Offset(px + 5f, py - 27f), Offset(px + 20f + sway * 0.7f, py - 24f), 2f)
-                        }
-                        2 -> {
-                            // Fallen battle shield & broken lance debris
-                            drawOval(COLOR_SHADOW.copy(alpha = 0.5f), Offset(px - 18f, py + 2f), Size(36f, 12f))
-                            drawLine(COLOR_STEPPE_WOOD, Offset(px - 22f, py + 10f), Offset(px + 24f, py - 14f), 3.8f, StrokeCap.Round)
-                            drawLine(COLOR_STEPPE_IRON, Offset(px + 22f, py - 13f), Offset(px + 28f, py - 17f), 5f, StrokeCap.Butt)
-                            drawCircle(COLOR_STEPPE_IRON, radius = 11f, center = Offset(px - 4f, py + 1f))
-                            drawCircle(COLOR_STEPPE_BANNER_TRIM.copy(alpha = 0.75f), radius = 4f, center = Offset(px - 4f, py + 1f))
-                        }
-                        else -> {
-                            // Sun-baked cracked earth crater & ember stones
-                            drawOval(COLOR_STEPPE_CRACK.copy(alpha = 0.42f), Offset(px - 18f, py - 8f), Size(36f, 18f))
-                            drawLine(COLOR_STEPPE_CRACK.copy(alpha = 0.8f), Offset(px - 26f, py + 4f), Offset(px + 26f, py - 6f), 2.6f)
-                            drawCircle(COLOR_STEPPE_EARTH_HI, radius = 6f, center = Offset(px + 14f, py + 8f))
-                            drawCircle(COLOR_STEPPE_IRON.copy(alpha = 0.7f), radius = 4f, center = Offset(px - 16f, py - 6f))
-                        }
-                    }
-                }
-                DecorationTheme.UNDERWORLD_TEMPLE -> {
-                    when (roll) {
-                        0, 1 -> {
-                            // Broken underground temple pillar base
-                            drawOval(COLOR_SHADOW_STRONG.copy(alpha = 0.55f), Offset(px - 20f, py + 6f), Size(40f, 14f))
-                            drawRect(COLOR_TEMPLE_STONE, Offset(px - 14f, py - 16f), Size(28f, 28f))
-                            drawRect(COLOR_TEMPLE_INSET, Offset(px - 10f, py - 10f), Size(20f, 18f))
-                            drawLine(COLOR_TEMPLE_STONE_HI, Offset(px - 15f, py - 16f), Offset(px + 15f, py - 16f), 3f)
-                            drawLine(COLOR_TEMPLE_RUNE.copy(alpha = 0.65f), Offset(px, py - 8f), Offset(px, py + 6f), 2.5f)
-                            drawCircle(COLOR_TEMPLE_RUNE.copy(alpha = 0.45f), radius = 3.5f, center = Offset(px, py - 1f))
-                        }
-                        2 -> {
-                            // Small controlled violet spectral flame on carved floor altar
-                            val pulse = 0.75f + 0.25f * sin(worldTime * 5.2f + (h and 0xF))
-                            drawCircle(COLOR_TEMPLE_FLAME.copy(alpha = 0.14f * pulse), radius = 26f * pulse, center = Offset(px, py - 6f))
-                            drawRect(COLOR_TEMPLE_STONE, Offset(px - 10f, py - 2f), Size(20f, 12f))
-                            drawOval(COLOR_TEMPLE_FLAME.copy(alpha = 0.78f * pulse), Offset(px - 6f, py - 18f * pulse), Size(12f, 18f * pulse))
-                            drawOval(COLOR_TEMPLE_FLAME_CORE.copy(alpha = 0.85f * pulse), Offset(px - 3f, py - 12f * pulse), Size(6f, 10f * pulse))
-                        }
-                        else -> {
-                            // Ancient etched runic ring inlaid into obsidian floor
-                            val glow = 0.24f + 0.08f * sin(worldTime * 2.5f + (h and 0xF))
-                            drawCircle(COLOR_TEMPLE_RUNE.copy(alpha = glow), radius = 20f, center = Offset(px, py), style = cache.stroke2)
-                            drawLine(COLOR_TEMPLE_RUNE.copy(alpha = glow), Offset(px - 10f, py - 10f), Offset(px + 10f, py + 10f), 2f)
-                            drawLine(COLOR_TEMPLE_RUNE.copy(alpha = glow), Offset(px + 10f, py - 10f), Offset(px - 10f, py + 10f), 2f)
-                        }
-                    }
-                }
-                DecorationTheme.VOLCANIC_MOUNTAINS -> {
-                    when (roll) {
-                        0, 1 -> {
-                            // Smoking magma vent fissure
-                            val glow = 0.65f + 0.35f * sin(worldTime * 4.5f + (h and 0xF))
-                            drawOval(Color(0xFF1A0A06), Offset(px - 22f, py - 10f), Size(44f, 22f))
-                            drawOval(Color(0xFFEA580C).copy(alpha = 0.55f * glow), Offset(px - 14f, py - 6f), Size(28f, 14f))
-                            drawOval(Color(0xFFFACC15).copy(alpha = 0.72f * glow), Offset(px - 6f, py - 3f), Size(12f, 6f))
-                        }
-                        2 -> {
-                            // Jagged obsidian boulder with ember seam
-                            drawOval(COLOR_SHADOW_STRONG.copy(alpha = 0.5f), Offset(px - 20f, py + 6f), Size(40f, 14f))
-                            drawOval(Color(0xFF291A16), Offset(px - 18f, py - 14f), Size(36f, 28f))
-                            drawLine(Color(0xFFF97316).copy(alpha = 0.6f), Offset(px - 8f, py - 8f), Offset(px + 10f, py + 6f), 2.2f)
-                        }
-                        else -> {
-                            // Scorched ash crack cluster
-                            drawLine(Color(0xFF1C0C08), Offset(px - 22f, py + 4f), Offset(px + 20f, py - 6f), 3f)
-                            drawLine(Color(0x66EA580C), Offset(px - 16f, py + 2f), Offset(px + 14f, py - 4f), 1.4f)
-                        }
-                    }
-                }
-                DecorationTheme.FORGOTTEN_SWAMP -> {
-                    when (roll) {
-                        0, 1 -> {
-                            // Murky sunken swamp pool with toxic bubbles
-                            val bPulse = 0.55f + 0.45f * sin(worldTime * 3.2f + (h and 0xF))
-                            drawOval(Color(0x88142E1B), Offset(px - 24f, py - 12f), Size(48f, 24f))
-                            drawOval(Color(0x4484CC16), Offset(px - 16f, py - 7f), Size(32f, 14f))
-                            drawCircle(Color(0xFFA3E635).copy(alpha = 0.5f * bPulse), radius = 3.5f, center = Offset(px - 6f, py - 2f))
-                            drawCircle(Color(0xFFA3E635).copy(alpha = 0.4f * bPulse), radius = 2.4f, center = Offset(px + 8f, py + 3f))
-                        }
-                        2 -> {
-                            // Gnarled swamp cypress stump & hanging moss
-                            drawOval(COLOR_SHADOW.copy(alpha = 0.5f), Offset(px - 18f, py + 6f), Size(36f, 14f))
-                            drawLine(Color(0xFF3E2E1D), Offset(px, py + 12f), Offset(px - 2f, py - 24f), 8f, StrokeCap.Round)
-                            drawLine(Color(0xFF4D7C0F).copy(alpha = 0.8f), Offset(px - 14f, py - 14f), Offset(px + 14f, py - 12f), 5f, StrokeCap.Round)
-                        }
-                        else -> {
-                            // Glowing bog spore cluster
-                            drawCircle(Color(0xFF84CC16).copy(alpha = 0.25f), radius = 14f, center = Offset(px, py))
-                            drawCircle(Color(0xFFBEF264).copy(alpha = 0.65f), radius = 3.2f, center = Offset(px - 5f, py - 3f))
-                            drawCircle(Color(0xFF84CC16).copy(alpha = 0.6f), radius = 2.6f, center = Offset(px + 6f, py + 4f))
-                        }
-                    }
-                }
-                DecorationTheme.SKY_TEMPLE -> {
-                    when (roll) {
-                        0, 1 -> {
-                            // Fallen marble temple column with gold band
-                            drawOval(COLOR_SHADOW.copy(alpha = 0.35f), Offset(px - 20f, py + 6f), Size(40f, 12f))
-                            drawRect(Color(0xFF64748B), Offset(px - 12f, py - 18f), Size(24f, 30f))
-                            drawRect(Color(0xFFCBD5E1), Offset(px - 10f, py - 16f), Size(18f, 22f))
-                            drawLine(Color(0xFFFACC15).copy(alpha = 0.8f), Offset(px - 12f, py - 8f), Offset(px + 12f, py - 8f), 2.5f)
-                        }
-                        2 -> {
-                            // Etched storm conduit rune pad
-                            val pulse = 0.45f + 0.35f * sin(worldTime * 4.8f + (h and 0xF))
-                            drawCircle(Color(0xFF38BDF8).copy(alpha = 0.22f * pulse), radius = 20f, center = Offset(px, py))
-                            drawCircle(Color(0xFFE0F2FE).copy(alpha = 0.55f * pulse), radius = 14f, center = Offset(px, py), style = cache.stroke2)
-                            drawCircle(Color(0xFFFDE047).copy(alpha = 0.7f * pulse), radius = 4f, center = Offset(px, py))
-                        }
-                        else -> {
-                            // Carved wind-swept marble medallion shard
-                            drawLine(Color(0x55E0F2FE), Offset(px - 14f, py - 10f), Offset(px + 14f, py + 10f), 2f)
-                            drawLine(Color(0x44FACC15), Offset(px + 12f, py - 10f), Offset(px - 12f, py + 10f), 1.8f)
-                        }
-                    }
-                }
-                DecorationTheme.ERLIK_CITADEL -> {
-                    when (roll) {
-                        0, 1 -> {
-                            // Iron citadel monolith with crimson seal
-                            val glow = 0.55f + 0.35f * sin(worldTime * 4.2f + (h and 0xF))
-                            drawOval(COLOR_SHADOW_STRONG.copy(alpha = 0.6f), Offset(px - 18f, py + 6f), Size(36f, 14f))
-                            drawRect(Color(0xFF1F122B), Offset(px - 12f, py - 22f), Size(24f, 34f))
-                            drawLine(Color(0xFFF2C94C).copy(alpha = 0.75f), Offset(px - 12f, py - 22f), Offset(px + 12f, py - 22f), 2.5f)
-                            drawLine(Color(0xFFBE123C).copy(alpha = 0.8f * glow), Offset(px, py - 14f), Offset(px, py + 6f), 2.5f)
-                        }
-                        2 -> {
-                            // Soul brazier on obsidian plinth
-                            val pulse = 0.75f + 0.25f * sin(worldTime * 6.0f + (h and 0xF))
-                            drawCircle(Color(0xFFBE123C).copy(alpha = 0.16f * pulse), radius = 28f * pulse, center = Offset(px, py - 6f))
-                            drawRect(Color(0xFF1E1330), Offset(px - 10f, py - 2f), Size(20f, 12f))
-                            drawOval(Color(0xFFFB7185).copy(alpha = 0.82f * pulse), Offset(px - 6f, py - 18f * pulse), Size(12f, 18f * pulse))
-                            drawOval(Color(0xFFFDE047).copy(alpha = 0.85f * pulse), Offset(px - 3f, py - 12f * pulse), Size(6f, 9f * pulse))
-                        }
-                        else -> {
-                            // Golden-crimson imperial sigil etched into the floor
-                            val glow = 0.26f + 0.1f * sin(worldTime * 2.8f + (h and 0xF))
-                            drawCircle(Color(0xFFF2C94C).copy(alpha = glow), radius = 22f, center = Offset(px, py), style = cache.stroke2)
-                            drawCircle(Color(0xFFBE123C).copy(alpha = glow), radius = 12f, center = Offset(px, py), style = cache.stroke2)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
- * Lightweight, non-obscuring deterministic ambient particles anchored in world space.
- * Zero allocations per frame.
- */
-private fun DrawScope.drawRegionalAmbient(
-    viewLeft: Float,
-    viewRight: Float,
-    viewTop: Float,
-    viewBottom: Float,
-    worldTime: Float,
-    region: RegionDefinition,
-) {
-    val cell = 260f
-    val minCx = floor(viewLeft / cell).toInt()
-    val maxCx = floor(viewRight / cell).toInt()
-    val minCy = floor(viewTop / cell).toInt()
-    val maxCy = floor(viewBottom / cell).toInt()
-
-    for (cy in minCy..maxCy) {
-        for (cx in minCx..maxCx) {
-            val h = tileHash(cx * 53 + 11, cy * 29 + 19)
-            val phase = (h and 0xFF) * 0.04f
-            val baseX = cx * cell + ((h ushr 8) and 0xFF).toFloat()
-            val baseY = cy * cell + ((h ushr 16) and 0xFF).toFloat()
-
-            when (region.decorationTheme) {
-                DecorationTheme.DARK_FOREST -> {
-                    val driftX = sin(worldTime * 0.7f + phase) * 26f
-                    val driftY = cos(worldTime * 0.55f + phase) * 18f
-                    val alpha = (0.14f + 0.14f * sin(worldTime * 2.1f + phase)).coerceIn(0f, 0.28f)
-                    drawCircle(COLOR_FOREST_SPORE.copy(alpha = alpha), radius = 2.8f, center = Offset(baseX + driftX, baseY + driftY))
-                }
-                DecorationTheme.FROST_HIGHLANDS -> {
-                    val driftX = ((worldTime * 24f + phase * 60f) % cell) - cell * 0.5f
-                    val driftY = ((worldTime * 36f + phase * 40f) % cell) - cell * 0.5f
-                    val alpha = (0.16f + 0.14f * sin(worldTime * 3.0f + phase)).coerceIn(0f, 0.30f)
-                    drawCircle(COLOR_FROST_SNOW.copy(alpha = alpha), radius = 2.4f, center = Offset(baseX + driftX, baseY + driftY))
-                }
-                DecorationTheme.CRIMSON_STEPPE -> {
-                    val windX = ((worldTime * 115f + phase * 90f) % cell) - cell * 0.5f
-                    val windY = sin(worldTime * 1.4f + phase) * 10f
-                    val alpha = (0.09f + 0.08f * sin(worldTime * 2.4f + phase)).coerceIn(0f, 0.18f)
-                    val sx = baseX + windX
-                    val sy = baseY + windY
-                    drawLine(
-                        color = COLOR_STEPPE_DUST.copy(alpha = alpha),
-                        start = Offset(sx, sy),
-                        end = Offset(sx + 28f, sy + 4f),
-                        strokeWidth = 2f,
-                        cap = StrokeCap.Round,
-                    )
-                }
-                DecorationTheme.UNDERWORLD_TEMPLE -> {
-                    val riseY = ((worldTime * 22f + phase * 50f) % 120f)
-                    val swayX = sin(worldTime * 1.8f + phase) * 14f
-                    val alpha = ((1f - riseY / 120f) * 0.25f).coerceIn(0f, 0.25f)
-                    drawCircle(COLOR_TEMPLE_RUNE.copy(alpha = alpha), radius = 3f, center = Offset(baseX + swayX, baseY - riseY))
-                }
-                DecorationTheme.VOLCANIC_MOUNTAINS -> {
-                    val riseY = ((worldTime * 42f + phase * 65f) % 140f)
-                    val swayX = sin(worldTime * 2.6f + phase) * 18f
-                    val alpha = ((1f - riseY / 140f) * 0.34f).coerceIn(0f, 0.34f)
-                    drawCircle(Color(0xFFFB923C).copy(alpha = alpha), radius = 2.8f, center = Offset(baseX + swayX, baseY - riseY))
-                }
-                DecorationTheme.FORGOTTEN_SWAMP -> {
-                    val driftX = sin(worldTime * 0.6f + phase) * 28f
-                    val driftY = cos(worldTime * 0.45f + phase) * 16f
-                    val alpha = (0.14f + 0.14f * sin(worldTime * 1.8f + phase)).coerceIn(0f, 0.28f)
-                    drawCircle(Color(0xFFA3E635).copy(alpha = alpha), radius = 3.2f, center = Offset(baseX + driftX, baseY + driftY))
-                }
-                DecorationTheme.SKY_TEMPLE -> {
-                    val driftX = ((worldTime * 72f + phase * 70f) % cell) - cell * 0.5f
-                    val driftY = sin(worldTime * 4.5f + phase) * 14f
-                    val alpha = (0.14f + 0.14f * sin(worldTime * 6.5f + phase)).coerceIn(0f, 0.28f)
-                    drawCircle(Color(0xFF7DD3FC).copy(alpha = alpha), radius = 2.4f, center = Offset(baseX + driftX, baseY + driftY))
-                }
-                DecorationTheme.ERLIK_CITADEL -> {
-                    val riseY = ((worldTime * 30f + phase * 55f) % 130f)
-                    val swayX = sin(worldTime * 2.1f + phase) * 16f
-                    val alpha = ((1f - riseY / 130f) * 0.30f).coerceIn(0f, 0.30f)
-                    val col = if ((h and 1) == 0) Color(0xFFFB7185) else Color(0xFFF2C94C)
-                    drawCircle(col.copy(alpha = alpha), radius = 2.8f, center = Offset(baseX + swayX, baseY - riseY))
-                }
-            }
-        }
-    }
-}
-
 private fun DrawScope.drawCenterMedallion(worldTime: Float, cache: RenderCache, stage: StageDef) {
     val pulse = 0.22f + 0.08f * sin(worldTime * 1.9f)
     val gold = COLOR_BRONZE.copy(alpha = 0.45f)
@@ -1078,31 +450,6 @@ private fun DrawScope.drawFloorRunes(
             }
         }
     }
-}
-
-private fun DrawScope.drawArenaWalls(cache: RenderCache, stage: StageDef) {
-    val hw = GameConfig.ARENA_HALF_WIDTH
-    val hh = GameConfig.ARENA_HALF_HEIGHT
-    val t = GameConfig.ARENA_WALL_THICKNESS
-    val wallColor = Color(stage.wallHex)
-    val wallTop = Color(stage.wallTopHex)
-
-    drawRect(wallColor, Offset(-hw, -hh), Size(hw * 2f, t))
-    drawRect(wallColor, Offset(-hw, hh - t), Size(hw * 2f, t))
-    drawRect(wallColor, Offset(-hw, -hh), Size(t, hh * 2f))
-    drawRect(wallColor, Offset(hw - t, -hh), Size(t, hh * 2f))
-
-    drawRect(wallTop, Offset(-hw + t - 10f, -hh + t - 10f), Size((hw - t) * 2f + 20f, 10f))
-    drawRect(wallTop, Offset(-hw + t - 10f, hh - t), Size((hw - t) * 2f + 20f, 10f))
-    drawRect(wallTop, Offset(-hw + t - 10f, -hh + t - 10f), Size(10f, (hh - t) * 2f + 20f))
-    drawRect(wallTop, Offset(hw - t, -hh + t - 10f), Size(10f, (hh - t) * 2f + 20f))
-
-    drawRect(
-        color = COLOR_BRONZE,
-        topLeft = Offset(-hw + t, -hh + t),
-        size = Size((hw - t) * 2f, (hh - t) * 2f),
-        style = cache.stroke4,
-    )
 }
 
 private fun DrawScope.drawLandmarks(

@@ -70,7 +70,7 @@ data class RuntimeDiagnosticsSnapshot(
     fun toCompactReport(): String = buildString(384) {
         appendLine("AUDIO: track=${audio.activeTrackCount} init=${audio.audioTrackInitialized} state=${audio.audioTrackStateCode} thr=${audio.mixerThreadAlive}")
         appendLine("ROUTE: ${audio.audioRoute} | resets=${audio.routeResetCount} | duck=${audio.isDucked}")
-        appendLine("FOCUS: ${audio.audioFocusState} sess=${audio.focusSessionActive} req=${audio.focusRequestCount} deny=${audio.focusDenialCount} stale=${audio.staleCallbackRejectedCount}")
+        appendLine("FOCUS: ${audio.audioFocusState} sess=${audio.focusSessionActive} gen=${audio.currentActiveFocusGeneration} rx=${audio.lastCallbackGenerationReceived} rej=${audio.lastCallbackGenerationRejected} repl=${audio.sessionReplacementCount} obs=${audio.obsoleteSessionCallbackCount} req=${audio.focusRequestCount} deny=${audio.focusDenialCount} stale=${audio.staleCallbackRejectedCount}")
         appendLine("VOICES: ${audio.activeVoiceCount}/${audio.maxVoiceCapacity} | DROPPED: ${audio.droppedSoundCount}")
         appendLine("WRITES: err=${audio.writeErrorCount} part=${audio.partialWriteCount} zero=${audio.zeroWriteRetryCount} rec=${audio.trackRecreationCount} fail=${audio.trackCreationFailureCount} lastErr=${audio.lastAudioErrorCode}")
         appendLine("HOOKS: focus=${audio.focusListenerRegistered} noisy=${audio.routeReceiverRegistered} devCb=${audio.deviceCallbackRegistered}")
