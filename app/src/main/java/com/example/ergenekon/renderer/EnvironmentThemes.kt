@@ -180,8 +180,8 @@ object RegionEnvironmentCatalog {
             particleSecondaryHex = 0xFFA78BFA,
             ambientOverlayHex = 0xFF38BDF8,
             ambientOverlayAlpha = 0.05f,
-            glowOuterHex = 0x2438BDF8,
-            glowInnerHex = 0x40BAE6FD,
+            glowOuterHex = 0x1E38BDF8,
+            glowInnerHex = 0x307DD3FC,
         ),
         // REGION 3 — KIZIL BOZKIR (Ancient red steppe battlefield)
         RegionEnvironmentConfig(
@@ -239,15 +239,15 @@ object RegionEnvironmentCatalog {
             wallTrimHex = 0xFF7E22CE,
             wallAccentHex = 0xFFC084FC,
             fogColorHex = 0xFF581C87,
-            fogAlpha = 0.09f,
+            fogAlpha = 0.075f,
             lightBeamHex = 0xFFD8B4FE,
             lightBeamAlpha = 0.048f,
             particlePrimaryHex = 0xFF38BDF8,
             particleSecondaryHex = 0xFFE879F9,
             ambientOverlayHex = 0xFF3B0764,
-            ambientOverlayAlpha = 0.07f,
-            glowOuterHex = 0x26A855F7,
-            glowInnerHex = 0x4038BDF8,
+            ambientOverlayAlpha = 0.055f,
+            glowOuterHex = 0x20A855F7,
+            glowInnerHex = 0x3438BDF8,
         ),
         // REGION 5 — KÜL DAĞLARI (Volcanic ash mountains)
         RegionEnvironmentConfig(
@@ -279,8 +279,8 @@ object RegionEnvironmentCatalog {
             particleSecondaryHex = 0xFF9CA3AF, // floating ash
             ambientOverlayHex = 0xFF9A3412,
             ambientOverlayAlpha = 0.06f,
-            glowOuterHex = 0x2AEF4444,
-            glowInnerHex = 0x44FB923C,
+            glowOuterHex = 0x20B91C1C,
+            glowInnerHex = 0x34FB923C,
         ),
         // REGION 6 — UNUTULMUŞ BATAKLIK (Ancient cursed swamp)
         RegionEnvironmentConfig(
@@ -305,15 +305,15 @@ object RegionEnvironmentCatalog {
             wallTrimHex = 0xFF4B3D24, // wet mossy wood
             wallAccentHex = 0xFF84CC16,
             fogColorHex = 0xFF3F6212,
-            fogAlpha = 0.09f,
+            fogAlpha = 0.075f,
             lightBeamHex = 0xFFA3E635,
             lightBeamAlpha = 0.045f,
             particlePrimaryHex = 0xFFBEF264,
             particleSecondaryHex = 0xFF2DD4BF,
             ambientOverlayHex = 0xFF14532D,
-            ambientOverlayAlpha = 0.07f,
-            glowOuterHex = 0x2484CC16,
-            glowInnerHex = 0x3D2DD4BF,
+            ambientOverlayAlpha = 0.055f,
+            glowOuterHex = 0x1E65A30D,
+            glowInnerHex = 0x302DD4BF,
         ),
         // REGION 7 — GÖKLERİN TAHTI (Ancient celestial fortress above the clouds)
         RegionEnvironmentConfig(
@@ -378,8 +378,8 @@ object RegionEnvironmentCatalog {
             particleSecondaryHex = 0xFFC084FC,
             ambientOverlayHex = 0xFF7F1D1D,
             ambientOverlayAlpha = 0.065f,
-            glowOuterHex = 0x28BE123C,
-            glowInnerHex = 0x44FB7185,
+            glowOuterHex = 0x1F881337,
+            glowInnerHex = 0x32FB7185,
         ),
     )
 

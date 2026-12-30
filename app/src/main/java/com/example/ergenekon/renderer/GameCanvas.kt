@@ -72,16 +72,21 @@ fun GameCanvas(
         val w = size.width
         val h = size.height
 
-        // Subtle camera shake offset
-        val shakeX = if (engine.screenShake > 0.1f) {
-            (Random.nextFloat() * 2f - 1f) * engine.screenShake
+        // Apply camera shake only during active gameplay to avoid vibrating paused/end screens
+        val shakeMag = if (engine.phase == com.example.ergenekon.model.GamePhase.PLAYING) {
+            engine.screenShake.coerceIn(0f, GameConfig.MAX_SCREEN_SHAKE)
         } else 0f
-        val shakeY = if (engine.screenShake > 0.1f) {
-            (Random.nextFloat() * 2f - 1f) * engine.screenShake
+        val shakeX = if (shakeMag > 0.1f) {
+            (Random.nextFloat() * 2f - 1f) * shakeMag
+        } else 0f
+        val shakeY = if (shakeMag > 0.1f) {
+            (Random.nextFloat() * 2f - 1f) * shakeMag
         } else 0f
 
-        val camX = engine.cameraX - shakeX
-        val camY = engine.cameraY - shakeY
+        val baseCamX = if (engine.cameraX.isFinite()) engine.cameraX else 0f
+        val baseCamY = if (engine.cameraY.isFinite()) engine.cameraY else 0f
+        val camX = baseCamX - shakeX
+        val camY = baseCamY - shakeY
         val originX = w * 0.5f - camX
         val originY = h * 0.5f - camY
         val stage = engine.currentStageDef
@@ -109,8 +114,8 @@ fun GameCanvas(
             drawCenterMedallion(engine.worldTime, renderCache, stage)
             drawFloorRunes(engine, viewLeft, viewRight, viewTop, viewBottom, renderCache, stage)
 
-            // Layer 4: Regional pixel-art perimeter walls & carved corner bastions
-            drawEnvironmentWalls(envConfig, envAtlas, envCache)
+            // Layer 4: Regional pixel-art perimeter walls & carved corner bastions (viewport-culled)
+            drawEnvironmentWalls(viewLeft, viewRight, viewTop, viewBottom, envConfig, envAtlas, envCache)
 
             // 4b. XP crystals & interactable treasure chests
             drawXpGems(engine, atlas, viewLeft, viewRight, viewTop, viewBottom)

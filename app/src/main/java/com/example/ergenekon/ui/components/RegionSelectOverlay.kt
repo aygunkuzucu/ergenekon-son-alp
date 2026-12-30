@@ -46,6 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.remember
 import com.example.ergenekon.renderer.EnvironmentAtlas
+import com.example.ergenekon.renderer.EnvironmentRenderCache
 import com.example.ergenekon.renderer.RegionEnvironmentCatalog
 import com.example.ergenekon.renderer.drawRegionPreviewDiorama
 import com.example.ergenekon.engine.curses.RegionCurseCatalog
@@ -83,6 +84,7 @@ fun RegionSelectOverlay(
     onClose: () -> Unit,
 ) {
     val strings = LocalGameStrings.current
+    val previewCache = remember { EnvironmentRenderCache() }
 
     Box(
         modifier = Modifier
@@ -311,6 +313,7 @@ fun RegionSelectOverlay(
                         RegionCard(
                             region = region,
                             envAtlas = envAtlas,
+                            previewCache = previewCache,
                             isUnlocked = isUnlocked,
                             isCompleted = isCompleted,
                             isRewardClaimed = isRewardClaimed,
@@ -350,6 +353,7 @@ fun RegionSelectOverlay(
 private fun RegionCard(
     region: RegionDefinition,
     envAtlas: EnvironmentAtlas,
+    previewCache: EnvironmentRenderCache,
     isUnlocked: Boolean,
     isCompleted: Boolean,
     isRewardClaimed: Boolean,
@@ -413,7 +417,7 @@ private fun RegionCard(
                     .clip(RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp)),
             ) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
-                    drawRegionPreviewDiorama(envConfig, envSprites)
+                    drawRegionPreviewDiorama(envConfig, envSprites, previewCache)
                 }
                 if (!isUnlocked) {
                     Box(

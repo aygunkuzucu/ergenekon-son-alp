@@ -50,6 +50,8 @@ internal class EnvironmentRenderCache {
 
     private val cachedSkyBrushes = arrayOfNulls<Brush>(RegionId.entries.size)
     private var cachedSkyHeight = -1f
+    private val cachedPreviewSkyBrushes = arrayOfNulls<Brush>(RegionId.entries.size)
+    private var cachedPreviewSkyHeight = -1f
 
     val propScratch = ArrayList<EnvPropPlacement>(48)
     val shadowColor = Color(0x68000000)
@@ -65,6 +67,23 @@ internal class EnvironmentRenderCache {
     val previewTileSizeInt = IntSize(28, 28)
     val previewPropSizeInt = IntSize(36, 36)
 
+    // Pre-allocated arena perimeter bastion geometry (zero per-frame allocations)
+    val wallCornerSize = Size(GameConfig.ARENA_WALL_THICKNESS + 16f, GameConfig.ARENA_WALL_THICKNESS + 16f)
+    val wallInnerCornerSize = Size(GameConfig.ARENA_WALL_THICKNESS - 8f, GameConfig.ARENA_WALL_THICKNESS - 8f)
+    val wallAccentSize = Size(12f, 12f)
+    val wallCornerOffsets = arrayOf(
+        Offset(-GameConfig.ARENA_HALF_WIDTH, -GameConfig.ARENA_HALF_HEIGHT),
+        Offset(GameConfig.ARENA_HALF_WIDTH - GameConfig.ARENA_WALL_THICKNESS - 16f, -GameConfig.ARENA_HALF_HEIGHT),
+        Offset(-GameConfig.ARENA_HALF_WIDTH, GameConfig.ARENA_HALF_HEIGHT - GameConfig.ARENA_WALL_THICKNESS - 16f),
+        Offset(
+            GameConfig.ARENA_HALF_WIDTH - GameConfig.ARENA_WALL_THICKNESS - 16f,
+            GameConfig.ARENA_HALF_HEIGHT - GameConfig.ARENA_WALL_THICKNESS - 16f,
+        ),
+    )
+
+    val previewPropXFractions = floatArrayOf(0.14f, 0.50f, 0.84f)
+    val previewPropVariants = intArrayOf(0, 2, 1)
+
     fun colorsFor(regionId: RegionId): RegionColors = colorsByRegion[regionId.ordinal]
 
     fun skyBrush(regionId: RegionId, height: Float): Brush {
@@ -79,6 +98,20 @@ internal class EnvironmentRenderCache {
             startY = 0f,
             endY = safeH,
         ).also { cachedSkyBrushes[idx] = it }
+    }
+
+    fun previewSkyBrush(regionId: RegionId, groundY: Float): Brush {
+        val safeH = groundY.coerceAtLeast(1f)
+        if (safeH != cachedPreviewSkyHeight) {
+            cachedPreviewSkyHeight = safeH
+            for (i in cachedPreviewSkyBrushes.indices) cachedPreviewSkyBrushes[i] = null
+        }
+        val idx = regionId.ordinal
+        return cachedPreviewSkyBrushes[idx] ?: Brush.verticalGradient(
+            colors = colorsByRegion[idx].previewSkyStops,
+            startY = 0f,
+            endY = safeH,
+        ).also { cachedPreviewSkyBrushes[idx] = it }
     }
 }
 
@@ -401,6 +434,10 @@ internal fun DrawScope.drawEnvironmentDecorations(
  * depth, and carved monument corner bastions themed per region.
  */
 internal fun DrawScope.drawEnvironmentWalls(
+    viewLeft: Float,
+    viewRight: Float,
+    viewTop: Float,
+    viewBottom: Float,
     config: RegionEnvironmentConfig,
     envAtlas: EnvironmentAtlas,
     cache: EnvironmentRenderCache,
@@ -413,26 +450,57 @@ internal fun DrawScope.drawEnvironmentWalls(
     val tileW = 64f
     val dstSize = cache.wallTileSizeInt
 
-    // Top & bottom pixel-art walls
-    var x = -hw
-    while (x < hw) {
-        val xi = x.roundToInt()
-        drawImage(wallTile, dstOffset = IntOffset(xi, (-hh).roundToInt()), dstSize = dstSize, filterQuality = FilterQuality.None)
-        drawImage(wallTile, dstOffset = IntOffset(xi, (hh - t).roundToInt()), dstSize = dstSize, filterQuality = FilterQuality.None)
-        x += tileW
+    val drawTop = viewTop <= -hh + t + 24f
+    val drawBottom = viewBottom >= hh - t - 24f
+    val drawLeft = viewLeft <= -hw + t + 24f
+    val drawRight = viewRight >= hw - t - 24f
+
+    // Early exit when camera is strictly inside open arena interior
+    if (!drawTop && !drawBottom && !drawLeft && !drawRight) return
+
+    val minX = (floor((viewLeft - tileW).coerceAtLeast(-hw) / tileW) * tileW).coerceAtLeast(-hw)
+    val maxX = viewRight.coerceAtMost(hw - 1f)
+    if (drawTop || drawBottom) {
+        val topY = (-hh).roundToInt()
+        val bottomY = (hh - t).roundToInt()
+        var x = minX
+        while (x <= maxX) {
+            val xi = x.roundToInt()
+            if (drawTop) {
+                drawImage(wallTile, dstOffset = IntOffset(xi, topY), dstSize = dstSize, filterQuality = FilterQuality.None)
+            }
+            if (drawBottom) {
+                drawImage(wallTile, dstOffset = IntOffset(xi, bottomY), dstSize = dstSize, filterQuality = FilterQuality.None)
+            }
+            x += tileW
+        }
     }
-    // Left & right pixel-art walls
-    var y = -hh + t
-    while (y < hh - t) {
-        val yi = y.roundToInt()
-        drawImage(wallTile, dstOffset = IntOffset((-hw).roundToInt(), yi), dstSize = dstSize, filterQuality = FilterQuality.None)
-        drawImage(wallTile, dstOffset = IntOffset((hw - t).roundToInt(), yi), dstSize = dstSize, filterQuality = FilterQuality.None)
-        y += tileW
+
+    val minY = (floor((viewTop - tileW).coerceAtLeast(-hh + t) / tileW) * tileW).coerceAtLeast(-hh + t)
+    val maxY = viewBottom.coerceAtMost(hh - t - 1f)
+    if (drawLeft || drawRight) {
+        val leftX = (-hw).roundToInt()
+        val rightX = (hw - t).roundToInt()
+        var y = minY
+        while (y <= maxY) {
+            val yi = y.roundToInt()
+            if (drawLeft) {
+                drawImage(wallTile, dstOffset = IntOffset(leftX, yi), dstSize = dstSize, filterQuality = FilterQuality.None)
+            }
+            if (drawRight) {
+                drawImage(wallTile, dstOffset = IntOffset(rightX, yi), dstSize = dstSize, filterQuality = FilterQuality.None)
+            }
+            y += tileW
+        }
     }
 
     // Inner ambient occlusion shadow cast by the perimeter walls onto the arena edge
-    drawRect(cache.innerRimShadow, Offset(-hw + t, -hh + t), Size((hw - t) * 2f, 18f))
-    drawRect(cache.innerRimShadow, Offset(-hw + t, -hh + t), Size(14f, (hh - t) * 2f))
+    if (drawTop) {
+        drawRect(cache.innerRimShadow, Offset(-hw + t, -hh + t), Size((hw - t) * 2f, 18f))
+    }
+    if (drawLeft) {
+        drawRect(cache.innerRimShadow, Offset(-hw + t, -hh + t), Size(14f, (hh - t) * 2f))
+    }
 
     // Crisp regional trim border
     drawRect(
@@ -442,21 +510,26 @@ internal fun DrawScope.drawEnvironmentWalls(
         style = cache.stroke3,
     )
 
-    // Carved 4-corner monument bastions with glowing rune studs
-    val cornerSize = Size(t + 16f, t + 16f)
-    val innerCorner = Size(t - 8f, t - 8f)
-    val cOff = arrayOf(
-        Offset(-hw, -hh),
-        Offset(hw - t - 16f, -hh),
-        Offset(-hw, hh - t - 16f),
-        Offset(hw - t - 16f, hh - t - 16f),
-    )
+    // Carved 4-corner monument bastions with glowing rune studs (culled if off-screen)
+    val cornerSize = cache.wallCornerSize
+    val innerCorner = cache.wallInnerCornerSize
+    val accentSize = cache.wallAccentSize
+    val cOff = cache.wallCornerOffsets
     for (i in cOff.indices) {
         val pos = cOff[i]
+        if (pos.x + cornerSize.width < viewLeft || pos.x > viewRight ||
+            pos.y + cornerSize.height < viewTop || pos.y > viewBottom
+        ) {
+            continue
+        }
         drawRect(cols.wallShadow, pos, cornerSize)
         drawRect(cols.wallTop, Offset(pos.x + 12f, pos.y + 12f), innerCorner)
         drawRect(cols.wallTrim, pos, cornerSize, style = cache.stroke3)
-        drawRect(cols.wallAccent, Offset(pos.x + cornerSize.width * 0.5f - 6f, pos.y + cornerSize.height * 0.5f - 6f), Size(12f, 12f))
+        drawRect(
+            cols.wallAccent,
+            Offset(pos.x + cornerSize.width * 0.5f - 6f, pos.y + cornerSize.height * 0.5f - 6f),
+            accentSize,
+        )
     }
 }
 
@@ -598,23 +671,24 @@ internal fun DrawScope.drawEnvironmentLightShafts(
  * Compact pixel-art diorama preview used inside Region Select cards so each
  * region showcases its real sky gradient, silhouette, tiled floor, and props.
  */
-fun DrawScope.drawRegionPreviewDiorama(
+internal fun DrawScope.drawRegionPreviewDiorama(
     config: RegionEnvironmentConfig,
     sprites: RegionEnvironmentSprites,
+    cache: EnvironmentRenderCache? = null,
 ) {
     val w = size.width
     val h = size.height
     val groundY = h * 0.56f
+    val cols = cache?.colorsFor(config.regionId)
 
-    // Sky gradient
-    drawRect(
-        brush = Brush.verticalGradient(
+    // Sky gradient (reuses cached brush when shared cache is provided)
+    val skyBrush = cache?.previewSkyBrush(config.regionId, groundY)
+        ?: Brush.verticalGradient(
             colors = listOf(Color(config.skyTopHex), Color(config.skyMidHex), Color(config.skyBottomHex)),
             startY = 0f,
             endY = groundY,
-        ),
-        size = Size(w, groundY),
-    )
+        )
+    drawRect(brush = skyBrush, size = Size(w, groundY))
 
     // Distant horizon silhouette band
     drawHorizonSilhouetteBand(
@@ -623,13 +697,15 @@ fun DrawScope.drawRegionPreviewDiorama(
         baseY = groundY,
         shift = 12f,
         stepW = 46f,
-        color = Color(config.silhouetteFarHex),
+        color = cols?.silFar ?: Color(config.silhouetteFarHex),
         kind = config.horizonKind,
         isMid = true,
     )
 
     // Crisp pixel-art ground tiles across bottom strip
     val tileW = 28
+    val tileH = (h - groundY).roundToInt().coerceAtLeast(16)
+    val tileSize = IntSize(tileW, tileH)
     var tx = 0
     var col = 0
     while (tx < w.toInt() + tileW) {
@@ -637,7 +713,7 @@ fun DrawScope.drawRegionPreviewDiorama(
         drawImage(
             image = sprites.floorTiles[v],
             dstOffset = IntOffset(tx, groundY.roundToInt()),
-            dstSize = IntSize(tileW, (h - groundY).roundToInt().coerceAtLeast(16)),
+            dstSize = tileSize,
             filterQuality = FilterQuality.None,
         )
         tx += tileW
@@ -645,15 +721,17 @@ fun DrawScope.drawRegionPreviewDiorama(
     }
 
     // 3 representative pixel-art regional props grounded along the diorama
-    val propSize = IntSize(36, 36)
-    val positions = floatArrayOf(w * 0.14f, w * 0.50f, w * 0.84f)
-    val variants = intArrayOf(0, 2, 1)
+    val propSize = cache?.previewPropSizeInt ?: IntSize(36, 36)
+    val shadowCol = cache?.shadowColor ?: Color(0x66000000)
+    val glowCol = cols?.glowInner ?: Color(config.glowInnerHex)
+    val xFracs = cache?.previewPropXFractions ?: DEFAULT_PREVIEW_X_FRACS
+    val variants = cache?.previewPropVariants ?: DEFAULT_PREVIEW_VARIANTS
     for (i in 0 until 3) {
-        val px = positions[i]
+        val px = w * xFracs[i]
         val py = groundY + 6f
-        drawOval(Color(0x66000000), Offset(px - 14f, py - 2f), Size(28f, 8f))
+        drawOval(shadowCol, Offset(px - 14f, py - 2f), Size(28f, 8f))
         if (i == 1) {
-            drawCircle(Color(config.glowInnerHex), radius = 16f, center = Offset(px, py - 12f))
+            drawCircle(glowCol, radius = 16f, center = Offset(px, py - 12f))
         }
         drawImage(
             image = sprites.props[variants[i]],
@@ -663,15 +741,18 @@ fun DrawScope.drawRegionPreviewDiorama(
         )
     }
 
-    // Subtle atmospheric fog & top sheen strip
+    // Subtle atmospheric fog & bottom accent sheen strip
     drawRect(
-        color = Color(config.fogColorHex).copy(alpha = (config.fogAlpha * 1.4f).coerceAtMost(0.16f)),
+        color = (cols?.fog ?: Color(config.fogColorHex)).copy(alpha = (config.fogAlpha * 1.4f).coerceAtMost(0.16f)),
         topLeft = Offset(0f, groundY - 8f),
         size = Size(w, 16f),
     )
     drawRect(
-        color = Color(config.wallAccentHex).copy(alpha = 0.25f),
+        color = (cols?.wallAccent ?: Color(config.wallAccentHex)).copy(alpha = 0.25f),
         topLeft = Offset(0f, h - 2f),
         size = Size(w, 2f),
     )
 }
+
+private val DEFAULT_PREVIEW_X_FRACS = floatArrayOf(0.14f, 0.50f, 0.84f)
+private val DEFAULT_PREVIEW_VARIANTS = intArrayOf(0, 2, 1)

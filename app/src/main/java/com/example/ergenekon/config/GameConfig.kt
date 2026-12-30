@@ -41,6 +41,7 @@ object GameConfig {
     // Camera smoothing
     const val CAMERA_LERP_SPEED = 8.5f
     const val CAMERA_VIRTUAL_ZOOM = 1.0f
+    const val MAX_SCREEN_SHAKE = 12f
 
     // Simulation safety
     const val MAX_DELTA_SECONDS = 0.05f

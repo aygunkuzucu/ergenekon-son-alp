@@ -263,7 +263,7 @@ class GameEngine(
             soundEngine.playHurt()
             triggerImpactFlash(COLOR_CRIMSON, 0.32f)
         },
-        onScreenShake = { amount -> screenShake = maxOf(screenShake, amount) },
+        onScreenShake = { amount -> triggerScreenShake(amount) },
         onEliteKilled = { ex, ey ->
             classAbilityController.onEliteDefeated(player)
             weaponManager.maybeSpawnChestFromElite(ex, ey, elapsedSeconds)
@@ -311,7 +311,7 @@ class GameEngine(
     )
 
     init {
-        weaponManager.onScreenShake = { amount -> screenShake = maxOf(screenShake, amount) }
+        weaponManager.onScreenShake = { amount -> triggerScreenShake(amount) }
         weaponManager.onEnemyKilledWithInfo = { type, isElite ->
             recordBestiaryKill(type, isElite)
             recordComboKill()
@@ -325,7 +325,7 @@ class GameEngine(
         }
         weaponManager.bossIgnoreDamage = { enemy -> bossController.shouldIgnoreDamage(enemy) }
         weaponManager.bossShieldAbsorb = { enemy, dmg -> bossController.absorbShieldDamage(enemy, dmg) }
-        classAbilityController.onScreenShake = { amount -> screenShake = maxOf(screenShake, amount) }
+        classAbilityController.onScreenShake = { amount -> triggerScreenShake(amount) }
         classAbilityController.onEnemyKilledWithInfo = { type, isElite ->
             recordBestiaryKill(type, isElite)
             recordComboKill()
@@ -396,7 +396,7 @@ class GameEngine(
                 blessingSystem.onPlayerDamaged(player)
                 soundEngine.playHurt()
                 triggerImpactFlash(COLOR_CRIMSON, 0.28f)
-                screenShake = maxOf(screenShake, 5.5f)
+                triggerScreenShake(5.5f)
             }
         }
         bossController.callbacks = object : BossCallbacks {
@@ -634,7 +634,7 @@ class GameEngine(
             }
 
             override fun onScreenShake(amount: Float) {
-                screenShake = maxOf(screenShake, amount)
+                triggerScreenShake(amount)
             }
         }
     }
@@ -1039,7 +1039,7 @@ class GameEngine(
                 tint = tierColor,
                 crit = true,
             )
-            screenShake = maxOf(screenShake, 5.2f + newTier * 1.1f)
+            triggerScreenShake(5.2f + newTier * 1.1f)
             triggerImpactFlash(tierColor, 0.24f)
             soundEngine.playComboMilestone(newTier)
         }
@@ -1312,7 +1312,7 @@ class GameEngine(
         activeBossHp = boss.hp
         activeBossMaxHp = boss.maxHp
         bossBannerTimer = GameConfig.BOSS_BANNER_DURATION_SEC
-        screenShake = maxOf(screenShake, 10f)
+        triggerScreenShake(10f)
         triggerImpactFlash(COLOR_CRIMSON, 0.36f)
         impactRingPool.obtain()?.init(bx, by, 18f, 160f, 9f, 0.45f, COLOR_GOLD, true)
         soundEngine.playBossHorn()
@@ -1347,7 +1347,7 @@ class GameEngine(
         activeBossHp = boss.hp
         activeBossMaxHp = boss.maxHp
         bossBannerTimer = GameConfig.BOSS_BANNER_DURATION_SEC
-        screenShake = maxOf(screenShake, 10f)
+        triggerScreenShake(10f)
         triggerImpactFlash(COLOR_CRIMSON, 0.36f)
         impactRingPool.obtain()?.init(bx, by, 18f, 160f, 9f, 0.45f, COLOR_GOLD, true)
         soundEngine.playBossHorn()
@@ -1428,8 +1428,14 @@ class GameEngine(
         if (phase == GamePhase.PLAYING) {
             moveInputX = 0f
             moveInputY = 0f
+            screenShake = 0f
             phase = GamePhase.PAUSED
         }
+    }
+
+    private fun triggerScreenShake(amount: Float) {
+        if (!amount.isFinite() || amount <= 0f) return
+        screenShake = maxOf(screenShake, amount).coerceIn(0f, GameConfig.MAX_SCREEN_SHAKE)
     }
 
     fun resume() {
@@ -1671,7 +1677,7 @@ class GameEngine(
         if (player.lastStandTriggeredJustNow) {
             player.lastStandTriggeredJustNow = false
             triggerImpactFlash(COLOR_GOLD, 0.42f)
-            screenShake = maxOf(screenShake, 10f)
+            triggerScreenShake(10f)
             impactRingPool.obtain()?.init(player.x, player.y, 16f, 130f, 8f, 0.48f, COLOR_GOLD, true)
             damageTextPool.obtain()?.init(
                 spawnX = player.x,
@@ -1886,12 +1892,18 @@ class GameEngine(
         EffectsHelper.updateDamageTexts(dt, damageTextPool)
         EffectsHelper.updateImpactRings(dt, impactRingPool)
 
-        // 8. Smoothly follow player with camera + decay shake
+        // 8. Smoothly follow player with camera (finite-guarded & arena-bounded) + decay shake
         val lerp = (1f - kotlin.math.exp(-GameConfig.CAMERA_LERP_SPEED * dt)).coerceIn(0f, 1f)
-        cameraX += (player.x - cameraX) * lerp
-        cameraY += (player.y - cameraY) * lerp
+        val targetCamX = if (player.x.isFinite()) player.x else 0f
+        val targetCamY = if (player.y.isFinite()) player.y else 0f
+        val safeCamX = if (cameraX.isFinite()) cameraX else targetCamX
+        val safeCamY = if (cameraY.isFinite()) cameraY else targetCamY
+        val maxCamX = GameConfig.ARENA_HALF_WIDTH + 120f
+        val maxCamY = GameConfig.ARENA_HALF_HEIGHT + 120f
+        cameraX = (safeCamX + (targetCamX - safeCamX) * lerp).coerceIn(-maxCamX, maxCamX)
+        cameraY = (safeCamY + (targetCamY - safeCamY) * lerp).coerceIn(-maxCamY, maxCamY)
         if (screenShake > 0f) {
-            screenShake = (screenShake - dt * 26f).coerceAtLeast(0f)
+            screenShake = (screenShake - dt * 26f).coerceIn(0f, GameConfig.MAX_SCREEN_SHAKE)
         }
 
         // 9. Check Game Over (guarded against duplicate dispatch and same-tick mastery completion)
@@ -1905,6 +1917,7 @@ class GameEngine(
             stageClearPending = false
             moveInputX = 0f
             moveInputY = 0f
+            screenShake = 0f
             hazardSystem.stopAndClear()
             classAbilityController.clearActiveEffectsOnTransition()
             regionCurseSystem.clear(player)
@@ -2021,6 +2034,7 @@ class GameEngine(
     private fun finalizeGameOver() {
         moveInputX = 0f
         moveInputY = 0f
+        screenShake = 0f
         hazardSystem.stopAndClear()
         bossController.clearActiveProjectilesAndZones()
         classAbilityController.clearActiveEffectsOnTransition()
