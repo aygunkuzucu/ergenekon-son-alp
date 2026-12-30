@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -46,11 +48,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
@@ -98,11 +104,18 @@ fun GameHud(
     val animatedHp by animateFloatAsState(hpTarget, tween(140), label = "hp")
     val animatedXp by animateFloatAsState(xpTarget, tween(180), label = "xp")
 
-    Column(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .windowInsetsPadding(WindowInsets.safeDrawing),
+    ) {
+        val isCompactHud = maxWidth < 360.dp
+        val hudHorizontalPad = if (isCompactHud) 8.dp else 12.dp
+        val timerHorizontalPad = if (isCompactHud) 8.dp else 12.dp
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = hudHorizontalPad, vertical = 8.dp),
     ) {
         // Full-width top XP bar with metallic bronze border
         Row(
@@ -139,40 +152,41 @@ fun GameHud(
                 }
             }
 
-            // XP Progress Track with specular pixel glint
+            // XP Progress Track with specular pixel glint & font-scaling height safety
+            val xpFillBrush = remember {
+                Brush.horizontalGradient(
+                    listOf(TurquoiseDeep, TurquoiseGlow, Color(0xFFA5F3FC)),
+                )
+            }
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .height(14.dp)
+                    .heightIn(min = 16.dp)
                     .clip(RoundedCornerShape(2.dp))
                     .background(ObsidianVoid.copy(alpha = 0.92f))
                     .border(1.dp, BronzeBorder, RoundedCornerShape(2.dp))
+                    .drawBehind {
+                        val fillW = size.width * animatedXp.coerceIn(0f, 1f)
+                        if (fillW > 0.5f) {
+                            drawRect(brush = xpFillBrush, size = Size(fillW, size.height))
+                            drawRect(color = Color.White.copy(alpha = 0.28f), size = Size(fillW, 1.5.dp.toPx()))
+                        }
+                    }
+                    .semantics {
+                        contentDescription = "${strings.xpSuffix} ${state.xp}/${state.xpToNextLevel}"
+                    }
                     .testTag("hud_xp_bar"),
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .fillMaxWidth(animatedXp)
-                        .background(
-                            Brush.horizontalGradient(
-                                listOf(TurquoiseDeep, TurquoiseGlow, Color(0xFFA5F3FC)),
-                            )
-                        ),
-                )
-                if (animatedXp > 0.02f) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(animatedXp)
-                            .height(1.5.dp)
-                            .background(Color.White.copy(alpha = 0.28f)),
-                    )
-                }
                 Text(
                     text = "${state.xp}/${state.xpToNextLevel} ${strings.xpSuffix}",
                     style = MaterialTheme.typography.labelSmall,
                     color = ParchmentWhite,
                     maxLines = 1,
-                    modifier = Modifier.align(Alignment.Center),
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(horizontal = 6.dp, vertical = 1.dp),
                 )
             }
         }
@@ -183,45 +197,42 @@ fun GameHud(
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(if (isCompactHud) 6.dp else 8.dp),
         ) {
             // Left: Health bar + Wave chip
             Column(
-                modifier = Modifier.weight(1f, fill = false),
+                modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
+                val hpFillBrush = remember {
+                    Brush.horizontalGradient(
+                        listOf(BossBloodDark, CrimsonHealth, Color(0xFFFB7185)),
+                    )
+                }
                 Box(
                     modifier = Modifier
-                        .widthIn(min = 96.dp, max = 138.dp)
+                        .widthIn(min = 84.dp, max = 148.dp)
                         .fillMaxWidth()
-                        .height(18.dp)
+                        .heightIn(min = 20.dp)
                         .clip(RoundedCornerShape(2.dp))
                         .background(ObsidianVoid.copy(alpha = 0.92f))
                         .border(1.dp, Color(0xFF881337), RoundedCornerShape(2.dp))
+                        .drawBehind {
+                            val fillW = size.width * animatedHp.coerceIn(0f, 1f)
+                            if (fillW > 0.5f) {
+                                drawRect(brush = hpFillBrush, size = Size(fillW, size.height))
+                                drawRect(color = Color.White.copy(alpha = 0.25f), size = Size(fillW, 1.5.dp.toPx()))
+                            }
+                        }
+                        .semantics {
+                            contentDescription = "HP ${state.hp.roundToInt()}/${state.maxHp.roundToInt()}"
+                        }
                         .testTag("hud_hp_bar"),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .fillMaxWidth(animatedHp)
-                            .background(
-                                Brush.horizontalGradient(
-                                    listOf(BossBloodDark, CrimsonHealth, Color(0xFFFB7185)),
-                                )
-                            ),
-                    )
-                    if (animatedHp > 0.02f) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(animatedHp)
-                                .height(1.5.dp)
-                                .background(Color.White.copy(alpha = 0.25f)),
-                        )
-                    }
                     Row(
                         modifier = Modifier
                             .align(Alignment.CenterStart)
-                            .padding(horizontal = 6.dp),
+                            .padding(horizontal = 6.dp, vertical = 1.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
@@ -235,14 +246,17 @@ fun GameHud(
                             text = "${state.hp.roundToInt()}/${state.maxHp.roundToInt()}",
                             style = MaterialTheme.typography.labelSmall,
                             color = ParchmentWhite,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
 
-                // Kill & Wave compact row
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                // Kill & Wave compact FlowRow (prevents collision when Shield/Speed chips show)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -314,7 +328,8 @@ fun GameHud(
                         style = MaterialTheme.typography.labelLarge,
                         color = ParchmentWhite,
                         maxLines = 1,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = timerHorizontalPad, vertical = 5.dp),
                     )
                 }
             }
@@ -326,9 +341,9 @@ fun GameHud(
                     modifier = Modifier.testTag("hud_sound_button"),
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(5.dp),
-                        color = MidnightStone.copy(alpha = 0.86f),
-                        border = BorderStroke(1.dp, BronzeBorder.copy(alpha = 0.8f)),
+                        shape = RoundedCornerShape(4.dp),
+                        color = CharcoalStone.copy(alpha = 0.92f),
+                        border = BorderStroke(1.dp, BronzeBorder.copy(alpha = 0.85f)),
                     ) {
                         Icon(
                             imageVector = if (state.soundEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
@@ -345,9 +360,9 @@ fun GameHud(
                     modifier = Modifier.testTag("hud_pause_button"),
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(5.dp),
-                        color = MidnightStone.copy(alpha = 0.86f),
-                        border = BorderStroke(1.dp, AntiqueGold.copy(alpha = 0.85f)),
+                        shape = RoundedCornerShape(4.dp),
+                        color = CharcoalStone.copy(alpha = 0.92f),
+                        border = BorderStroke(1.dp, AntiqueGold.copy(alpha = 0.90f)),
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Pause,
@@ -377,9 +392,9 @@ fun GameHud(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     if (state.weapons.isNotEmpty()) {
-                        Row(
+                        FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
                         ) {
                             state.weapons.forEach { badge ->
                                 WeaponBadgeChip(badge)
@@ -387,9 +402,9 @@ fun GameHud(
                         }
                     }
                     if (state.passives.isNotEmpty()) {
-                        Row(
+                        FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
                         ) {
                             state.passives.forEach { badge ->
                                 PassiveBadgeChip(badge)
@@ -461,6 +476,9 @@ fun GameHud(
                         cornerLength = 7.dp,
                         strokeWidth = 1.4.dp,
                     )
+                    .semantics {
+                        contentDescription = "${stageDef.displayBossName(strings.language)} HP ${state.bossHp.roundToInt()}/${state.bossMaxHp.roundToInt()}"
+                    }
                     .testTag("hud_boss_bar"),
             ) {
                 Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
@@ -634,11 +652,12 @@ fun GameHud(
             val trialDef = TrialCatalog.get(prog.trialId)
             val accent = Color(trialDef.accentHex)
             Surface(
-                shape = RoundedCornerShape(6.dp),
-                color = MidnightStone.copy(alpha = 0.90f),
+                shape = RoundedCornerShape(4.dp),
+                color = CharcoalStone.copy(alpha = 0.94f),
                 border = BorderStroke(1.2.dp, accent),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .turkicCornerTicks(color = accent.copy(alpha = 0.72f), cornerLength = 5.dp, strokeWidth = 1.1.dp)
                     .testTag("hud_trial_bar"),
             ) {
                 Column(
@@ -696,11 +715,12 @@ fun GameHud(
             val mtDef = com.example.ergenekon.engine.classes.MasteryTrialCatalog.get(prog.trialId)
             val accent = Color(mtDef.id.accentHex)
             Surface(
-                shape = RoundedCornerShape(6.dp),
-                color = MidnightStone.copy(alpha = 0.90f),
+                shape = RoundedCornerShape(4.dp),
+                color = CharcoalStone.copy(alpha = 0.94f),
                 border = BorderStroke(1.2.dp, accent),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .turkicCornerTicks(color = accent.copy(alpha = 0.72f), cornerLength = 5.dp, strokeWidth = 1.1.dp)
                     .testTag("hud_mastery_trial_bar"),
             ) {
                 Column(
@@ -751,11 +771,12 @@ fun GameHud(
             val end = state.endlessHud
             val accent = if (end.eliteWaveActive) Color(0xFFF59E0B) else Color(0xFF38BDF8)
             Surface(
-                shape = RoundedCornerShape(6.dp),
-                color = MidnightStone.copy(alpha = 0.90f),
+                shape = RoundedCornerShape(4.dp),
+                color = CharcoalStone.copy(alpha = 0.94f),
                 border = BorderStroke(1.2.dp, accent),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .turkicCornerTicks(color = accent.copy(alpha = 0.72f), cornerLength = 5.dp, strokeWidth = 1.1.dp)
                     .testTag("hud_endless_bar"),
             ) {
                 Row(
@@ -770,6 +791,8 @@ fun GameHud(
                         style = MaterialTheme.typography.labelSmall,
                         color = accent,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1.3f),
                     )
                     Box(
                         modifier = Modifier
@@ -845,11 +868,16 @@ fun GameHud(
             val quotaTarget = state.stageKillTarget.coerceAtLeast(1)
             val quotaRatio = (state.stageKills.toFloat() / quotaTarget).coerceIn(0f, 1f)
             Surface(
-                shape = RoundedCornerShape(5.dp),
-                color = MidnightStone.copy(alpha = 0.86f),
+                shape = RoundedCornerShape(4.dp),
+                color = CharcoalStone.copy(alpha = 0.92f),
                 border = BorderStroke(1.dp, Color(stageDef.runeAccentHex).copy(alpha = 0.72f)),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .turkicCornerTicks(
+                        color = Color(stageDef.runeAccentHex).copy(alpha = 0.65f),
+                        cornerLength = 4.dp,
+                        strokeWidth = 1.dp,
+                    )
                     .testTag("hud_stage_quota"),
             ) {
                 Row(
@@ -985,6 +1013,7 @@ fun GameHud(
                 modifier = Modifier.align(Alignment.CenterHorizontally),
             )
         }
+    }
     }
 }
 

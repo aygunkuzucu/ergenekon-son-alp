@@ -3,6 +3,7 @@ package com.example.ergenekon.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -386,33 +387,52 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
             }
 
             GamePhase.PLAYING -> {
-                GameHud(
-                    state = state,
-                    onPauseClick = { viewModel.pauseGame() },
-                    onSoundToggle = { viewModel.toggleSound() },
-                    modifier = Modifier.align(Alignment.TopCenter),
-                )
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    val isCompactWidth = maxWidth < 360.dp
+                    val isWideWidth = maxWidth >= 600.dp
+                    val joystickSize = when {
+                        isCompactWidth -> 120.dp
+                        isWideWidth -> 148.dp
+                        else -> 136.dp
+                    }
+                    val skillSize = when {
+                        isCompactWidth -> 60.dp
+                        isWideWidth -> 74.dp
+                        else -> 68.dp
+                    }
+                    val sidePad = if (isCompactWidth) 12.dp else 18.dp
+                    val bottomPad = if (isCompactWidth) 14.dp else 18.dp
 
-                VirtualJoystick(
-                    onDirectionChanged = { x, y ->
-                        joystickX = x
-                        joystickY = y
-                        pushCombinedMovement()
-                    },
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .windowInsetsPadding(WindowInsets.safeDrawing)
-                        .padding(start = 18.dp, bottom = 18.dp),
-                )
+                    GameHud(
+                        state = state,
+                        onPauseClick = { viewModel.pauseGame() },
+                        onSoundToggle = { viewModel.toggleSound() },
+                        modifier = Modifier.align(Alignment.TopCenter),
+                    )
 
-                ActiveSkillButton(
-                    hud = state.classSkillHud,
-                    onActivate = { viewModel.activateClassSkill() },
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .windowInsetsPadding(WindowInsets.safeDrawing)
-                        .padding(end = 22.dp, bottom = 22.dp),
-                )
+                    VirtualJoystick(
+                        onDirectionChanged = { x, y ->
+                            joystickX = x
+                            joystickY = y
+                            pushCombinedMovement()
+                        },
+                        joystickSize = joystickSize,
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .windowInsetsPadding(WindowInsets.safeDrawing)
+                            .padding(start = sidePad, bottom = bottomPad),
+                    )
+
+                    ActiveSkillButton(
+                        hud = state.classSkillHud,
+                        onActivate = { viewModel.activateClassSkill() },
+                        buttonSize = skillSize,
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .windowInsetsPadding(WindowInsets.safeDrawing)
+                            .padding(end = sidePad + 4.dp, bottom = bottomPad + 4.dp),
+                    )
+                }
             }
 
             GamePhase.LEVEL_UP -> {

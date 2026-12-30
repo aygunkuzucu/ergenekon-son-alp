@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -26,8 +25,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.ergenekon.engine.classes.ClassSkillHudSnapshot
 import com.example.ergenekon.engine.classes.HeroClassCatalog
@@ -43,12 +46,21 @@ fun ActiveSkillButton(
     hud: ClassSkillHudSnapshot,
     onActivate: () -> Unit,
     modifier: Modifier = Modifier,
+    buttonSize: Dp = 68.dp,
 ) {
     val strings = LocalGameStrings.current
     val def = HeroClassCatalog.get(hud.classId)
     val accent = Color(hud.classId.skillAccentHex)
     val isReady = hud.isReady
     val isActive = hud.isActive
+    val effectiveSize = buttonSize.coerceAtLeast(56.dp)
+    val cdSeconds = kotlin.math.ceil(hud.cooldownRemaining).toInt()
+    val skillName = def.skill.displayName(strings.language)
+    val stateDesc = when {
+        isActive -> if (strings.language == com.example.ergenekon.model.AppLanguage.TR) "Etkin" else "Active"
+        isReady -> strings.classSkillReady
+        else -> if (strings.language == com.example.ergenekon.model.AppLanguage.TR) "$cdSeconds saniye beklemede" else "$cdSeconds seconds cooldown"
+    }
 
     Column(
         modifier = modifier,
@@ -86,8 +98,12 @@ fun ActiveSkillButton(
             ),
             shadowElevation = if (isReady || isActive) 8.dp else 0.dp,
             modifier = Modifier
-                .size(68.dp)
+                .size(effectiveSize)
                 .clip(CircleShape)
+                .semantics {
+                    contentDescription = skillName
+                    stateDescription = stateDesc
+                }
                 .clickable(enabled = isReady, onClick = onActivate)
                 .testTag("hud_class_skill_button"),
         ) {
@@ -106,7 +122,6 @@ fun ActiveSkillButton(
                 if (!isReady) {
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth()
                             .fillMaxSize()
                             .background(Color.Black.copy(alpha = 0.58f * hud.cooldownRatio)),
                     )
@@ -138,12 +153,14 @@ fun ActiveSkillButton(
                         text = if (isReady) {
                             strings.classSkillReady
                         } else {
-                            "${kotlin.math.ceil(hud.cooldownRemaining).toInt()}s"
+                            "${cdSeconds}s"
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = if (isReady) accent else ParchmentWhite.copy(alpha = 0.90f),
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }

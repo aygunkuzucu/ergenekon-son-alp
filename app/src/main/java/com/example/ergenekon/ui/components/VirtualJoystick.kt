@@ -21,10 +21,34 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.ergenekon.i18n.LocalGameStrings
+import com.example.ergenekon.model.AppLanguage
 import kotlin.math.hypot
 
-private const val JOYSTICK_DEAD_ZONE = 0.08f
+const val JOYSTICK_DEAD_ZONE = 0.08f
+
+/**
+ * Pure helper mapping screen-space pointer delta to dead-zoned, clamped joystick vector.
+ */
+fun computeJoystickVector(deltaX: Float, deltaY: Float, maxRadius: Float): Pair<Float, Float> {
+    val safeRadius = maxRadius.coerceAtLeast(1f)
+    val dist = hypot(deltaX, deltaY)
+    val clampedX: Float
+    val clampedY: Float
+    if (dist > safeRadius && dist > 0.001f) {
+        val ratio = safeRadius / dist
+        clampedX = deltaX * ratio
+        clampedY = deltaY * ratio
+    } else {
+        clampedX = deltaX
+        clampedY = deltaY
+    }
+    val normX = (clampedX / safeRadius).coerceIn(-1f, 1f)
+    val normY = (clampedY / safeRadius).coerceIn(-1f, 1f)
+    return if (hypot(normX, normY) < JOYSTICK_DEAD_ZONE) 0f to 0f else normX to normY
+}
 
 /**
  * Responsive touch virtual joystick styled with hammered bronze bezel and glowing turquoise knob.
@@ -35,7 +59,9 @@ private const val JOYSTICK_DEAD_ZONE = 0.08f
 fun VirtualJoystick(
     onDirectionChanged: (x: Float, y: Float) -> Unit,
     modifier: Modifier = Modifier,
+    joystickSize: Dp = 136.dp,
 ) {
+    val strings = LocalGameStrings.current
     val latestCallback by rememberUpdatedState(onDirectionChanged)
     var knobOffset by remember { mutableStateOf(Offset.Zero) }
     var isDragging by remember { mutableStateOf(false) }
@@ -46,11 +72,13 @@ fun VirtualJoystick(
         }
     }
 
+    val cdLabel = if (strings.language == AppLanguage.TR) "Hareket kolu" else "Movement joystick"
+
     Box(
         modifier = modifier
-            .size(136.dp)
+            .size(joystickSize)
             .testTag("virtual_joystick")
-            .semantics { contentDescription = "Movement joystick" }
+            .semantics { contentDescription = cdLabel }
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -68,14 +96,8 @@ fun VirtualJoystick(
                             delta
                         }
                         knobOffset = clamped
-                        val normX = (clamped.x / maxRadius).coerceIn(-1f, 1f)
-                        val normY = (clamped.y / maxRadius).coerceIn(-1f, 1f)
-                        val mag = hypot(normX, normY)
-                        if (mag < JOYSTICK_DEAD_ZONE) {
-                            latestCallback(0f, 0f)
-                        } else {
-                            latestCallback(normX, normY)
-                        }
+                        val (nx, ny) = computeJoystickVector(delta.x, delta.y, maxRadius)
+                        latestCallback(nx, ny)
                     }
 
                     isDragging = true
@@ -103,17 +125,24 @@ fun VirtualJoystick(
         Canvas(modifier = Modifier.fillMaxSize()) {
             val center = Offset(size.width * 0.5f, size.height * 0.5f)
             val outerR = size.width * 0.44f
-            val baseAlpha = if (isDragging) 0.52f else 0.30f
+            val baseAlpha = if (isDragging) 0.56f else 0.32f
 
             // Outer translucent obsidian ring
             drawCircle(
-                color = Color(0xFF07111E).copy(alpha = baseAlpha),
+                color = Color(0xFF04070B).copy(alpha = baseAlpha),
                 radius = outerR,
                 center = center,
             )
+            // Subtle inner dead-zone guide ring for clear neutral feedback
+            drawCircle(
+                color = Color(0xFF94A3B8).copy(alpha = if (isDragging) 0.28f else 0.14f),
+                radius = size.width * 0.34f * JOYSTICK_DEAD_ZONE + 6.dp.toPx(),
+                center = center,
+                style = Stroke(width = 1.dp.toPx()),
+            )
             // Hammered bronze rim
             drawCircle(
-                color = Color(0xFFB47B38).copy(alpha = if (isDragging) 0.9f else 0.55f),
+                color = Color(0xFFB47B38).copy(alpha = if (isDragging) 0.92f else 0.58f),
                 radius = outerR,
                 center = center,
                 style = Stroke(width = 3.dp.toPx()),
@@ -121,28 +150,36 @@ fun VirtualJoystick(
             // Subtle compass ticks
             val tickLen = 7.dp.toPx()
             val innerTick = outerR - tickLen - 4.dp.toPx()
-            val tickColor = Color(0xFF22D3EE).copy(alpha = if (isDragging) 0.7f else 0.35f)
+            val tickColor = Color(0xFF22D3EE).copy(alpha = if (isDragging) 0.78f else 0.36f)
             drawLine(tickColor, Offset(center.x, center.y - outerR + 4.dp.toPx()), Offset(center.x, center.y - innerTick), 2.dp.toPx())
             drawLine(tickColor, Offset(center.x, center.y + outerR - 4.dp.toPx()), Offset(center.x, center.y + innerTick), 2.dp.toPx())
             drawLine(tickColor, Offset(center.x - outerR + 4.dp.toPx(), center.y), Offset(center.x - innerTick, center.y), 2.dp.toPx())
             drawLine(tickColor, Offset(center.x + outerR - 4.dp.toPx(), center.y), Offset(center.x + innerTick, center.y), 2.dp.toPx())
 
-            // Inner glowing thumb knob
+            // Inner glowing thumb knob + directional tether line while dragging
             val knobPos = center + knobOffset
+            if (isDragging && (knobOffset.x != 0f || knobOffset.y != 0f)) {
+                drawLine(
+                    color = Color(0xFF22D3EE).copy(alpha = 0.45f),
+                    start = center,
+                    end = knobPos,
+                    strokeWidth = 2.5.dp.toPx(),
+                )
+            }
             val knobR = size.width * 0.17f
             drawCircle(
-                color = Color(0xFF0E293C).copy(alpha = if (isDragging) 0.95f else 0.78f),
+                color = Color(0xFF0E293C).copy(alpha = if (isDragging) 0.96f else 0.80f),
                 radius = knobR,
                 center = knobPos,
             )
             drawCircle(
-                color = Color(0xFF22D3EE).copy(alpha = if (isDragging) 1f else 0.7f),
+                color = Color(0xFF22D3EE).copy(alpha = if (isDragging) 1f else 0.72f),
                 radius = knobR,
                 center = knobPos,
                 style = Stroke(width = 2.5.dp.toPx()),
             )
             drawCircle(
-                color = Color(0xFFF2C94C).copy(alpha = if (isDragging) 0.95f else 0.55f),
+                color = Color(0xFFF2C94C).copy(alpha = if (isDragging) 0.96f else 0.58f),
                 radius = knobR * 0.36f,
                 center = knobPos,
             )

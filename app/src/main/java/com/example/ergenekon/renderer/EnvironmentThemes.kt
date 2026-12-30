@@ -109,7 +109,28 @@ data class EnvPropPlacement(
     val zone: EnvZone = EnvZone.MIDGROUND,
     val glowOffsetY: Float = -10f,
     val glowRadius: Float = 26f,
-)
+) {
+    /** Actual rendered half-width in world pixels for the 64x64 scaled prop sprite. */
+    val spriteHalfWidth: Float get() = 32f * scale
+    /** Actual rendered top extent above worldY in world pixels. */
+    val spriteTopExtent: Float get() = 42f * scale
+    /** Actual rendered bottom extent below worldY in world pixels. */
+    val spriteBottomExtent: Float get() = 22f * scale
+
+    /**
+     * Checks the closest point of the actual scaled sprite rectangle against the
+     * central sanctuary medallion & combat circle of [clearanceRadius].
+     */
+    fun isSpriteBoundsClearOfCenter(clearanceRadius: Float): Boolean {
+        val left = worldX - spriteHalfWidth
+        val right = worldX + spriteHalfWidth
+        val top = worldY - spriteTopExtent
+        val bottom = worldY + spriteBottomExtent
+        val closestX = 0f.coerceIn(left, right)
+        val closestY = 0f.coerceIn(top, bottom)
+        return closestX * closestX + closestY * closestY >= clearanceRadius * clearanceRadius
+    }
+}
 
 /**
  * Deterministic world-space ambient particle state computed purely from worldTime.
