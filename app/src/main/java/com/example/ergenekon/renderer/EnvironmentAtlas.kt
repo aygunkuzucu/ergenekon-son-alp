@@ -68,38 +68,44 @@ class EnvironmentAtlas {
         // 2. Biome-specific pixel surface patterns & micro-detail
         when (cfg.regionId) {
             RegionId.KARA_ORMAN -> {
-                // Organic forest floor loam with soft moss clumps, pebbles, buried roots & cyan lichen
-                if (variant == 0 || variant == 1) {
-                    buf.fillMossPatch(if (variant == 0) 6 else 18, if (variant == 0) 8 else 16, 7, 4, mid, light, seed)
-                    buf.fillMossPatch(if (variant == 0) 20 else 7, if (variant == 0) 22 else 23, 6, 3, mid, light, seed + 5)
-                    buf.drawPixelPebble(14, 15, detail, light)
-                    buf.drawPixelPebble(25, 9, mid, light)
+                // Coherent ancient forest loam: moss drifts, damp soil, leaf litter & buried roots (no grid seams!)
+                if (variant == 0) {
+                    buf.fillMossPatch(8, 10, 8, 5, mid, light, seed)
+                    buf.fillMossPatch(22, 22, 7, 4, deep, mid, seed + 5)
+                    buf.drawPixelPebble(14, 15, detail, mid)
+                    buf.set(5, 22, detail); buf.set(25, 8, detail)
+                    buf.set(17, 25, light); buf.set(11, 7, deep)
+                } else if (variant == 1) {
+                    // Damp dark soil with scattered bark needles & muted moss patches
+                    buf.fillMossPatch(19, 13, 8, 5, mid, light, seed + 2)
+                    buf.fillEllipse(8, 22, 6, 4, deep)
+                    buf.drawPixelPebble(9, 21, detail, mid)
+                    buf.drawPixelLine(22, 25, 26, 23, detail, 1) // fallen twig
+                    buf.drawPixelLine(4, 9, 8, 10, detail, 1)
                 } else if (variant == 2) {
-                    // Buried gnarled root vein running across mossy soil
-                    buf.drawPixelLine(1, 10, 14, 16, detail, 2)
-                    buf.drawPixelLine(14, 16, 29, 12, detail, 2)
-                    buf.drawPixelLine(10, 14, 16, 24, deep, 1)
-                    buf.drawPixelLine(1, 9, 14, 15, mid, 1)
-                    buf.fillMossPatch(20, 22, 6, 4, mid, light, seed + 9)
+                    // Gnarled buried tree root curving naturally across dark forest earth
+                    buf.drawPixelLine(1, 10, 11, 15, deep, 3)
+                    buf.drawPixelLine(11, 15, 23, 13, deep, 3)
+                    buf.drawPixelLine(23, 13, 30, 18, deep, 2)
+                    buf.drawPixelLine(1, 10, 11, 15, detail, 2)
+                    buf.drawPixelLine(11, 15, 23, 13, detail, 2)
+                    buf.drawPixelLine(23, 13, 30, 18, detail, 1)
+                    buf.drawPixelLine(12, 16, 17, 26, detail, 1)
+                    buf.drawPixelLine(2, 9, 11, 14, blend(detail, light, 0.35f), 1)
+                    buf.fillMossPatch(22, 23, 6, 3, mid, light, seed + 9)
                 } else {
-                    // Damp clearing with tiny bioluminescent cyan forest plants
-                    buf.fillMossPatch(9, 11, 8, 5, mid, light, seed + 3)
-                    buf.set(10, 12, accent)
-                    buf.set(11, 11, blend(accent, light, 0.55f))
-                    buf.set(22, 23, accent)
-                    buf.set(23, 22, light)
+                    // Rare sheltered moss clearing with tiny subdued cyan lichen flecks
+                    buf.fillMossPatch(10, 13, 9, 6, mid, light, seed + 3)
+                    buf.fillMossPatch(22, 21, 6, 4, mid, light, seed + 7)
+                    buf.set(11, 14, blend(accent, mid, 0.30f))
+                    buf.set(12, 13, accent)
+                    buf.set(22, 22, blend(accent, mid, 0.40f))
                     buf.drawPixelPebble(6, 24, detail, mid)
-                }
-                // Soft edge breaks instead of rigid grid seams
-                for (i in 0 until 32 step 2) {
-                    if (pixelNoise(i, 0, seed + 2) < 110) buf.set(i, 0, deep)
-                    if (pixelNoise(0, i, seed + 4) < 90) buf.set(0, i, deep)
                 }
             }
 
             RegionId.BUZUL_YAYLASI -> {
                 // Packed snowdrifts, glacial slate facets, cracked ice & subtle violet frost glint
-                buf.drawFlagstoneEdge(deep, light, 0.45f)
                 if (variant == 0 || variant == 1) {
                     // Windblown snow drift band with crisp pixel highlight
                     buf.fillEllipse(if (variant == 0) 11 else 20, if (variant == 0) 13 else 20, 9, 5, light)
@@ -308,59 +314,90 @@ class EnvironmentAtlas {
     }
 
     private fun bakeForestProp(b: PixelBuffer, v: Int, k: Int) {
-        val bark = 0xFF36261B.toInt()
-        val barkHi = 0xFF543C2B.toInt()
-        val moss = 0xFF1D4F3B.toInt()
-        val mossHi = 0xFF347857.toInt()
-        val stone = 0xFF42524B.toInt()
-        val stoneHi = 0xFF647D71.toInt()
-        val cyan = 0xFF2DD4BF.toInt()
-        val cyanHi = 0xFF99F6E4.toInt()
+        val barkDark = 0xFF231811.toInt()
+        val bark = 0xFF38271B.toInt()
+        val barkHi = 0xFF563E2C.toInt()
+        val canopyDeep = 0xFF0E291F.toInt()
+        val moss = 0xFF1A4333.toInt()
+        val mossHi = 0xFF2D654A.toInt()
+        val rockDark = 0xFF26302B.toInt()
+        val stone = 0xFF425049.toInt()
+        val stoneHi = 0xFF63766C.toInt()
+        val cyan = 0xFF289C95.toInt()
+        val cyanHi = 0xFF67E8F9.toInt()
         when (v) {
-            0 -> { // Large twisted ancient cursed tree
-                b.drawPixelLine(15, 29, 7, 30, bark, 2)
-                b.drawPixelLine(16, 29, 25, 30, bark, 2)
-                b.drawPixelLine(15, 29, 14, 14, bark, 4)
-                b.drawPixelLine(16, 28, 16, 14, barkHi, 1)
-                b.drawPixelLine(14, 17, 7, 10, bark, 2)
-                b.drawPixelLine(17, 16, 24, 9, bark, 2)
-                b.fillEllipse(16, 10, 11, 7, moss)
-                b.fillEllipse(10, 11, 6, 5, moss)
-                b.fillEllipse(22, 12, 6, 5, moss)
-                b.fillEllipse(15, 8, 8, 4, mossHi)
-                b.set(11, 14, cyan); b.set(21, 13, cyan)
+            0 -> { // Large twisted ancient forest tree — NO glowing pixels, rich gnarled roots
+                // Heavy spreading roots gripping the forest floor
+                b.drawPixelLine(14, 27, 4, 30, barkDark, 3)
+                b.drawPixelLine(14, 26, 5, 29, bark, 2)
+                b.drawPixelLine(18, 27, 27, 30, barkDark, 3)
+                b.drawPixelLine(18, 26, 26, 29, bark, 2)
+                b.drawPixelLine(16, 28, 12, 30, bark, 2)
+                b.drawPixelLine(16, 28, 20, 30, bark, 2)
+                // Twisted furrowed trunk
+                b.drawPixelLine(16, 29, 14, 15, barkDark, 5)
+                b.drawPixelLine(16, 28, 15, 14, bark, 4)
+                b.drawPixelLine(14, 27, 14, 15, barkHi, 1)
+                // Gnarled limbs supporting layered dark canopy
+                b.drawPixelLine(14, 17, 7, 11, bark, 2)
+                b.drawPixelLine(16, 16, 24, 10, bark, 2)
+                b.fillEllipse(16, 11, 12, 7, canopyDeep)
+                b.fillEllipse(9, 12, 7, 5, canopyDeep)
+                b.fillEllipse(23, 12, 7, 5, canopyDeep)
+                b.fillEllipse(15, 9, 9, 5, moss)
+                b.fillEllipse(10, 10, 5, 4, moss)
+                b.fillEllipse(21, 11, 5, 3, moss)
+                b.fillEllipse(14, 7, 6, 3, mossHi)
+                // Moss clinging to trunk base
+                b.fillMossPatch(13, 26, 3, 2, moss, mossHi, 5)
                 b.outline(k)
             }
-            1 -> { // Broken hollow trunk & gnarled roots
-                b.drawPixelLine(15, 27, 6, 29, bark, 2)
-                b.drawPixelLine(17, 27, 26, 29, bark, 2)
-                b.fillRect(11, 15, 10, 13, bark)
-                b.fillRect(12, 16, 3, 11, barkHi)
-                b.fillRect(14, 19, 4, 8, 0xFF140D09.toInt())
-                b.drawPixelLine(11, 15, 14, 12, barkHi, 1)
-                b.drawPixelLine(18, 15, 21, 13, bark, 1)
-                b.fillMossPatch(14, 15, 5, 2, moss, mossHi, 11)
+            1 -> { // Moss-covered boulder & fallen broken trunk cluster (natural grouping)
+                // Weathered mossy forest boulder
+                b.fillEllipse(20, 23, 8, 6, rockDark)
+                b.fillEllipse(19, 21, 7, 5, stone)
+                b.fillEllipse(18, 19, 5, 3, stoneHi)
+                b.fillMossPatch(19, 18, 6, 2, moss, mossHi, 14)
+                // Fallen hollow trunk resting beside the stone with gripping root
+                b.drawPixelLine(5, 27, 15, 22, barkDark, 5)
+                b.drawPixelLine(5, 26, 15, 21, bark, 4)
+                b.drawPixelLine(6, 25, 14, 21, barkHi, 1)
+                b.fillEllipse(5, 26, 2, 3, 0xFF140C08.toInt()) // hollow end
+                b.drawPixelLine(12, 26, 18, 28, barkDark, 2)
+                b.fillMossPatch(10, 22, 4, 2, moss, mossHi, 11)
                 b.outline(k)
             }
-            2 -> { // Ancient cracked stone monument with subtle cyan rune
-                b.fillRect(10, 11, 12, 19, stone)
-                b.fillRect(12, 8, 8, 4, stone)
-                b.fillRect(11, 12, 3, 17, stoneHi)
-                b.drawPixelLine(16, 13, 16, 24, cyan, 1)
-                b.drawPixelLine(14, 16, 18, 16, cyan, 1)
-                b.set(16, 13, cyanHi)
-                b.fillMossPatch(13, 28, 7, 2, moss, mossHi, 21)
+            2 -> { // Ancient Göktürk carved stone monument (runestone) with subtle weathered Tamga
+                // Stone base plinth anchored in moss
+                b.fillRect(8, 26, 16, 4, rockDark)
+                b.fillRect(10, 10, 12, 17, stone)
+                b.fillRect(12, 7, 8, 4, stone)
+                b.fillRect(11, 11, 3, 15, stoneHi)
+                b.fillRect(18, 11, 3, 15, rockDark)
+                // Delicate carved Tamga symbol (restrained turquoise inlay)
+                b.drawPixelLine(16, 12, 16, 22, cyan, 1)
+                b.drawPixelLine(13, 15, 19, 15, cyan, 1)
+                b.set(14, 13, cyan); b.set(18, 13, cyan)
+                b.set(16, 12, blend(cyan, cyanHi, 0.5f))
+                b.fillMossPatch(11, 27, 6, 2, moss, mossHi, 21)
+                b.fillMossPatch(19, 27, 4, 2, moss, mossHi, 25)
                 b.outline(k)
             }
-            else -> { // Dark moss mound with glowing cyan forest plants
-                b.fillEllipse(16, 24, 10, 5, moss)
-                b.fillEllipse(15, 22, 8, 4, mossHi)
-                b.drawPixelLine(11, 22, 10, 16, mossHi, 1)
-                b.drawPixelLine(16, 21, 16, 13, mossHi, 1)
-                b.drawPixelLine(22, 22, 23, 16, mossHi, 1)
-                b.fillRect(9, 14, 3, 3, cyan); b.set(10, 14, cyanHi)
-                b.fillRect(15, 11, 3, 3, cyan); b.set(16, 11, cyanHi)
-                b.fillRect(21, 14, 3, 3, cyan); b.set(22, 14, cyanHi)
+            else -> { // Sheltered fern & dark moss mound with small restrained bioluminescent mushrooms
+                b.fillEllipse(16, 25, 10, 4, canopyDeep)
+                b.fillEllipse(16, 24, 9, 3, moss)
+                // Organic fern fronds framing the mound
+                b.drawPixelLine(10, 23, 6, 17, mossHi, 1)
+                b.drawPixelLine(13, 23, 10, 15, mossHi, 1)
+                b.drawPixelLine(22, 23, 26, 18, mossHi, 1)
+                b.drawPixelLine(19, 23, 22, 16, mossHi, 1)
+                // 3 tiny muted cyan forest caps nestled in moss (not blocky neon squares)
+                b.drawPixelLine(12, 23, 12, 19, barkHi, 1)
+                b.fillRect(11, 18, 3, 2, cyan); b.set(12, 18, cyanHi)
+                b.drawPixelLine(16, 23, 16, 16, barkHi, 1)
+                b.fillRect(14, 15, 4, 2, cyan); b.set(16, 15, cyanHi)
+                b.drawPixelLine(20, 23, 20, 20, barkHi, 1)
+                b.fillRect(19, 19, 3, 1, cyan); b.set(20, 19, cyanHi)
                 b.outline(k)
             }
         }
@@ -787,14 +824,6 @@ class EnvironmentAtlas {
         fun drawPixelPebble(cx: Int, cy: Int, body: Int, hi: Int) {
             fillRect(cx - 1, cy, 3, 2, body)
             set(cx, cy, hi)
-        }
-
-        fun drawFlagstoneEdge(deep: Int, hi: Int, alphaMix: Float) {
-            for (i in 0 until w) {
-                if (i % 3 != 0) set(i, 0, deep)
-                if (i % 4 == 0) set(i, 1, if (alphaMix > 0.3f) hi else deep)
-                if (i % 3 != 0) set(0, i, deep)
-            }
         }
 
         fun drawCarvedSlab(deep: Int, mid: Int, hi: Int, inset: Int) {

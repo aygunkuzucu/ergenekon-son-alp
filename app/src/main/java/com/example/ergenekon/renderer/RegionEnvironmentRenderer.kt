@@ -42,6 +42,27 @@ internal class EnvironmentRenderCache {
         val glowOuter = Color(cfg.glowOuterHex)
         val glowInner = Color(cfg.glowInnerHex)
         val previewSkyStops = listOf(skyTop, skyMid, skyBottom)
+        // True soft feathered radial glow (unit radius 1f, positioned/scaled via withTransform)
+        val softPropGlowBrush: Brush = Brush.radialGradient(
+            colorStops = arrayOf(
+                0.0f to glowInner,
+                0.42f to glowOuter,
+                1.0f to Color.Transparent,
+            ),
+            center = Offset.Zero,
+            radius = 1f,
+        )
+        // Soft vertical-gradient fog band (fades softly at top and bottom, no hard rectangle edge)
+        val softFogBandBrush: Brush = Brush.verticalGradient(
+            colorStops = arrayOf(
+                0.0f to Color.Transparent,
+                0.35f to fog.copy(alpha = cfg.fogAlpha.coerceIn(0f, 0.085f)),
+                0.65f to fog.copy(alpha = cfg.fogAlpha.coerceIn(0f, 0.085f) * 0.85f),
+                1.0f to Color.Transparent,
+            ),
+            startY = 0f,
+            endY = 1f,
+        )
     }
 
     private val colorsByRegion = Array(RegionId.entries.size) { idx ->
@@ -52,6 +73,84 @@ internal class EnvironmentRenderCache {
     private var cachedSkyHeight = -1f
     private val cachedPreviewSkyBrushes = arrayOfNulls<Brush>(RegionId.entries.size)
     private var cachedPreviewSkyHeight = -1f
+
+    // Shared warm orange firelight brush for intentional sanctuary/pathway torches (zero allocs)
+    val warmTorchGlowBrush: Brush = Brush.radialGradient(
+        colorStops = arrayOf(
+            0.0f to Color(0x46FDBA74),
+            0.35f to Color(0x2AEA580C),
+            0.70f to Color(0x109A3412),
+            1.0f to Color.Transparent,
+        ),
+        center = Offset.Zero,
+        radius = 1f,
+    )
+    // Shared subtle ground spill right beneath lit torch stone pedestals
+    val warmGroundSpillBrush: Brush = Brush.radialGradient(
+        colorStops = arrayOf(
+            0.0f to Color(0x24FB923C),
+            0.55f to Color(0x0E9A3412),
+            1.0f to Color.Transparent,
+        ),
+        center = Offset.Zero,
+        radius = 1f,
+    )
+    // Very faint localized monument rune sheen (replaces giant hard cyan obelisk circles)
+    val subtleRuneSheenBrush: Brush = Brush.radialGradient(
+        colorStops = arrayOf(
+            0.0f to Color(0x2267E8F9),
+            0.50f to Color(0x0C0E7490),
+            1.0f to Color.Transparent,
+        ),
+        center = Offset.Zero,
+        radius = 1f,
+    )
+    // Cached soft horizon glow brushes (unit radius 1f)
+    val moonlightHaloBrush: Brush = Brush.radialGradient(
+        colorStops = arrayOf(
+            0.0f to Color(0x24CCFBF1),
+            0.38f to Color(0x0E5EEAD4),
+            1.0f to Color.Transparent,
+        ),
+        center = Offset.Zero,
+        radius = 1f,
+    )
+    val sunsetHaloBrush: Brush = Brush.radialGradient(
+        colorStops = arrayOf(
+            0.0f to Color(0x36F59E0B),
+            0.40f to Color(0x1EEA580C),
+            1.0f to Color.Transparent,
+        ),
+        center = Offset.Zero,
+        radius = 1f,
+    )
+    val eclipseHaloBrush: Brush = Brush.radialGradient(
+        colorStops = arrayOf(
+            0.0f to Color(0x1CC084FC),
+            0.55f to Color(0x0C7E22CE),
+            1.0f to Color.Transparent,
+        ),
+        center = Offset.Zero,
+        radius = 1f,
+    )
+    val volcanicHaloBrush: Brush = Brush.radialGradient(
+        colorStops = arrayOf(
+            0.0f to Color(0x2AEA580C),
+            0.50f to Color(0x149A3412),
+            1.0f to Color.Transparent,
+        ),
+        center = Offset.Zero,
+        radius = 1f,
+    )
+    val crimsonHaloBrush: Brush = Brush.radialGradient(
+        colorStops = arrayOf(
+            0.0f to Color(0x26FB7185),
+            0.50f to Color(0x129F1239),
+            1.0f to Color.Transparent,
+        ),
+        center = Offset.Zero,
+        radius = 1f,
+    )
 
     val propScratch = ArrayList<EnvPropPlacement>(48)
     val shadowColor = Color(0x68000000)
@@ -135,18 +234,19 @@ internal fun DrawScope.drawEnvironmentBackdrop(
     val midShift = (-camX * 0.08f) % 180f
     val horizonY = h * 0.52f + (-camY * 0.025f).coerceIn(-24f, 24f)
 
-    // Distant celestial/atmospheric light source behind silhouettes
+    // Distant celestial/atmospheric light source behind silhouettes (soft radial gradients, no hard circles)
     when (config.horizonKind) {
         HorizonKind.ANCIENT_FOREST -> {
-            drawCircle(
-                color = cols.beam.copy(alpha = 0.08f),
-                radius = h * 0.24f,
-                center = Offset(w * 0.72f, horizonY - h * 0.22f),
-            )
+            val mx = w * 0.72f
+            val my = horizonY - h * 0.22f
+            val mr = h * 0.24f
+            withTransform({ translate(mx, my); scale(mr, mr, pivot = Offset.Zero) }) {
+                drawCircle(brush = cache.moonlightHaloBrush, radius = 1f, center = Offset.Zero)
+            }
             drawCircle(
                 color = Color(0x28CCFBF1),
-                radius = h * 0.07f,
-                center = Offset(w * 0.72f, horizonY - h * 0.22f),
+                radius = h * 0.055f,
+                center = Offset(mx, my),
             )
         }
         HorizonKind.ICE_CLIFFS_AURORA -> {
@@ -168,44 +268,37 @@ internal fun DrawScope.drawEnvironmentBackdrop(
             )
         }
         HorizonKind.RED_STEPPE_SUNSET -> {
-            drawCircle(
-                color = Color(0x26EA580C),
-                radius = h * 0.34f,
-                center = Offset(w * 0.5f, horizonY - 12f),
-            )
-            drawCircle(
-                color = Color(0x38F59E0B),
-                radius = h * 0.13f,
-                center = Offset(w * 0.5f, horizonY - 18f),
-            )
+            val sx = w * 0.5f
+            val sy = horizonY - 14f
+            val sr = h * 0.34f
+            withTransform({ translate(sx, sy); scale(sr, sr, pivot = Offset.Zero) }) {
+                drawCircle(brush = cache.sunsetHaloBrush, radius = 1f, center = Offset.Zero)
+            }
         }
         HorizonKind.SHADOW_RUINS -> {
-            // Dark eclipse halo
-            drawCircle(
-                color = cols.wallAccent.copy(alpha = 0.12f),
-                radius = h * 0.19f,
-                center = Offset(w * 0.5f, horizonY - h * 0.16f),
-            )
+            val ex = w * 0.5f
+            val ey = horizonY - h * 0.16f
+            val er = h * 0.20f
+            withTransform({ translate(ex, ey); scale(er, er, pivot = Offset.Zero) }) {
+                drawCircle(brush = cache.eclipseHaloBrush, radius = 1f, center = Offset.Zero)
+            }
             drawCircle(
                 color = cols.skyTop,
-                radius = h * 0.09f,
-                center = Offset(w * 0.5f, horizonY - h * 0.16f),
+                radius = h * 0.085f,
+                center = Offset(ex, ey),
             )
         }
         HorizonKind.VOLCANIC_CALDERAS -> {
-            val pulse = 0.82f + 0.18f * sin(worldTime * 1.9f)
-            drawCircle(
-                color = Color(0x28EA580C).copy(alpha = 0.22f * pulse),
-                radius = h * 0.32f,
-                center = Offset(w * 0.5f, horizonY + 14f),
-            )
+            val pulse = 0.85f + 0.15f * sin(worldTime * 1.9f)
+            val vr = h * 0.32f * pulse
+            withTransform({ translate(w * 0.5f, horizonY + 14f); scale(vr, vr, pivot = Offset.Zero) }) {
+                drawCircle(brush = cache.volcanicHaloBrush, radius = 1f, center = Offset.Zero)
+            }
         }
         HorizonKind.CURSED_SWAMP -> {
-            drawRect(
-                color = cols.fog.copy(alpha = 0.14f),
-                topLeft = Offset(0f, horizonY - 26f),
-                size = Size(w, 64f),
-            )
+            withTransform({ translate(0f, horizonY - 34f); scale(w, 78f, pivot = Offset.Zero) }) {
+                drawRect(brush = cols.softFogBandBrush, size = Size(1f, 1f))
+            }
         }
         HorizonKind.CELESTIAL_PALACE -> {
             // Periodic subtle distant sky lightning flash
@@ -231,12 +324,11 @@ internal fun DrawScope.drawEnvironmentBackdrop(
             }
         }
         HorizonKind.ERLIK_THRONE_CITADEL -> {
-            val pulse = 0.80f + 0.20f * sin(worldTime * 1.6f)
-            drawCircle(
-                color = cols.wallAccent.copy(alpha = 0.16f * pulse),
-                radius = h * 0.30f,
-                center = Offset(w * 0.5f, horizonY - h * 0.08f),
-            )
+            val pulse = 0.82f + 0.18f * sin(worldTime * 1.6f)
+            val cr = h * 0.30f * pulse
+            withTransform({ translate(w * 0.5f, horizonY - h * 0.08f); scale(cr, cr, pivot = Offset.Zero) }) {
+                drawCircle(brush = cache.crimsonHaloBrush, radius = 1f, center = Offset.Zero)
+            }
         }
     }
 
@@ -381,35 +473,40 @@ internal fun DrawScope.drawEnvironmentDecorations(
         val p = scratch[i]
         val x = p.worldX
         val y = p.worldY
+        val sc = p.scale
 
-        // Soft localized glow behind glowing biome landmarks (never obscures combat)
-        if (p.hasGlow) {
-            val pulse = 0.80f + 0.20f * sin(worldTime * 3.1f + p.phase)
-            drawCircle(
-                color = cols.glowOuter,
-                radius = 40f * pulse,
-                center = Offset(x, y - 4f),
-            )
-            drawCircle(
-                color = cols.glowInner,
-                radius = 20f * pulse,
-                center = Offset(x, y - 4f),
-            )
-        }
-
-        // Grounded pixel contact shadow
+        // Grounded pixel contact shadow sized proportionally to prop scale & type
+        val shadowW = (if (p.variant == 0 || p.variant == 1) 52f else 38f) * sc
+        val shadowH = (if (p.variant == 0) 16f else 12f) * sc
         drawOval(
             color = cache.shadowColor,
-            topLeft = Offset(x - 24f, y + 10f),
-            size = Size(48f, 15f),
+            topLeft = Offset(x - shadowW * 0.5f, y + 10f * sc),
+            size = Size(shadowW, shadowH),
         )
+
+        // Selective soft feathered light spill ONLY for emissive sources (never trees/rocks!)
+        if (p.hasGlow && p.glowRadius > 0f) {
+            val pulse = 0.88f + 0.12f * sin(worldTime * 2.4f + p.phase)
+            val r = p.glowRadius * pulse
+            withTransform({
+                translate(left = x, top = y + p.glowOffsetY)
+                scale(scaleX = r, scaleY = r, pivot = Offset.Zero)
+            }) {
+                drawCircle(
+                    brush = cols.softPropGlowBrush,
+                    radius = 1f,
+                    center = Offset.Zero,
+                )
+            }
+        }
 
         val img = sprites[p.variant]
         val ox = (x - 32f).roundToInt()
         val oy = (y - 42f).roundToInt()
-        if (p.flipX) {
+        val sx = if (p.flipX) -sc else sc
+        if (p.flipX || sc != 1f) {
             withTransform({
-                scale(scaleX = -1f, scaleY = 1f, pivot = Offset(x, y))
+                scale(scaleX = sx, scaleY = sc, pivot = Offset(x, y + 16f))
             }) {
                 drawImage(
                     image = img,
@@ -548,21 +645,23 @@ internal fun DrawScope.drawEnvironmentAtmosphere(
 ) {
     val cols = cache.colorsFor(config.regionId)
 
-    // 1. Subtle drifting horizontal fog / mist bands (very low alpha so combat pops)
-    val fogAlpha = config.fogAlpha.coerceIn(0f, 0.11f)
-    val fogDrift = (worldTime * 22f) % 420f
-    val bandY1 = viewTop + (viewBottom - viewTop) * 0.28f
-    val bandY2 = viewTop + (viewBottom - viewTop) * 0.72f
-    drawRect(
-        color = cols.fog.copy(alpha = fogAlpha),
-        topLeft = Offset(viewLeft - 200f + fogDrift, bandY1),
-        size = Size((viewRight - viewLeft) * 0.65f, 84f),
-    )
-    drawRect(
-        color = cols.fog.copy(alpha = fogAlpha * 0.85f),
-        topLeft = Offset(viewRight - (viewRight - viewLeft) * 0.55f - fogDrift * 0.6f, bandY2),
-        size = Size((viewRight - viewLeft) * 0.58f, 96f),
-    )
+    // 1. Subtle drifting feathered mist bands (soft vertical gradient — never hard rectangular boxes)
+    val fogDrift = (worldTime * 18f) % 420f
+    val viewW = (viewRight - viewLeft).coerceAtLeast(1f)
+    val bandY1 = viewTop + (viewBottom - viewTop) * 0.24f
+    val bandY2 = viewTop + (viewBottom - viewTop) * 0.68f
+    withTransform({
+        translate(left = viewLeft - 200f + fogDrift, top = bandY1)
+        scale(scaleX = viewW * 0.72f, scaleY = 128f, pivot = Offset.Zero)
+    }) {
+        drawRect(brush = cols.softFogBandBrush, size = Size(1f, 1f))
+    }
+    withTransform({
+        translate(left = viewRight - viewW * 0.62f - fogDrift * 0.55f, top = bandY2)
+        scale(scaleX = viewW * 0.66f, scaleY = 140f, pivot = Offset.Zero)
+    }) {
+        drawRect(brush = cols.softFogBandBrush, size = Size(1f, 1f))
+    }
 
     // 2. Bounded pixel-crisp ambient particles anchored in world space
     val cell = 240f
@@ -723,15 +822,19 @@ internal fun DrawScope.drawRegionPreviewDiorama(
     // 3 representative pixel-art regional props grounded along the diorama
     val propSize = cache?.previewPropSizeInt ?: IntSize(36, 36)
     val shadowCol = cache?.shadowColor ?: Color(0x66000000)
-    val glowCol = cols?.glowInner ?: Color(config.glowInnerHex)
     val xFracs = cache?.previewPropXFractions ?: DEFAULT_PREVIEW_X_FRACS
     val variants = cache?.previewPropVariants ?: DEFAULT_PREVIEW_VARIANTS
     for (i in 0 until 3) {
         val px = w * xFracs[i]
         val py = groundY + 6f
         drawOval(shadowCol, Offset(px - 14f, py - 2f), Size(28f, 8f))
-        if (i == 1) {
-            drawCircle(glowCol, radius = 16f, center = Offset(px, py - 12f))
+        if (i == 1 && cols != null) {
+            withTransform({
+                translate(left = px, top = py - 14f)
+                scale(scaleX = 16f, scaleY = 16f, pivot = Offset.Zero)
+            }) {
+                drawCircle(brush = cols.softPropGlowBrush, radius = 1f, center = Offset.Zero)
+            }
         }
         drawImage(
             image = sprites.props[variants[i]],

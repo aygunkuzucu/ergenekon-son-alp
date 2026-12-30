@@ -122,8 +122,8 @@ fun GameCanvas(
             drawTreasureChests(engine, atlas, viewLeft, viewRight, viewTop, viewBottom, renderCache)
             drawMapChests(engine, atlas, viewLeft, viewRight, viewTop, viewBottom, renderCache)
 
-            // 5. Ancient braziers & stone obelisks (glow themed per region)
-            drawLandmarks(engine, atlas, viewLeft, viewRight, viewTop, viewBottom, region)
+            // 5. Intentional sanctuary/pathway torches & stone obelisks (selective soft lighting)
+            drawLandmarks(engine, atlas, viewLeft, viewRight, viewTop, viewBottom, region, envCache)
 
             // 5b. Expanding shockwaves, spectral chains, regional hazards & Shaman Spirit Circle
             drawShockwaves(engine)
@@ -282,10 +282,6 @@ private val COLOR_SHADOW_STRONG = Color(0x88000000)
 private val COLOR_HP_BG = Color(0xBB050C15)
 private val COLOR_HP_FILL = Color(0xFFE11D48)
 
-private val COLOR_GLOW_BRAZIER_OUTER = Color(0x22F97316)
-private val COLOR_GLOW_BRAZIER_INNER = Color(0x40F97316)
-private val COLOR_GLOW_OBELISK_OUTER = Color(0x1822D3EE)
-private val COLOR_GLOW_OBELISK_INNER = Color(0x2E22D3EE)
 private val COLOR_GLOW_PLAYER_OUTER = Color(0x2222D3EE)
 private val COLOR_GLOW_PLAYER_INNER = Color(0x3D22D3EE)
 
@@ -465,39 +461,36 @@ private fun DrawScope.drawLandmarks(
     viewTop: Float,
     viewBottom: Float,
     region: RegionDefinition,
+    envCache: EnvironmentRenderCache,
 ) {
-    val brazierOuter = when (region.decorationTheme) {
-        DecorationTheme.DARK_FOREST -> Color(0x2234D399)
-        DecorationTheme.FROST_HIGHLANDS -> Color(0x2438BDF8)
-        DecorationTheme.CRIMSON_STEPPE -> COLOR_GLOW_BRAZIER_OUTER
-        DecorationTheme.UNDERWORLD_TEMPLE -> Color(0x24A855F7)
-        DecorationTheme.VOLCANIC_MOUNTAINS -> Color(0x2AEF4444)
-        DecorationTheme.FORGOTTEN_SWAMP -> Color(0x2484CC16)
-        DecorationTheme.SKY_TEMPLE -> Color(0x2838BDF8)
-        DecorationTheme.ERLIK_CITADEL -> Color(0x28BE123C)
-    }
-    val brazierInner = when (region.decorationTheme) {
-        DecorationTheme.DARK_FOREST -> Color(0x3D10B981)
-        DecorationTheme.FROST_HIGHLANDS -> Color(0x3D7DD3FC)
-        DecorationTheme.CRIMSON_STEPPE -> COLOR_GLOW_BRAZIER_INNER
-        DecorationTheme.UNDERWORLD_TEMPLE -> Color(0x40C084FC)
-        DecorationTheme.VOLCANIC_MOUNTAINS -> Color(0x44FB923C)
-        DecorationTheme.FORGOTTEN_SWAMP -> Color(0x3DA3E635)
-        DecorationTheme.SKY_TEMPLE -> Color(0x44E0F2FE)
-        DecorationTheme.ERLIK_CITADEL -> Color(0x44FB7185)
-    }
-
-    // Braziers with zero-allocation concentric flicker glow themed per region
+    // Only light intentional sanctuary entrance & gateway torches (max 8 total across arena)
+    // and ground them with carved stone pedestals + warm flame-origin soft radial falloff.
     val braziers = engine.braziers
+    val warmSpill = envCache.warmGroundSpillBrush
+    val warmFlame = envCache.warmTorchGlowBrush
     for (i in braziers.indices) {
         val b = braziers[i]
+        if (!RegionEnvironmentCatalog.isIntentionalLitTorch(i, b.x, b.y)) continue
         if (b.x < viewLeft - 90f || b.x > viewRight + 90f || b.y < viewTop - 90f || b.y > viewBottom + 90f) {
             continue
         }
-        val flicker = 0.85f + 0.15f * sin(engine.worldTime * 9f + b.flickerOffset)
-        drawCircle(color = brazierOuter, radius = 92f * flicker, center = Offset(b.x, b.y))
-        drawCircle(color = brazierInner, radius = 52f * flicker, center = Offset(b.x, b.y))
-        drawOval(color = COLOR_SHADOW, topLeft = Offset(b.x - 16f, b.y + 12f), size = Size(32f, 10f))
+        val flicker = 0.90f + 0.10f * sin(engine.worldTime * 8.5f + b.flickerOffset)
+
+        // Subtle warm firelight spill on nearby ground only
+        val spillR = 46f * flicker
+        withTransform({
+            translate(left = b.x, top = b.y + 10f)
+            scale(scaleX = spillR, scaleY = spillR * 0.62f, pivot = Offset.Zero)
+        }) {
+            drawCircle(brush = warmSpill, radius = 1f, center = Offset.Zero)
+        }
+
+        // Grounded dark carved stone pedestal anchoring the torch into the world
+        drawOval(color = COLOR_SHADOW_STRONG, topLeft = Offset(b.x - 19f, b.y + 12f), size = Size(38f, 11f))
+        drawRect(color = Color(0xFF1F2426), topLeft = Offset(b.x - 13f, b.y + 6f), size = Size(26f, 10f))
+        drawRect(color = Color(0xFF3E4547), topLeft = Offset(b.x - 15f, b.y + 4f), size = Size(30f, 3f))
+
+        // Torch/brazier sprite with flickering flame
         val sprite = if (((engine.worldTime * 6f + b.flickerOffset).toInt() and 1) == 0) {
             atlas.brazierA
         } else {
@@ -509,18 +502,38 @@ private fun DrawScope.drawLandmarks(
             dstSize = SIZE_BRAZIER,
             filterQuality = FilterQuality.None,
         )
+
+        // Soft warm firelight radiating specifically from the flame tip (no green/hard circles!)
+        val flameR = 54f * flicker
+        withTransform({
+            translate(left = b.x, top = b.y - 10f)
+            scale(scaleX = flameR, scaleY = flameR, pivot = Offset.Zero)
+        }) {
+            drawCircle(brush = warmFlame, radius = 1f, center = Offset.Zero)
+        }
     }
 
-    // Carved ancient stone obelisks
+    // Carved ancient stone obelisks (grounded shadow + faint local rune sheen only, NO giant circles)
     val obelisks = engine.obelisks
+    val runeSheen = envCache.subtleRuneSheenBrush
+    val showSubtleRuneGlow = region.decorationTheme == DecorationTheme.DARK_FOREST ||
+        region.decorationTheme == DecorationTheme.UNDERWORLD_TEMPLE ||
+        region.decorationTheme == DecorationTheme.SKY_TEMPLE ||
+        region.decorationTheme == DecorationTheme.FROST_HIGHLANDS
     for (i in obelisks.indices) {
         val o = obelisks[i]
         if (o.x < viewLeft - 90f || o.x > viewRight + 90f || o.y < viewTop - 90f || o.y > viewBottom + 90f) {
             continue
         }
-        drawCircle(color = COLOR_GLOW_OBELISK_OUTER, radius = 78f, center = Offset(o.x, o.y))
-        drawCircle(color = COLOR_GLOW_OBELISK_INNER, radius = 44f, center = Offset(o.x, o.y))
-        drawOval(color = Color(0x70000000), topLeft = Offset(o.x - 22f, o.y + 18f), size = Size(44f, 12f))
+        drawOval(color = Color(0x78000000), topLeft = Offset(o.x - 22f, o.y + 18f), size = Size(44f, 12f))
+        if (showSubtleRuneGlow && (i and 1) == 0) {
+            withTransform({
+                translate(left = o.x, top = o.y - 12f)
+                scale(scaleX = 26f, scaleY = 26f, pivot = Offset.Zero)
+            }) {
+                drawCircle(brush = runeSheen, radius = 1f, center = Offset.Zero)
+            }
+        }
         drawImage(
             image = atlas.obelisk,
             dstOffset = IntOffset((o.x - 24f).roundToInt(), (o.y - 38f).roundToInt()),
