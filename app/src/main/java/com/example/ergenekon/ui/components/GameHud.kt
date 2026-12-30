@@ -67,10 +67,14 @@ import com.example.ergenekon.model.StageCatalog
 import com.example.ergenekon.model.WeaponBadgeSnapshot
 import com.example.ui.theme.AbyssNight
 import com.example.ui.theme.AntiqueGold
+import com.example.ui.theme.BossBloodDark
 import com.example.ui.theme.BronzeBorder
+import com.example.ui.theme.CharcoalStone
 import com.example.ui.theme.CrimsonHealth
+import com.example.ui.theme.GildedRim
 import com.example.ui.theme.MidnightStone
 import com.example.ui.theme.MutedSteel
+import com.example.ui.theme.ObsidianVoid
 import com.example.ui.theme.ParchmentWhite
 import com.example.ui.theme.TurquoiseDeep
 import com.example.ui.theme.TurquoiseGlow
@@ -106,12 +110,14 @@ fun GameHud(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            // Level Medallion
+            // Level Medallion with carved gold border
             Surface(
-                shape = RoundedCornerShape(4.dp),
-                color = MidnightStone.copy(alpha = 0.92f),
+                shape = RoundedCornerShape(3.dp),
+                color = CharcoalStone.copy(alpha = 0.94f),
                 border = BorderStroke(1.5.dp, AntiqueGold),
-                modifier = Modifier.testTag("hud_level_badge"),
+                modifier = Modifier
+                    .turkicCornerTicks(color = AntiqueGold, cornerLength = 4.dp, strokeWidth = 1.dp, rivetSize = 1.5.dp)
+                    .testTag("hud_level_badge"),
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -128,18 +134,19 @@ fun GameHud(
                         text = "${strings.levelPrefix} ${state.level}",
                         style = MaterialTheme.typography.labelMedium,
                         color = AntiqueGold,
+                        maxLines = 1,
                     )
                 }
             }
 
-            // XP Progress Track
+            // XP Progress Track with specular pixel glint
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .height(14.dp)
-                    .clip(RoundedCornerShape(3.dp))
-                    .background(AbyssNight.copy(alpha = 0.88f))
-                    .border(1.dp, BronzeBorder, RoundedCornerShape(3.dp))
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(ObsidianVoid.copy(alpha = 0.92f))
+                    .border(1.dp, BronzeBorder, RoundedCornerShape(2.dp))
                     .testTag("hud_xp_bar"),
             ) {
                 Box(
@@ -152,10 +159,19 @@ fun GameHud(
                             )
                         ),
                 )
+                if (animatedXp > 0.02f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(animatedXp)
+                            .height(1.5.dp)
+                            .background(Color.White.copy(alpha = 0.28f)),
+                    )
+                }
                 Text(
                     text = "${state.xp}/${state.xpToNextLevel} ${strings.xpSuffix}",
                     style = MaterialTheme.typography.labelSmall,
                     color = ParchmentWhite,
+                    maxLines = 1,
                     modifier = Modifier.align(Alignment.Center),
                 )
             }
@@ -179,9 +195,9 @@ fun GameHud(
                         .widthIn(min = 96.dp, max = 138.dp)
                         .fillMaxWidth()
                         .height(18.dp)
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(AbyssNight.copy(alpha = 0.9f))
-                        .border(1.dp, Color(0xFF881337), RoundedCornerShape(3.dp))
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(ObsidianVoid.copy(alpha = 0.92f))
+                        .border(1.dp, Color(0xFF881337), RoundedCornerShape(2.dp))
                         .testTag("hud_hp_bar"),
                 ) {
                     Box(
@@ -190,10 +206,18 @@ fun GameHud(
                             .fillMaxWidth(animatedHp)
                             .background(
                                 Brush.horizontalGradient(
-                                    listOf(Color(0xFF9F1239), CrimsonHealth, Color(0xFFFB7185)),
+                                    listOf(BossBloodDark, CrimsonHealth, Color(0xFFFB7185)),
                                 )
                             ),
                     )
+                    if (animatedHp > 0.02f) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(animatedHp)
+                                .height(1.5.dp)
+                                .background(Color.White.copy(alpha = 0.25f)),
+                        )
+                    }
                     Row(
                         modifier = Modifier
                             .align(Alignment.CenterStart)
@@ -275,19 +299,24 @@ fun GameHud(
                 }
             }
 
-            // Center: Survival Timer
-            Surface(
-                shape = RoundedCornerShape(5.dp),
-                color = MidnightStone.copy(alpha = 0.88f),
-                border = BorderStroke(1.dp, BronzeBorder),
-                modifier = Modifier.testTag("hud_timer"),
-            ) {
-                Text(
-                    text = formatTime(state.elapsedSeconds.toInt()),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = ParchmentWhite,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                )
+            // Center: Survival Timer & Region Stage Badge
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Surface(
+                    shape = RoundedCornerShape(4.dp),
+                    color = CharcoalStone.copy(alpha = 0.92f),
+                    border = BorderStroke(1.2.dp, BronzeBorder),
+                    modifier = Modifier
+                        .turkicCornerTicks(color = GildedRim.copy(alpha = 0.78f), cornerLength = 4.dp, strokeWidth = 1.dp, rivetSize = 1.5.dp)
+                        .testTag("hud_timer"),
+                ) {
+                    Text(
+                        text = formatTime(state.elapsedSeconds.toInt()),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = ParchmentWhite,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                    )
+                }
             }
 
             // Right: Sound & Pause buttons (48.dp min touch targets)
@@ -421,11 +450,17 @@ fun GameHud(
                 else -> listOf(Color(0xFF9F1239), Color(0xFFE11D48), AntiqueGold)
             }
             Surface(
-                shape = RoundedCornerShape(6.dp),
-                color = AbyssNight.copy(alpha = 0.94f),
-                border = BorderStroke(1.5.dp, if (state.bossRecovering) AntiqueGold else Color(0xFFE11D48)),
+                shape = RoundedCornerShape(4.dp),
+                color = ObsidianVoid.copy(alpha = 0.96f),
+                border = BorderStroke(1.8.dp, if (state.bossRecovering) AntiqueGold else Color(0xFFE11D48)),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .turkicCornerTicks(
+                        color = if (state.bossRecovering) AntiqueGold else phaseAccent,
+                        innerShadow = BossBloodDark,
+                        cornerLength = 7.dp,
+                        strokeWidth = 1.4.dp,
+                    )
                     .testTag("hud_boss_bar"),
             ) {
                 Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {

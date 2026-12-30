@@ -62,11 +62,15 @@ import com.example.ergenekon.engine.blessings.SynergySystem
 import com.example.ergenekon.i18n.LocalGameStrings
 import com.example.ergenekon.model.AppLanguage
 import com.example.ui.theme.AbyssNight
+import com.example.ui.theme.AgedBronze
 import com.example.ui.theme.AntiqueGold
 import com.example.ui.theme.BronzeBorder
+import com.example.ui.theme.CarvedIron
+import com.example.ui.theme.CharcoalStone
 import com.example.ui.theme.ElevatedStone
 import com.example.ui.theme.MidnightStone
 import com.example.ui.theme.MutedSteel
+import com.example.ui.theme.ObsidianVoid
 import com.example.ui.theme.ParchmentWhite
 import com.example.ui.theme.SlateBlue
 import com.example.ui.theme.TurquoiseContainer
@@ -130,6 +134,7 @@ fun BlessingSelectOverlay(
                 color = AntiqueGold,
                 textAlign = TextAlign.Center,
             )
+            TamgaDivider(lineColor = AgedBronze, gemColor = AntiqueGold, lineWidth = 46.dp)
             Text(
                 text = if (isTr) {
                     "Bu koşu boyunca geçerli olacak bir lütuf seç."
@@ -186,11 +191,16 @@ private fun BlessingOptionCard(
     val isHighRarity = option.rarity == BlessingRarity.EPIC || option.rarity == BlessingRarity.LEGENDARY
 
     Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = if (isHighRarity) ElevatedStone.copy(alpha = 0.98f) else SlateBlue.copy(alpha = 0.96f),
+        shape = RoundedCornerShape(6.dp),
+        color = if (isHighRarity) CarvedIron.copy(alpha = 0.98f) else CharcoalStone.copy(alpha = 0.96f),
         border = BorderStroke(if (isHighRarity) 2.dp else 1.5.dp, rarityColor),
         modifier = modifier
             .fillMaxWidth()
+            .turkicCornerTicks(
+                color = rarityColor.copy(alpha = if (isHighRarity) 0.95f else 0.78f),
+                cornerLength = 7.dp,
+                strokeWidth = 1.3.dp,
+            )
             .graphicsLayer {
                 alpha = anim.value
                 translationY = (1f - anim.value) * 18f

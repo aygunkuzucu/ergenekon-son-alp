@@ -95,12 +95,13 @@ fun RegionSelectOverlay(
         contentAlignment = Alignment.Center,
     ) {
         Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = MidnightStone.copy(alpha = 0.98f),
+            shape = RoundedCornerShape(8.dp),
+            color = com.example.ui.theme.CharcoalStone.copy(alpha = 0.98f),
             border = BorderStroke(1.5.dp, AntiqueGold.copy(alpha = 0.85f)),
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 520.dp)
+                .turkicCornerTicks(color = AntiqueGold, cornerLength = 10.dp)
                 .testTag("regions_overlay"),
         ) {
             Column(

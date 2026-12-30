@@ -134,9 +134,9 @@ fun HallOfAncestorsOverlay(
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    0f to AbyssNight.copy(alpha = 0.97f),
-                    0.5f to Color(0xFF0E1624).copy(alpha = 0.98f),
-                    1f to AbyssNight.copy(alpha = 0.98f),
+                    0f to com.example.ui.theme.ObsidianVoid.copy(alpha = 0.98f),
+                    0.5f to com.example.ui.theme.CharcoalStone.copy(alpha = 0.99f),
+                    1f to com.example.ui.theme.ObsidianVoid.copy(alpha = 0.99f),
                 ),
             )
             .windowInsetsPadding(WindowInsets.safeDrawing)

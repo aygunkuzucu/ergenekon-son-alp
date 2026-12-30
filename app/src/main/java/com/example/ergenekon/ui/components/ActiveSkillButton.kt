@@ -75,13 +75,13 @@ fun ActiveSkillButton(
 
         Surface(
             shape = CircleShape,
-            color = AbyssNight.copy(alpha = if (isReady || isActive) 0.92f else 0.74f),
+            color = com.example.ui.theme.CharcoalStone.copy(alpha = if (isReady || isActive) 0.95f else 0.78f),
             border = BorderStroke(
                 width = if (isActive) 3.dp else if (isReady) 2.5.dp else 1.5.dp,
                 color = when {
                     isActive -> Color.White
                     isReady -> accent
-                    else -> Color.Gray.copy(alpha = 0.50f)
+                    else -> com.example.ui.theme.AgedBronze.copy(alpha = 0.55f)
                 },
             ),
             shadowElevation = if (isReady || isActive) 8.dp else 0.dp,
@@ -95,6 +95,14 @@ fun ActiveSkillButton(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center,
             ) {
+                if (isReady || isActive) {
+                    Canvas(modifier = Modifier.fillMaxSize().padding(2.dp)) {
+                        drawCircle(
+                            color = com.example.ui.theme.GildedRim.copy(alpha = 0.35f),
+                            style = Stroke(width = 1.dp.toPx()),
+                        )
+                    }
+                }
                 if (!isReady) {
                     Box(
                         modifier = Modifier

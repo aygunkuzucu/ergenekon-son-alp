@@ -74,9 +74,9 @@ fun EndlessOverlay(
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    0f to AbyssNight.copy(alpha = 0.96f),
-                    0.5f to Color(0xFF0A1726).copy(alpha = 0.98f),
-                    1f to AbyssNight.copy(alpha = 0.98f),
+                    0f to com.example.ui.theme.ObsidianVoid.copy(alpha = 0.97f),
+                    0.5f to com.example.ui.theme.CharcoalStone.copy(alpha = 0.98f),
+                    1f to com.example.ui.theme.ObsidianVoid.copy(alpha = 0.99f),
                 ),
             )
             .windowInsetsPadding(WindowInsets.safeDrawing)
@@ -85,12 +85,13 @@ fun EndlessOverlay(
         contentAlignment = Alignment.Center,
     ) {
         Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = MidnightStone.copy(alpha = 0.97f),
+            shape = RoundedCornerShape(8.dp),
+            color = com.example.ui.theme.CharcoalStone.copy(alpha = 0.98f),
             border = BorderStroke(1.8.dp, if (isUnlocked) EndlessCyan else BronzeBorder),
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 460.dp),
+                .widthIn(max = 460.dp)
+                .turkicCornerTicks(color = if (isUnlocked) EndlessCyan else com.example.ui.theme.GildedRim, cornerLength = 10.dp),
         ) {
             Column(
                 modifier = Modifier

@@ -1,8 +1,14 @@
 package com.example.ergenekon.ui.components
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -96,13 +102,18 @@ import com.example.ergenekon.model.UpgradeOption
 import com.example.ergenekon.model.UpgradeType
 import com.example.ergenekon.renderer.PixelSpriteAtlas
 import com.example.ui.theme.AbyssNight
+import com.example.ui.theme.AgedBronze
 import com.example.ui.theme.AntiqueGold
 import com.example.ui.theme.BronzeBorder
+import com.example.ui.theme.CarvedIron
+import com.example.ui.theme.CharcoalStone
 import com.example.ui.theme.CrimsonHealth
 import com.example.ui.theme.ElevatedStone
+import com.example.ui.theme.GildedRim
 import com.example.ui.theme.HammeredBronze
 import com.example.ui.theme.MidnightStone
 import com.example.ui.theme.MutedSteel
+import com.example.ui.theme.ObsidianVoid
 import com.example.ui.theme.ParchmentWhite
 import com.example.ui.theme.SlateBlue
 import com.example.ui.theme.TurquoiseContainer
@@ -144,16 +155,16 @@ fun MainMenuOverlay(
             modifier = Modifier.fillMaxSize(),
         )
 
-        // Atmospheric gradient scrim so title and CTA pop sharply
+        // Atmospheric dark-fantasy obsidian scrim so crest & actions command focus
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        0.0f to AbyssNight.copy(alpha = 0.88f),
-                        0.34f to AbyssNight.copy(alpha = 0.35f),
-                        0.68f to AbyssNight.copy(alpha = 0.25f),
-                        1.0f to AbyssNight.copy(alpha = 0.94f),
+                        0.0f to ObsidianVoid.copy(alpha = 0.90f),
+                        0.32f to ObsidianVoid.copy(alpha = 0.36f),
+                        0.66f to ObsidianVoid.copy(alpha = 0.28f),
+                        1.0f to ObsidianVoid.copy(alpha = 0.96f),
                     )
                 ),
         )
@@ -255,39 +266,65 @@ fun MainMenuOverlay(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Ornamental bronze-turquoise title crest
-            Text(
-                text = strings.menuTagline,
-                style = MaterialTheme.typography.labelSmall,
-                color = TurquoiseGlow,
-                textAlign = TextAlign.Center,
+            // Restrained ambient crest pulse (unmounts completely outside MAIN_MENU)
+            val crestPulse by rememberInfiniteTransition(label = "menu_crest").animateFloat(
+                initialValue = 0.78f,
+                targetValue = 1.0f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 2800, easing = FastOutSlowInEasing),
+                    repeatMode = RepeatMode.Reverse,
+                ),
+                label = "crest_alpha",
             )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = stringResource(R.string.game_title),
-                style = MaterialTheme.typography.displayLarge,
-                color = AntiqueGold,
-                textAlign = TextAlign.Center,
-            )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+
+            // Ornamental bronze-turquoise title crest with Ancient Turkic Tamga framing
+            TurkicPanel(
+                borderColor = AgedBronze.copy(alpha = 0.65f),
+                cornerAccent = GildedRim.copy(alpha = crestPulse),
+                containerColor = ObsidianVoid.copy(alpha = 0.56f),
+                cornerRadius = 6.dp,
+                borderWidth = 1.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 420.dp),
             ) {
-                Box(
+                Column(
                     modifier = Modifier
-                        .size(width = 36.dp, height = 2.dp)
-                        .background(BronzeBorder),
-                )
-                Text(
-                    text = stringResource(R.string.game_subtitle),
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = TurquoiseGlow,
-                )
-                Box(
-                    modifier = Modifier
-                        .size(width = 36.dp, height = 2.dp)
-                        .background(BronzeBorder),
-                )
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = strings.menuTagline,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TurquoiseGlow.copy(alpha = crestPulse),
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = stringResource(R.string.game_title),
+                        style = MaterialTheme.typography.displayLarge,
+                        color = AntiqueGold,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    TamgaDivider(
+                        lineColor = AgedBronze.copy(alpha = 0.9f),
+                        gemColor = TurquoiseGlow.copy(alpha = crestPulse),
+                        lineWidth = 52.dp,
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = stringResource(R.string.game_subtitle),
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = TurquoiseGlow,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                    )
+                }
             }
 
             }
@@ -325,17 +362,72 @@ fun MainMenuOverlay(
                     onSelect = onLanguageSelect,
                 )
 
+                // Campaign progress strip integrated cleanly above the primary CTA
+                val totalRegionsCount = RegionCatalog.regions.size
+                val clearedRegionsCount = state.completedRegionIds.size
+                val selectedRegion = RegionCatalog.get(state.selectedRegionId)
+                val campaignProgress = if (totalRegionsCount > 0) clearedRegionsCount.toFloat() / totalRegionsCount else 0f
+                val isTrMenu = strings.language == AppLanguage.TR
+                TurkicPanel(
+                    borderColor = BronzeBorder.copy(alpha = 0.72f),
+                    cornerAccent = GildedRim.copy(alpha = 0.85f),
+                    containerColor = CharcoalStone.copy(alpha = 0.88f),
+                    cornerRadius = 6.dp,
+                    borderWidth = 1.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("menu_campaign_progress"),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = strings.campaignProgressFormat.format(clearedRegionsCount, totalRegionsCount),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = AntiqueGold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = "${(campaignProgress * 100f).toInt()}%",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TurquoiseGlow,
+                            )
+                        }
+                        TurkicProgressBar(
+                            fraction = campaignProgress,
+                            height = 7.dp,
+                            fillStart = TurquoiseGlow.copy(alpha = 0.8f),
+                            fillEnd = AntiqueGold,
+                            segments = totalRegionsCount,
+                        )
+                    }
+                }
+
                 Button(
                     onClick = onPlayClick,
-                    shape = RoundedCornerShape(6.dp),
+                    shape = RoundedCornerShape(4.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = TurquoiseGlow,
-                        contentColor = AbyssNight,
+                        contentColor = ObsidianVoid,
                     ),
                     border = BorderStroke(2.dp, AntiqueGold),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(56.dp)
+                        .turkicCornerTicks(
+                            color = ObsidianVoid.copy(alpha = 0.55f),
+                            innerShadow = AntiqueGold.copy(alpha = 0.45f),
+                            cornerLength = 8.dp,
+                        )
                         .testTag("play_button"),
                 ) {
                     Icon(
@@ -347,18 +439,26 @@ fun MainMenuOverlay(
                     Text(
                         text = strings.playButton,
                         style = MaterialTheme.typography.titleLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
 
-                val selectedRegion = RegionCatalog.get(state.selectedRegionId)
-                val clearedRegionsCount = state.completedRegionIds.size
                 OutlinedButton(
                     onClick = onOpenRegions,
-                    shape = RoundedCornerShape(6.dp),
-                    border = BorderStroke(1.5.dp, Color(selectedRegion.palette.runeAccentHex)),
+                    shape = RoundedCornerShape(4.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = CharcoalStone.copy(alpha = 0.86f),
+                    ),
+                    border = BorderStroke(1.5.dp, Color(selectedRegion.palette.runeAccentHex).copy(alpha = 0.9f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
+                        .turkicCornerTicks(
+                            color = Color(selectedRegion.palette.runeAccentHex),
+                            cornerLength = 6.dp,
+                            strokeWidth = 1.2.dp,
+                        )
                         .testTag("menu_regions_button"),
                 ) {
                     Icon(
@@ -369,7 +469,7 @@ fun MainMenuOverlay(
                     )
                     Spacer(modifier = Modifier.size(8.dp))
                     Text(
-                        text = "${strings.regionsButton} ($clearedRegionsCount/${RegionCatalog.regions.size}) • ${selectedRegion.displayName(strings.language)}",
+                        text = "${strings.regionsButton} ($clearedRegionsCount/$totalRegionsCount) • ${selectedRegion.displayName(strings.language)}",
                         style = MaterialTheme.typography.labelLarge,
                         color = Color(selectedRegion.palette.runeAccentHex),
                         maxLines = 1,
@@ -383,11 +483,19 @@ fun MainMenuOverlay(
                 val activeClassSprite = atlas.heroSprites(state.selectedClassId).idle
                 OutlinedButton(
                     onClick = onOpenClasses,
-                    shape = RoundedCornerShape(6.dp),
+                    shape = RoundedCornerShape(4.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = CharcoalStone.copy(alpha = 0.86f),
+                    ),
                     border = BorderStroke(1.5.dp, activeClassAccent.copy(alpha = 0.9f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
+                        .turkicCornerTicks(
+                            color = activeClassAccent,
+                            cornerLength = 6.dp,
+                            strokeWidth = 1.2.dp,
+                        )
                         .testTag("menu_classes_button"),
                 ) {
                     androidx.compose.foundation.Canvas(modifier = Modifier.size(22.dp)) {
@@ -408,7 +516,6 @@ fun MainMenuOverlay(
                     )
                 }
 
-                val isTrMenu = strings.language == AppLanguage.TR
                 val unclaimedAchievementsCount = remember(state.meta, state.completedRegionIds) {
                     com.example.ergenekon.meta.MetaProgressionEngine
                         .evaluateAchievements(state.meta, state.completedRegionIds)
@@ -416,11 +523,19 @@ fun MainMenuOverlay(
                 }
                 OutlinedButton(
                     onClick = onOpenHallOfAncestors,
-                    shape = RoundedCornerShape(6.dp),
-                    border = BorderStroke(1.5.dp, AntiqueGold.copy(alpha = 0.85f)),
+                    shape = RoundedCornerShape(4.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = CharcoalStone.copy(alpha = 0.86f),
+                    ),
+                    border = BorderStroke(1.5.dp, AntiqueGold.copy(alpha = 0.88f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
+                        .turkicCornerTicks(
+                            color = AntiqueGold,
+                            cornerLength = 6.dp,
+                            strokeWidth = 1.2.dp,
+                        )
                         .testTag("menu_hall_button"),
                 ) {
                     Icon(
@@ -462,11 +577,19 @@ fun MainMenuOverlay(
                 ) {
                     OutlinedButton(
                         onClick = onOpenTrials,
-                        shape = RoundedCornerShape(6.dp),
+                        shape = RoundedCornerShape(4.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = CharcoalStone.copy(alpha = 0.94f),
+                        ),
                         border = BorderStroke(1.3.dp, Color(0xFFA855F7).copy(alpha = 0.85f)),
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
+                            .turkicCornerTicks(
+                                color = Color(0xFFD8B4FE).copy(alpha = 0.72f),
+                                cornerLength = 6.dp,
+                                strokeWidth = 1.2.dp,
+                            )
                             .testTag("menu_trials_button"),
                     ) {
                         Icon(
@@ -488,11 +611,19 @@ fun MainMenuOverlay(
                     val endlessAccent = if (state.isEndlessUnlocked) Color(0xFF38BDF8) else MutedSteel
                     OutlinedButton(
                         onClick = onOpenEndless,
-                        shape = RoundedCornerShape(6.dp),
+                        shape = RoundedCornerShape(4.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = CharcoalStone.copy(alpha = 0.94f),
+                        ),
                         border = BorderStroke(1.3.dp, endlessAccent.copy(alpha = if (state.isEndlessUnlocked) 0.9f else 0.55f)),
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
+                            .turkicCornerTicks(
+                                color = endlessAccent.copy(alpha = if (state.isEndlessUnlocked) 0.75f else 0.4f),
+                                cornerLength = 6.dp,
+                                strokeWidth = 1.2.dp,
+                            )
                             .testTag("menu_endless_button"),
                     ) {
                         Icon(
@@ -514,10 +645,16 @@ fun MainMenuOverlay(
 
                 // Hero badge + Controls hint
                 Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = MidnightStone.copy(alpha = 0.80f),
-                    border = BorderStroke(1.dp, BronzeBorder.copy(alpha = 0.7f)),
-                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(4.dp),
+                    color = CharcoalStone.copy(alpha = 0.92f),
+                    border = BorderStroke(1.dp, BronzeBorder.copy(alpha = 0.8f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .turkicCornerTicks(
+                            color = GildedRim.copy(alpha = 0.55f),
+                            cornerLength = 6.dp,
+                            strokeWidth = 1.1.dp,
+                        ),
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -702,18 +839,18 @@ private fun UpgradeCard(
         option.type == UpgradeType.PASSIVE_UPGRADE -> accent.copy(alpha = 0.85f)
         else -> if (option.isCoreStat) AntiqueGold else TurquoiseGlow
     }
-    val cardBg = if (display.isRecommended) {
-        ElevatedStone.copy(alpha = 0.98f)
-    } else {
-        SlateBlue.copy(alpha = 0.96f)
-    }
 
     Surface(
-        shape = RoundedCornerShape(8.dp),
-        color = cardBg,
+        shape = RoundedCornerShape(6.dp),
+        color = if (display.isRecommended) CarvedIron.copy(alpha = 0.98f) else CharcoalStone.copy(alpha = 0.96f),
         border = BorderStroke(if (display.isRecommended) 2.dp else 1.5.dp, borderColor),
         modifier = modifier
             .fillMaxWidth()
+            .turkicCornerTicks(
+                color = if (display.isRecommended) AntiqueGold else borderColor.copy(alpha = 0.85f),
+                cornerLength = 7.dp,
+                strokeWidth = 1.3.dp,
+            )
             .clickable(onClick = onClick),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -909,12 +1046,16 @@ fun ChestRewardOverlay(
         contentAlignment = Alignment.Center,
     ) {
         Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = MidnightStone.copy(alpha = 0.98f),
+            shape = RoundedCornerShape(8.dp),
+            color = CharcoalStone.copy(alpha = 0.98f),
             border = BorderStroke(if (display.isEvolution) 2.5.dp else 1.5.dp, accent),
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 420.dp)
+                .turkicCornerTicks(
+                    color = if (display.isEvolution) AntiqueGold else accent,
+                    cornerLength = 10.dp,
+                )
                 .graphicsLayer {
                     scaleX = scaleAnim.value
                     scaleY = scaleAnim.value
@@ -1064,12 +1205,13 @@ fun PauseOverlay(
         contentAlignment = Alignment.Center,
     ) {
         Surface(
-            shape = RoundedCornerShape(10.dp),
-            color = MidnightStone.copy(alpha = 0.96f),
+            shape = RoundedCornerShape(8.dp),
+            color = CharcoalStone.copy(alpha = 0.97f),
             border = BorderStroke(1.5.dp, BronzeBorder),
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 360.dp),
+                .widthIn(max = 360.dp)
+                .turkicCornerTicks(color = GildedRim, cornerLength = 9.dp),
         ) {
             Column(
                 modifier = Modifier
@@ -1285,12 +1427,13 @@ fun GameOverOverlay(
         contentAlignment = Alignment.Center,
     ) {
         Surface(
-            shape = RoundedCornerShape(10.dp),
-            color = MidnightStone.copy(alpha = 0.97f),
+            shape = RoundedCornerShape(8.dp),
+            color = CharcoalStone.copy(alpha = 0.97f),
             border = BorderStroke(1.5.dp, CrimsonHealth.copy(alpha = 0.85f)),
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 390.dp),
+                .widthIn(max = 390.dp)
+                .turkicCornerTicks(color = CrimsonHealth.copy(alpha = 0.9f), cornerLength = 9.dp),
         ) {
             Column(
                 modifier = Modifier
@@ -1493,12 +1636,13 @@ fun StageClearOverlay(
         contentAlignment = Alignment.Center,
     ) {
         Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = MidnightStone.copy(alpha = 0.98f),
+            shape = RoundedCornerShape(8.dp),
+            color = CharcoalStone.copy(alpha = 0.98f),
             border = BorderStroke(2.dp, AntiqueGold),
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = if (isFinalRegion) 460.dp else 420.dp)
+                .turkicCornerTicks(color = AntiqueGold, cornerLength = 10.dp)
                 .testTag(
                     when {
                         isMasteryTrialVictory -> "mastery_trial_victory_overlay"

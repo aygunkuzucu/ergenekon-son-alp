@@ -55,11 +55,12 @@ fun RunSummaryCard(
     val accent = if (summary.isVictory) AntiqueGold else TurquoiseGlow
 
     Surface(
-        shape = RoundedCornerShape(8.dp),
-        color = ElevatedStone.copy(alpha = 0.88f),
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.72f)),
+        shape = RoundedCornerShape(6.dp),
+        color = com.example.ui.theme.CharcoalStone.copy(alpha = 0.94f),
+        border = BorderStroke(1.2.dp, accent.copy(alpha = 0.78f)),
         modifier = modifier
             .fillMaxWidth()
+            .turkicCornerTicks(color = accent.copy(alpha = 0.85f), cornerLength = 7.dp, strokeWidth = 1.2.dp)
             .testTag("run_summary_card"),
     ) {
         Column(

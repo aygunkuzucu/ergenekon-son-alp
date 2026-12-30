@@ -84,9 +84,9 @@ fun TrialsOverlay(
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    0f to AbyssNight.copy(alpha = 0.96f),
-                    0.5f to Color(0xFF14111F).copy(alpha = 0.98f),
-                    1f to AbyssNight.copy(alpha = 0.98f),
+                    0f to com.example.ui.theme.ObsidianVoid.copy(alpha = 0.97f),
+                    0.5f to com.example.ui.theme.CharcoalStone.copy(alpha = 0.99f),
+                    1f to com.example.ui.theme.ObsidianVoid.copy(alpha = 0.99f),
                 ),
             )
             .windowInsetsPadding(WindowInsets.safeDrawing)
@@ -112,10 +112,12 @@ fun TrialsOverlay(
                     modifier = Modifier.weight(1f),
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = ElevatedStone,
+                        shape = RoundedCornerShape(6.dp),
+                        color = com.example.ui.theme.CarvedIron,
                         border = BorderStroke(1.5.dp, Color(0xFFA855F7)),
-                        modifier = Modifier.size(44.dp),
+                        modifier = Modifier
+                            .size(44.dp)
+                            .turkicCornerTicks(color = Color(0xFFD8B4FE), cornerLength = 5.dp, strokeWidth = 1.dp, rivetSize = 1.5.dp),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(

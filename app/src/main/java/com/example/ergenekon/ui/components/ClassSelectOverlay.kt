@@ -83,8 +83,12 @@ import com.example.ergenekon.renderer.PixelSpriteAtlas
 import com.example.ui.theme.AbyssNight
 import com.example.ui.theme.AntiqueGold
 import com.example.ui.theme.BronzeBorder
+import com.example.ui.theme.CarvedIron
+import com.example.ui.theme.CharcoalStone
 import com.example.ui.theme.ElevatedStone
+import com.example.ui.theme.GildedRim
 import com.example.ui.theme.MutedSteel
+import com.example.ui.theme.ObsidianVoid
 import com.example.ui.theme.ParchmentWhite
 
 @Composable
@@ -113,7 +117,7 @@ fun ClassSelectOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(AbyssNight.copy(alpha = 0.94f))
+            .background(ObsidianVoid.copy(alpha = 0.96f))
             .clickable(enabled = false) {}
             .windowInsetsPadding(WindowInsets.safeDrawing),
         contentAlignment = Alignment.Center,
@@ -191,7 +195,12 @@ fun ClassSelectOverlay(
                 )
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(8.dp))
+            TamgaDivider(
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+                lineWidth = 52.dp,
+            )
+            Spacer(modifier = Modifier.height(10.dp))
 
             when (activeTab) {
                 0 -> {
@@ -333,18 +342,31 @@ private fun HeroClassCard(
     }
 
     Surface(
-        shape = RoundedCornerShape(8.dp),
-        color = ElevatedStone.copy(alpha = if (isUnlocked) 0.94f else 0.72f),
+        shape = RoundedCornerShape(6.dp),
+        color = if (isSelected) {
+            CarvedIron.copy(alpha = 0.98f)
+        } else {
+            CharcoalStone.copy(alpha = if (isUnlocked) 0.96f else 0.78f)
+        },
         border = BorderStroke(
-            width = if (isSelected) 2.dp else 1.dp,
+            width = if (isSelected) 2.dp else 1.2.dp,
             color = when {
                 isSelected -> accent
-                isUnlocked -> BronzeBorder.copy(alpha = 0.8f)
+                isUnlocked -> BronzeBorder.copy(alpha = 0.85f)
                 else -> MutedSteel.copy(alpha = 0.45f)
             },
         ),
         modifier = Modifier
             .fillMaxWidth()
+            .turkicCornerTicks(
+                color = when {
+                    isSelected -> accent
+                    isUnlocked -> GildedRim.copy(alpha = 0.65f)
+                    else -> MutedSteel.copy(alpha = 0.35f)
+                },
+                cornerLength = 8.dp,
+                strokeWidth = 1.4.dp,
+            )
             .testTag("class_card_${def.id.name.lowercase()}"),
     ) {
         Column(modifier = Modifier.padding(14.dp)) {

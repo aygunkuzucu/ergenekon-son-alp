@@ -27,3 +27,13 @@ val EmberOrange = Color(0xFFF97316)
 val ParchmentWhite = Color(0xFFF1F5F9)
 val MutedSteel = Color(0xFF94A3B8)
 val DimSlate = Color(0xFF64748B)
+
+// Phase 23: Obsidian, charcoal, carved bronze & ancient Turkic metal surface tokens
+val ObsidianVoid = Color(0xFF04070B)
+val CharcoalStone = Color(0xFF0C1118)
+val CarvedIron = Color(0xFF161E29)
+val AgedBronze = Color(0xFF8C6239)
+val DarkBronzeTrim = Color(0xFF4A331C)
+val GildedRim = Color(0xFFD4A24C)
+val TurquoiseMuted = Color(0xFF1D8F9E)
+val BossBloodDark = Color(0xFF280812)
