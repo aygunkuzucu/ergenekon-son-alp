@@ -60,6 +60,8 @@ fun VirtualJoystick(
     onDirectionChanged: (x: Float, y: Float) -> Unit,
     modifier: Modifier = Modifier,
     joystickSize: Dp = 136.dp,
+    opacity: Float = 1f,
+    highlighted: Boolean = false,
 ) {
     val strings = LocalGameStrings.current
     val latestCallback by rememberUpdatedState(onDirectionChanged)
@@ -123,9 +125,20 @@ fun VirtualJoystick(
             },
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
+            val userAlpha = if (opacity.isFinite()) opacity.coerceIn(0.35f, 1f) else 1f
             val center = Offset(size.width * 0.5f, size.height * 0.5f)
             val outerR = size.width * 0.44f
-            val baseAlpha = if (isDragging) 0.56f else 0.32f
+            val baseAlpha = (if (isDragging) 0.56f else 0.32f) * userAlpha
+
+            // Subtle contextual tutorial highlight ring
+            if (highlighted) {
+                drawCircle(
+                    color = Color(0xFFD9AE5F).copy(alpha = 0.85f),
+                    radius = size.width * 0.49f,
+                    center = center,
+                    style = Stroke(width = 2.5.dp.toPx()),
+                )
+            }
 
             // Outer translucent obsidian ring
             drawCircle(
@@ -135,14 +148,14 @@ fun VirtualJoystick(
             )
             // Subtle inner dead-zone guide ring for clear neutral feedback
             drawCircle(
-                color = Color(0xFF94A3B8).copy(alpha = if (isDragging) 0.28f else 0.14f),
+                color = Color(0xFF94A3B8).copy(alpha = (if (isDragging) 0.28f else 0.14f) * userAlpha),
                 radius = size.width * 0.34f * JOYSTICK_DEAD_ZONE + 6.dp.toPx(),
                 center = center,
                 style = Stroke(width = 1.dp.toPx()),
             )
             // Hammered bronze rim
             drawCircle(
-                color = Color(0xFFB47B38).copy(alpha = if (isDragging) 0.92f else 0.58f),
+                color = Color(0xFFB47B38).copy(alpha = (if (isDragging) 0.92f else 0.58f) * userAlpha),
                 radius = outerR,
                 center = center,
                 style = Stroke(width = 3.dp.toPx()),
@@ -150,7 +163,7 @@ fun VirtualJoystick(
             // Subtle compass ticks
             val tickLen = 7.dp.toPx()
             val innerTick = outerR - tickLen - 4.dp.toPx()
-            val tickColor = Color(0xFF22D3EE).copy(alpha = if (isDragging) 0.78f else 0.36f)
+            val tickColor = Color(0xFF22D3EE).copy(alpha = (if (isDragging) 0.78f else 0.36f) * userAlpha)
             drawLine(tickColor, Offset(center.x, center.y - outerR + 4.dp.toPx()), Offset(center.x, center.y - innerTick), 2.dp.toPx())
             drawLine(tickColor, Offset(center.x, center.y + outerR - 4.dp.toPx()), Offset(center.x, center.y + innerTick), 2.dp.toPx())
             drawLine(tickColor, Offset(center.x - outerR + 4.dp.toPx(), center.y), Offset(center.x - innerTick, center.y), 2.dp.toPx())
@@ -160,7 +173,7 @@ fun VirtualJoystick(
             val knobPos = center + knobOffset
             if (isDragging && (knobOffset.x != 0f || knobOffset.y != 0f)) {
                 drawLine(
-                    color = Color(0xFF22D3EE).copy(alpha = 0.45f),
+                    color = Color(0xFF22D3EE).copy(alpha = 0.45f * userAlpha),
                     start = center,
                     end = knobPos,
                     strokeWidth = 2.5.dp.toPx(),
@@ -168,18 +181,18 @@ fun VirtualJoystick(
             }
             val knobR = size.width * 0.17f
             drawCircle(
-                color = Color(0xFF0E293C).copy(alpha = if (isDragging) 0.96f else 0.80f),
+                color = Color(0xFF0E293C).copy(alpha = (if (isDragging) 0.96f else 0.80f) * userAlpha),
                 radius = knobR,
                 center = knobPos,
             )
             drawCircle(
-                color = Color(0xFF22D3EE).copy(alpha = if (isDragging) 1f else 0.72f),
+                color = Color(0xFF22D3EE).copy(alpha = (if (isDragging) 1f else 0.72f) * userAlpha),
                 radius = knobR,
                 center = knobPos,
                 style = Stroke(width = 2.5.dp.toPx()),
             )
             drawCircle(
-                color = Color(0xFFF2C94C).copy(alpha = if (isDragging) 0.96f else 0.58f),
+                color = Color(0xFFF2C94C).copy(alpha = (if (isDragging) 0.96f else 0.58f) * userAlpha),
                 radius = knobR * 0.36f,
                 center = knobPos,
             )

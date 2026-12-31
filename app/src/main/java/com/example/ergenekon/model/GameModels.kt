@@ -196,6 +196,9 @@ data class SaveRecord(
     val masteryTrialBestTimes: Map<String, Int> = emptyMap(),
     val selectedLegendaryMods: Map<HeroClassId, LegendarySkillModId> = emptyMap(),
     val processedClassTokens: List<String> = emptyList(),
+    // Phase 25: First-run tutorial completion & control customization persistence
+    val tutorialCompleted: Boolean = false,
+    val controlPreferences: ControlPreferences = ControlPreferences.DEFAULT,
 )
 
 @Immutable
@@ -309,6 +312,10 @@ data class GameUiState(
     val selectedLegendaryMods: Map<HeroClassId, LegendarySkillModId> = emptyMap(),
     val activeMasteryTrialProgress: MasteryTrialProgressSnapshot? = null,
     val masteryTrialResult: MasteryTrialResultSnapshot? = null,
+    // Phase 25: Onboarding tutorial & control customization runtime state
+    val tutorialCompleted: Boolean = false,
+    val tutorialState: TutorialStateSnapshot = TutorialStateSnapshot(),
+    val controlPreferences: ControlPreferences = ControlPreferences.DEFAULT,
 )
 
 data class ArenaBrazier(

@@ -39,7 +39,10 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.example.BuildConfig
 import com.example.ergenekon.i18n.GameStrings
 import com.example.ergenekon.i18n.LocalGameStrings
+import com.example.ergenekon.model.ControlSide
 import com.example.ergenekon.model.GamePhase
+import com.example.ergenekon.model.TutorialHighlightTarget
+import com.example.ergenekon.model.resolveControlLayout
 import com.example.ergenekon.renderer.GameCanvas
 import com.example.ergenekon.renderer.EnvironmentAtlas
 import com.example.ergenekon.renderer.PixelSpriteAtlas
@@ -57,8 +60,10 @@ import com.example.ergenekon.ui.components.LevelUpOverlay
 import com.example.ergenekon.ui.components.MainMenuOverlay
 import com.example.ergenekon.ui.components.PauseOverlay
 import com.example.ergenekon.ui.components.RegionSelectOverlay
+import com.example.ergenekon.ui.components.SettingsOverlay
 import com.example.ergenekon.ui.components.StageClearOverlay
 import com.example.ergenekon.ui.components.TrialsOverlay
+import com.example.ergenekon.ui.components.TutorialCard
 import com.example.ergenekon.ui.components.VirtualJoystick
 import com.example.ergenekon.viewmodel.GameViewModel
 
@@ -78,6 +83,7 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
     var showTrialsOverlay by rememberSaveable { mutableStateOf(false) }
     var showEndlessOverlay by rememberSaveable { mutableStateOf(false) }
     var showClassSelectOverlay by rememberSaveable { mutableStateOf(false) }
+    var showSettingsOverlay by rememberSaveable { mutableStateOf(false) }
     var frameTick by remember { mutableLongStateOf(0L) }
     val currentPhase by rememberUpdatedState(state.phase)
     val focusRequester = remember { FocusRequester() }
@@ -109,9 +115,11 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
             showHallOverlay ||
             showTrialsOverlay ||
             showEndlessOverlay ||
-            showClassSelectOverlay,
+            showClassSelectOverlay ||
+            showSettingsOverlay,
     ) {
         when {
+            showSettingsOverlay -> showSettingsOverlay = false
             showGearOverlay -> showGearOverlay = false
             showBestiaryOverlay -> showBestiaryOverlay = false
             showRegionsOverlay -> showRegionsOverlay = false
@@ -152,6 +160,7 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
         showTrialsOverlay = false
         showEndlessOverlay = false
         showClassSelectOverlay = false
+        showSettingsOverlay = false
     }
 
     // Clear stale input, auto-close incompatible sub-overlays, and request focus on PLAYING
@@ -167,6 +176,9 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
                 showTrialsOverlay = false
                 showEndlessOverlay = false
                 showClassSelectOverlay = false
+                if (state.phase != GamePhase.PAUSED) {
+                    showSettingsOverlay = false
+                }
                 if (state.phase != GamePhase.STAGE_CLEAR && state.phase != GamePhase.GAME_OVER) {
                     showHallOverlay = false
                 }
@@ -285,6 +297,10 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
                         closeAllSubOverlays()
                         showClassSelectOverlay = true
                     },
+                    onOpenSettings = {
+                        closeAllSubOverlays()
+                        showSettingsOverlay = true
+                    },
                 )
                 if (showGearOverlay) {
                     HeroGearOverlay(
@@ -384,24 +400,39 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
                         onClose = { showClassSelectOverlay = false },
                     )
                 }
+                if (showSettingsOverlay) {
+                    SettingsOverlay(
+                        state = state,
+                        onClose = { showSettingsOverlay = false },
+                        onLanguageSelect = { viewModel.setLanguage(it) },
+                        onSoundToggle = { viewModel.toggleSound() },
+                        onJoystickSizeChange = { viewModel.setJoystickSize(it) },
+                        onJoystickOpacityChange = { viewModel.setJoystickOpacity(it) },
+                        onJoystickSideChange = { viewModel.setJoystickSide(it) },
+                        onSkillSideChange = { viewModel.setSkillButtonSide(it) },
+                        onResetControls = { viewModel.resetControlPreferences() },
+                        onReplayTutorial = { viewModel.replayTutorial() },
+                    )
+                }
             }
 
             GamePhase.PLAYING -> {
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                    val isCompactWidth = maxWidth < 360.dp
-                    val isWideWidth = maxWidth >= 600.dp
-                    val joystickSize = when {
-                        isCompactWidth -> 120.dp
-                        isWideWidth -> 148.dp
-                        else -> 136.dp
+                    val layout = resolveControlLayout(
+                        viewportWidthDp = maxWidth.value,
+                        preferences = state.controlPreferences,
+                    )
+                    val joyAlign = if (layout.joystickSide == ControlSide.LEFT) {
+                        Alignment.BottomStart
+                    } else {
+                        Alignment.BottomEnd
                     }
-                    val skillSize = when {
-                        isCompactWidth -> 60.dp
-                        isWideWidth -> 74.dp
-                        else -> 68.dp
+                    val skillAlign = if (layout.skillButtonSide == ControlSide.LEFT) {
+                        Alignment.BottomStart
+                    } else {
+                        Alignment.BottomEnd
                     }
-                    val sidePad = if (isCompactWidth) 12.dp else 18.dp
-                    val bottomPad = if (isCompactWidth) 14.dp else 18.dp
+                    val highlightTarget = state.tutorialState.highlightTarget
 
                     GameHud(
                         state = state,
@@ -410,27 +441,55 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
                         modifier = Modifier.align(Alignment.TopCenter),
                     )
 
+                    if (state.tutorialState.active) {
+                        TutorialCard(
+                            tutorialState = state.tutorialState,
+                            onContinue = { viewModel.advanceTutorial() },
+                            onSkip = { viewModel.skipTutorial() },
+                            onClose = { viewModel.dismissTutorial() },
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .windowInsetsPadding(WindowInsets.safeDrawing)
+                                .padding(
+                                    start = 12.dp,
+                                    end = 12.dp,
+                                    top = if (state.bossActive) 168.dp else 118.dp,
+                                ),
+                        )
+                    }
+
                     VirtualJoystick(
                         onDirectionChanged = { x, y ->
                             joystickX = x
                             joystickY = y
                             pushCombinedMovement()
                         },
-                        joystickSize = joystickSize,
+                        joystickSize = layout.joystickSizeDp.dp,
+                        opacity = state.controlPreferences.joystickOpacity,
+                        highlighted = highlightTarget == TutorialHighlightTarget.JOYSTICK,
                         modifier = Modifier
-                            .align(Alignment.BottomStart)
+                            .align(joyAlign)
                             .windowInsetsPadding(WindowInsets.safeDrawing)
-                            .padding(start = sidePad, bottom = bottomPad),
+                            .padding(
+                                start = if (layout.joystickSide == ControlSide.LEFT) layout.sidePadDp.dp else 0.dp,
+                                end = if (layout.joystickSide == ControlSide.RIGHT) layout.sidePadDp.dp else 0.dp,
+                                bottom = layout.joystickBottomOffsetDp.dp,
+                            ),
                     )
 
                     ActiveSkillButton(
                         hud = state.classSkillHud,
                         onActivate = { viewModel.activateClassSkill() },
-                        buttonSize = skillSize,
+                        buttonSize = layout.skillSizeDp.dp,
+                        highlighted = highlightTarget == TutorialHighlightTarget.SKILL_BUTTON,
                         modifier = Modifier
-                            .align(Alignment.BottomEnd)
+                            .align(skillAlign)
                             .windowInsetsPadding(WindowInsets.safeDrawing)
-                            .padding(end = sidePad + 4.dp, bottom = bottomPad + 4.dp),
+                            .padding(
+                                start = if (layout.skillButtonSide == ControlSide.LEFT) (layout.sidePadDp + 4f).dp else 0.dp,
+                                end = if (layout.skillButtonSide == ControlSide.RIGHT) (layout.sidePadDp + 4f).dp else 0.dp,
+                                bottom = layout.skillBottomOffsetDp.dp,
+                            ),
                     )
                 }
             }
@@ -524,12 +583,30 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
                     onMainMenu = { viewModel.returnToMenu() },
                     onSoundToggle = { viewModel.toggleSound() },
                     onLanguageSelect = { viewModel.setLanguage(it) },
+                    onOpenSettings = { showSettingsOverlay = true },
                     debugDiagnosticsProvider = if (BuildConfig.DEBUG) {
                         { viewModel.getRuntimeDiagnosticsSnapshot().toCompactReport() }
                     } else {
                         null
                     },
                 )
+                if (showSettingsOverlay) {
+                    SettingsOverlay(
+                        state = state,
+                        onClose = { showSettingsOverlay = false },
+                        onLanguageSelect = { viewModel.setLanguage(it) },
+                        onSoundToggle = { viewModel.toggleSound() },
+                        onJoystickSizeChange = { viewModel.setJoystickSize(it) },
+                        onJoystickOpacityChange = { viewModel.setJoystickOpacity(it) },
+                        onJoystickSideChange = { viewModel.setJoystickSide(it) },
+                        onSkillSideChange = { viewModel.setSkillButtonSide(it) },
+                        onResetControls = { viewModel.resetControlPreferences() },
+                        onReplayTutorial = {
+                            showSettingsOverlay = false
+                            viewModel.replayTutorial()
+                        },
+                    )
+                }
             }
 
             GamePhase.GAME_OVER -> {

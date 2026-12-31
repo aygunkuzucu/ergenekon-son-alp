@@ -55,6 +55,7 @@ import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.MonetizationOn
 import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.outlined.Radar
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Whatshot
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -136,6 +137,7 @@ fun MainMenuOverlay(
     onOpenTrials: () -> Unit = {},
     onOpenEndless: () -> Unit = {},
     onOpenClasses: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
 ) {
     val strings = LocalGameStrings.current
     val previewPainter = if (LocalInspectionMode.current) {
@@ -261,6 +263,29 @@ fun MainMenuOverlay(
                         onClick = onSoundToggle,
                         modifier = Modifier.testTag("menu_sound_button"),
                     )
+
+                    val settingsStrings = remember(strings.language) {
+                        com.example.ergenekon.i18n.OnboardingStrings.forLanguage(strings.language)
+                    }
+                    Surface(
+                        onClick = onOpenSettings,
+                        shape = RoundedCornerShape(4.dp),
+                        color = CharcoalStone.copy(alpha = 0.90f),
+                        border = BorderStroke(1.2.dp, AgedBronze),
+                        modifier = Modifier
+                            .size(48.dp)
+                            .turkicCornerTicks(color = GildedRim, cornerLength = 5.dp, strokeWidth = 1.dp, rivetSize = 1.5.dp)
+                            .testTag("menu_settings_button"),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Outlined.Settings,
+                                contentDescription = settingsStrings.settingsButtonCd,
+                                tint = AntiqueGold,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    }
                 }
             }
 
@@ -1183,6 +1208,7 @@ fun PauseOverlay(
     onMainMenu: () -> Unit,
     onSoundToggle: () -> Unit,
     onLanguageSelect: (AppLanguage) -> Unit = {},
+    onOpenSettings: () -> Unit = {},
     debugDiagnosticsProvider: (() -> String)? = null,
 ) {
     val strings = LocalGameStrings.current
@@ -1310,6 +1336,38 @@ fun PauseOverlay(
                     selected = state.language,
                     onSelect = onLanguageSelect,
                 )
+
+                val pauseOnboardingStrings = remember(strings.language) {
+                    com.example.ergenekon.i18n.OnboardingStrings.forLanguage(strings.language)
+                }
+                OutlinedButton(
+                    onClick = onOpenSettings,
+                    shape = RoundedCornerShape(6.dp),
+                    border = BorderStroke(1.dp, AgedBronze),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = CarvedIron.copy(alpha = 0.72f),
+                        contentColor = AntiqueGold,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("pause_settings_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Settings,
+                        contentDescription = null,
+                        tint = AntiqueGold,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.size(8.dp))
+                    Text(
+                        text = pauseOnboardingStrings.settingsButtonLabel,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = AntiqueGold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
 
                 Spacer(modifier = Modifier.height(2.dp))
 

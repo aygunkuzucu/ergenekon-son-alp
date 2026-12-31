@@ -70,6 +70,7 @@ import com.example.ergenekon.model.GameUiState
 import com.example.ergenekon.model.MapChestLootSnapshot
 import com.example.ergenekon.model.PassiveBadgeSnapshot
 import com.example.ergenekon.model.StageCatalog
+import com.example.ergenekon.model.TutorialHighlightTarget
 import com.example.ergenekon.model.WeaponBadgeSnapshot
 import com.example.ui.theme.AbyssNight
 import com.example.ui.theme.AntiqueGold
@@ -164,7 +165,11 @@ fun GameHud(
                     .heightIn(min = 16.dp)
                     .clip(RoundedCornerShape(2.dp))
                     .background(ObsidianVoid.copy(alpha = 0.92f))
-                    .border(1.dp, BronzeBorder, RoundedCornerShape(2.dp))
+                    .border(
+                        width = if (state.tutorialState.highlightTarget == TutorialHighlightTarget.XP_BAR) 2.dp else 1.dp,
+                        color = if (state.tutorialState.highlightTarget == TutorialHighlightTarget.XP_BAR) GildedRim else BronzeBorder,
+                        shape = RoundedCornerShape(2.dp),
+                    )
                     .drawBehind {
                         val fillW = size.width * animatedXp.coerceIn(0f, 1f)
                         if (fillW > 0.5f) {
@@ -467,7 +472,10 @@ fun GameHud(
             Surface(
                 shape = RoundedCornerShape(4.dp),
                 color = ObsidianVoid.copy(alpha = 0.96f),
-                border = BorderStroke(1.8.dp, if (state.bossRecovering) AntiqueGold else Color(0xFFE11D48)),
+                border = BorderStroke(
+                    if (state.tutorialState.highlightTarget == TutorialHighlightTarget.BOSS_BAR) 2.5.dp else 1.8.dp,
+                    if (state.tutorialState.highlightTarget == TutorialHighlightTarget.BOSS_BAR || state.bossRecovering) AntiqueGold else Color(0xFFE11D48),
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .turkicCornerTicks(

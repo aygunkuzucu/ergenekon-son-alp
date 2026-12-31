@@ -29,14 +29,19 @@ import com.example.ergenekon.meta.TalentId
 import com.example.ergenekon.model.AppLanguage
 import com.example.ergenekon.model.BestiaryStats
 import com.example.ergenekon.model.ChestRewardSnapshot
+import com.example.ergenekon.model.ControlPreferences
+import com.example.ergenekon.model.ControlSide
 import com.example.ergenekon.model.EquippedGear
 import com.example.ergenekon.model.GamePhase
 import com.example.ergenekon.model.GameUiState
 import com.example.ergenekon.model.GearCatalog
 import com.example.ergenekon.model.GearItemDef
 import com.example.ergenekon.model.GearSlot
+import com.example.ergenekon.model.JoystickSizePreset
 import com.example.ergenekon.model.RegionCatalog
 import com.example.ergenekon.model.RegionId
+import com.example.ergenekon.model.TutorialStateSnapshot
+import com.example.ergenekon.model.TutorialStep
 import com.example.ergenekon.model.UpgradeOption
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -90,6 +95,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             claimedMasteryRewardIds = initialRecord.claimedMasteryRewardIds,
             masteryTrialBestTimes = initialRecord.masteryTrialBestTimes,
             selectedLegendaryMods = initialRecord.selectedLegendaryMods,
+            tutorialCompleted = initialRecord.tutorialCompleted,
+            tutorialState = TutorialStateSnapshot(completed = initialRecord.tutorialCompleted),
+            controlPreferences = initialRecord.controlPreferences,
         )
     )
     val uiState: StateFlow<GameUiState> = _uiState.asStateFlow()
@@ -241,6 +249,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                         saveRecord = updatedRecord,
                         meta = updatedRecord.meta,
                         gold = updatedRecord.gold,
+                        tutorialState = state.tutorialState.copy(active = false),
                         isNewBestTime = isNewBestTimeFlag,
                         isNewBestKills = isNewBestKillsFlag,
                         hp = 0f,
@@ -915,6 +924,21 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 lastRunMasteryXp = 0,
                 selectedClassId = activeClass,
                 classSkillHud = engine.classSkillHudSnapshot(),
+                tutorialState = if (!it.tutorialCompleted) {
+                    TutorialStateSnapshot(
+                        active = true,
+                        stepIndex = 0,
+                        isReplay = false,
+                        completed = false,
+                    )
+                } else {
+                    TutorialStateSnapshot(
+                        active = false,
+                        stepIndex = 0,
+                        isReplay = false,
+                        completed = true,
+                    )
+                },
             )
         }
         syncHudNow()
@@ -1309,6 +1333,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 activeMasteryTrialProgress = null,
                 masteryTrialResult = null,
                 isEndlessUnlocked = saveRepository.isEndlessUnlocked(it.saveRecord),
+                tutorialState = it.tutorialState.copy(active = false),
             )
         }
         syncHudNow()
@@ -1420,6 +1445,160 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 language = language,
                 saveRecord = it.saveRecord.copy(language = language),
+            )
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Phase 25: Contextual first-run tutorial controls
+    // -------------------------------------------------------------------------
+
+    fun advanceTutorial() {
+        val current = _uiState.value.tutorialState
+        if (!current.active) return
+        soundEngine.playButton()
+        if (current.isLastStep) {
+            completeTutorialInternal(isReplay = current.isReplay)
+        } else {
+            val nextIdx = (current.stepIndex + 1).coerceAtMost(TutorialStep.entries.lastIndex)
+            _uiState.update {
+                it.copy(tutorialState = current.copy(stepIndex = nextIdx, active = true))
+            }
+        }
+    }
+
+    fun skipTutorial() {
+        val current = _uiState.value.tutorialState
+        if (!current.active) return
+        soundEngine.playButton()
+        completeTutorialInternal(isReplay = current.isReplay)
+    }
+
+    fun dismissTutorial() {
+        val current = _uiState.value.tutorialState
+        if (!current.active) return
+        soundEngine.playButton()
+        completeTutorialInternal(isReplay = current.isReplay)
+    }
+
+    fun replayTutorial() {
+        val phase = _uiState.value.phase
+        soundEngine.playButton()
+        when (phase) {
+            GamePhase.MAIN_MENU -> {
+                startGame(_uiState.value.selectedRegionId)
+                _uiState.update {
+                    it.copy(
+                        tutorialState = TutorialStateSnapshot(
+                            active = true,
+                            stepIndex = 0,
+                            isReplay = true,
+                            completed = it.tutorialCompleted,
+                        ),
+                    )
+                }
+            }
+            GamePhase.PAUSED -> {
+                hudSyncAccumulator = 0f
+                engine.resume()
+                _uiState.update {
+                    it.copy(
+                        tutorialState = TutorialStateSnapshot(
+                            active = true,
+                            stepIndex = 0,
+                            isReplay = true,
+                            completed = it.tutorialCompleted,
+                        ),
+                    )
+                }
+                syncHudNow()
+            }
+            GamePhase.PLAYING -> {
+                _uiState.update {
+                    it.copy(
+                        tutorialState = TutorialStateSnapshot(
+                            active = true,
+                            stepIndex = 0,
+                            isReplay = true,
+                            completed = it.tutorialCompleted,
+                        ),
+                    )
+                }
+            }
+            else -> {
+                _uiState.update {
+                    it.copy(
+                        tutorialState = TutorialStateSnapshot(
+                            active = false,
+                            stepIndex = 0,
+                            isReplay = true,
+                            completed = it.tutorialCompleted,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    private fun completeTutorialInternal(isReplay: Boolean) {
+        if (!isReplay) {
+            saveRepository.markTutorialCompleted()
+        }
+        _uiState.update { state ->
+            val persistedDone = state.tutorialCompleted || !isReplay
+            state.copy(
+                tutorialCompleted = persistedDone,
+                tutorialState = TutorialStateSnapshot(
+                    active = false,
+                    stepIndex = 0,
+                    isReplay = false,
+                    completed = persistedDone,
+                ),
+                saveRecord = if (persistedDone) state.saveRecord.copy(tutorialCompleted = true) else state.saveRecord,
+            )
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Phase 25: Customizable touch control preferences
+    // -------------------------------------------------------------------------
+
+    fun updateControlPreferences(preferences: ControlPreferences) {
+        val saved = saveRepository.setControlPreferences(preferences)
+        _uiState.update {
+            it.copy(
+                controlPreferences = saved,
+                saveRecord = it.saveRecord.copy(controlPreferences = saved),
+            )
+        }
+    }
+
+    fun setJoystickSize(preset: JoystickSizePreset) {
+        soundEngine.playButton()
+        updateControlPreferences(_uiState.value.controlPreferences.copy(joystickSize = preset))
+    }
+
+    fun setJoystickOpacity(opacity: Float) {
+        updateControlPreferences(_uiState.value.controlPreferences.copy(joystickOpacity = opacity))
+    }
+
+    fun setJoystickSide(side: ControlSide) {
+        soundEngine.playButton()
+        updateControlPreferences(_uiState.value.controlPreferences.copy(joystickSide = side))
+    }
+
+    fun setSkillButtonSide(side: ControlSide) {
+        soundEngine.playButton()
+        updateControlPreferences(_uiState.value.controlPreferences.copy(skillButtonSide = side))
+    }
+
+    fun resetControlPreferences() {
+        soundEngine.playButton()
+        val defaults = saveRepository.resetControlPreferences()
+        _uiState.update {
+            it.copy(
+                controlPreferences = defaults,
+                saveRecord = it.saveRecord.copy(controlPreferences = defaults),
             )
         }
     }

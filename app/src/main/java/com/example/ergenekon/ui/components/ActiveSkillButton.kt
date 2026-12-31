@@ -47,6 +47,7 @@ fun ActiveSkillButton(
     onActivate: () -> Unit,
     modifier: Modifier = Modifier,
     buttonSize: Dp = 68.dp,
+    highlighted: Boolean = false,
 ) {
     val strings = LocalGameStrings.current
     val def = HeroClassCatalog.get(hud.classId)
@@ -89,8 +90,9 @@ fun ActiveSkillButton(
             shape = CircleShape,
             color = com.example.ui.theme.CharcoalStone.copy(alpha = if (isReady || isActive) 0.95f else 0.78f),
             border = BorderStroke(
-                width = if (isActive) 3.dp else if (isReady) 2.5.dp else 1.5.dp,
+                width = if (highlighted || isActive) 3.dp else if (isReady) 2.5.dp else 1.5.dp,
                 color = when {
+                    highlighted -> com.example.ui.theme.GildedRim
                     isActive -> Color.White
                     isReady -> accent
                     else -> com.example.ui.theme.AgedBronze.copy(alpha = 0.55f)

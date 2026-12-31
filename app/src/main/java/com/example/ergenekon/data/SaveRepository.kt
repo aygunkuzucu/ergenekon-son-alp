@@ -24,8 +24,11 @@ import com.example.ergenekon.meta.RelicId
 import com.example.ergenekon.meta.TalentId
 import com.example.ergenekon.model.AppLanguage
 import com.example.ergenekon.model.BestiaryStats
+import com.example.ergenekon.model.ControlPreferences
+import com.example.ergenekon.model.ControlSide
 import com.example.ergenekon.model.EquippedGear
 import com.example.ergenekon.model.GearCatalog
+import com.example.ergenekon.model.JoystickSizePreset
 import com.example.ergenekon.model.RegionCatalog
 import com.example.ergenekon.model.RegionId
 import com.example.ergenekon.model.SaveRecord
@@ -91,6 +94,7 @@ class SaveRepository(context: Context) {
                 putInt(KEY_BESTIARY_ALKARISI, updated.bestiaryStats.alkarisiKills)
                 putInt(KEY_BESTIARY_GULYABANI, updated.bestiaryStats.gulyabaniKills)
                 putInt(KEY_BESTIARY_ELITE, updated.bestiaryStats.eliteKills)
+                putBoolean(KEY_TUTORIAL_COMPLETED, updated.tutorialCompleted)
             }
         }
 
@@ -153,6 +157,43 @@ class SaveRepository(context: Context) {
             prefs.edit { putString(KEY_LANGUAGE, language.code) }
         }
     }
+
+    /**
+     * Exact-once tutorial completion persistence. Returns true only on the first completion write.
+     */
+    fun markTutorialCompleted(): Boolean = synchronized(lock) {
+        val prev = cachedRecord ?: readFromPrefsSafely()
+        if (prev.tutorialCompleted) return false
+        cachedRecord = prev.copy(tutorialCompleted = true)
+        runCatching {
+            prefs.edit { putBoolean(KEY_TUTORIAL_COMPLETED, true) }
+        }
+        return true
+    }
+
+    /**
+     * Saves sanitized touch control preferences without modifying any campaign, gold,
+     * mastery, achievement, or inventory keys.
+     */
+    fun setControlPreferences(preferences: ControlPreferences): ControlPreferences = synchronized(lock) {
+        val safe = preferences.sanitized()
+        val prev = cachedRecord ?: readFromPrefsSafely()
+        cachedRecord = prev.copy(controlPreferences = safe)
+        runCatching {
+            prefs.edit {
+                putString(KEY_CONTROL_JOYSTICK_SIZE, safe.joystickSize.code)
+                putFloat(KEY_CONTROL_JOYSTICK_OPACITY, safe.joystickOpacity)
+                putString(KEY_CONTROL_JOYSTICK_SIDE, safe.joystickSide.code)
+                putString(KEY_CONTROL_SKILL_SIDE, safe.skillButtonSide.code)
+            }
+        }
+        return safe
+    }
+
+    /**
+     * Restores default touch control layout without touching any progression or tutorial data.
+     */
+    fun resetControlPreferences(): ControlPreferences = setControlPreferences(ControlPreferences.DEFAULT)
 
     fun setEquippedGear(equipped: EquippedGear) = synchronized(lock) {
         val prev = cachedRecord ?: readFromPrefsSafely()
@@ -1169,11 +1210,43 @@ class SaveRepository(context: Context) {
         }
         val finalMetaWithPhase14 = finalMetaWithClasses.copy(unlockedRelicIds = reconciledPhase14Relics)
 
+        val totalRunsVal = readIntSafely(KEY_TOTAL_RUNS, defaultValue = 0, minValue = 0)
+        // Phase 25 migration: existing players (totalRuns > 0) without the explicit key
+        // default to tutorialCompleted = true so they are not interrupted by first-run onboarding.
+        val tutorialCompleted = if (prefs.contains(KEY_TUTORIAL_COMPLETED)) {
+            readBooleanSafely(KEY_TUTORIAL_COMPLETED, defaultValue = totalRunsVal > 0)
+        } else {
+            totalRunsVal > 0
+        }
+        val joySizeRaw = runCatching { prefs.getString(KEY_CONTROL_JOYSTICK_SIZE, null) }.getOrNull()
+        val joySideRaw = runCatching { prefs.getString(KEY_CONTROL_JOYSTICK_SIDE, null) }.getOrNull()
+        val skillSideRaw = runCatching { prefs.getString(KEY_CONTROL_SKILL_SIDE, null) }.getOrNull()
+        val joyOpacity = readFloatSafely(
+            KEY_CONTROL_JOYSTICK_OPACITY,
+            defaultValue = ControlPreferences.DEFAULT_JOYSTICK_OPACITY,
+            minValue = ControlPreferences.MIN_JOYSTICK_OPACITY,
+            maxValue = ControlPreferences.MAX_JOYSTICK_OPACITY,
+        )
+        val controlPrefs = ControlPreferences(
+            joystickSize = JoystickSizePreset.fromCode(joySizeRaw),
+            joystickOpacity = joyOpacity,
+            joystickSide = ControlSide.fromCode(joySideRaw),
+            skillButtonSide = if (skillSideRaw.isNullOrBlank()) {
+                ControlSide.RIGHT
+            } else {
+                when (skillSideRaw.trim().lowercase()) {
+                    ControlSide.LEFT.code -> ControlSide.LEFT
+                    ControlSide.RIGHT.code -> ControlSide.RIGHT
+                    else -> ControlSide.RIGHT
+                }
+            },
+        ).sanitized()
+
         return SaveRecord(
             bestTimeSeconds = readIntSafely(KEY_BEST_TIME, defaultValue = 0, minValue = 0),
             bestKills = readIntSafely(KEY_BEST_KILLS, defaultValue = 0, minValue = 0),
             highestLevel = readIntSafely(KEY_HIGHEST_LEVEL, defaultValue = 1, minValue = 1),
-            totalRuns = readIntSafely(KEY_TOTAL_RUNS, defaultValue = 0, minValue = 0),
+            totalRuns = totalRunsVal,
             soundEnabled = readBooleanSafely(KEY_SOUND_ENABLED, defaultValue = true),
             musicEnabled = readBooleanSafely(KEY_MUSIC_ENABLED, defaultValue = true),
             language = AppLanguage.fromCode(langRaw),
@@ -1199,6 +1272,8 @@ class SaveRepository(context: Context) {
             masteryTrialBestTimes = masteryTrialBestTimes,
             selectedLegendaryMods = selectedLegendaryMods,
             processedClassTokens = parsedTokens,
+            tutorialCompleted = tutorialCompleted,
+            controlPreferences = controlPrefs,
         )
     }
 
@@ -1437,6 +1512,30 @@ class SaveRepository(context: Context) {
         }
     }
 
+    private fun readFloatSafely(
+        key: String,
+        defaultValue: Float,
+        minValue: Float,
+        maxValue: Float,
+    ): Float {
+        return runCatching {
+            if (!prefs.contains(key)) return defaultValue
+            val raw = prefs.getFloat(key, defaultValue)
+            if (!raw.isFinite()) defaultValue else raw.coerceIn(minValue, maxValue)
+        }.getOrElse {
+            val recovered = runCatching {
+                prefs.getString(key, null)?.toFloatOrNull()
+            }.getOrNull()
+            val safe = if (recovered != null && recovered.isFinite()) {
+                recovered.coerceIn(minValue, maxValue)
+            } else {
+                defaultValue
+            }
+            runCatching { prefs.edit { putFloat(key, safe) } }
+            safe
+        }
+    }
+
     private fun safeAddNonNegative(a: Int, b: Int): Int {
         val sum = a.toLong().coerceAtLeast(0L) + b.toLong().coerceAtLeast(0L)
         return sum.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
@@ -1603,5 +1702,11 @@ class SaveRepository(context: Context) {
         internal const val KEY_PROCESSED_CLASS_TOKENS = "phase14_processed_class_tokens"
         internal const val MAX_PROCESSED_CLASS_TOKENS = 256
         private const val TOKEN_SEPARATOR = "|"
+        // Phase 25: First-run tutorial & control customization keys
+        internal const val KEY_TUTORIAL_COMPLETED = "phase25_tutorial_completed"
+        internal const val KEY_CONTROL_JOYSTICK_SIZE = "phase25_ctrl_joystick_size"
+        internal const val KEY_CONTROL_JOYSTICK_OPACITY = "phase25_ctrl_joystick_opacity"
+        internal const val KEY_CONTROL_JOYSTICK_SIDE = "phase25_ctrl_joystick_side"
+        internal const val KEY_CONTROL_SKILL_SIDE = "phase25_ctrl_skill_side"
     }
 }
