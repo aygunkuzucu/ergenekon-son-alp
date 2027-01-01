@@ -460,9 +460,9 @@ private fun ControlLayoutPreviewStrip(
 ) {
     val sameSide = preferences.joystickSide == preferences.skillButtonSide
     val joyBadgeSize = when (preferences.joystickSize) {
-        JoystickSizePreset.SMALL -> 36.dp
-        JoystickSizePreset.NORMAL -> 44.dp
-        JoystickSizePreset.LARGE -> 52.dp
+        JoystickSizePreset.SMALL -> 40.dp
+        JoystickSizePreset.NORMAL -> 48.dp
+        JoystickSizePreset.LARGE -> 56.dp
     }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(
@@ -485,7 +485,7 @@ private fun ControlLayoutPreviewStrip(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(if (sameSide) 88.dp else 64.dp)
+                .height(if (sameSide) 98.dp else 74.dp)
                 .background(ObsidianVoid.copy(alpha = 0.92f), RoundedCornerShape(4.dp))
                 .border(1.dp, AgedBronze.copy(alpha = 0.7f), RoundedCornerShape(4.dp))
                 .padding(horizontal = 12.dp, vertical = 8.dp)

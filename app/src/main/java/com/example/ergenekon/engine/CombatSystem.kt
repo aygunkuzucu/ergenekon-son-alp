@@ -254,7 +254,7 @@ class CombatSystem(
                                 pool = particlePool,
                                 x = dropX,
                                 y = dropY,
-                                count = if (wasBoss) 32 else if (wasElite) 22 else 14,
+                                count = if (wasBoss) 28 else if (wasElite) 22 else 14,
                                 speedMin = 60f,
                                 speedMax = if (wasBoss) 300f else if (wasElite) 250f else 200f,
                                 colorA = if (wasBoss || wasElite) COLOR_GOLD else COLOR_TURQUOISE,

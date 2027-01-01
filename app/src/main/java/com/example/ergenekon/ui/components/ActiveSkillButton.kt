@@ -48,6 +48,7 @@ fun ActiveSkillButton(
     modifier: Modifier = Modifier,
     buttonSize: Dp = 68.dp,
     highlighted: Boolean = false,
+    enabled: Boolean = true,
 ) {
     val strings = LocalGameStrings.current
     val def = HeroClassCatalog.get(hud.classId)
@@ -106,7 +107,7 @@ fun ActiveSkillButton(
                     contentDescription = skillName
                     stateDescription = stateDesc
                 }
-                .clickable(enabled = isReady, onClick = onActivate)
+                .clickable(enabled = enabled && isReady, onClick = onActivate)
                 .testTag("hud_class_skill_button"),
         ) {
             Box(

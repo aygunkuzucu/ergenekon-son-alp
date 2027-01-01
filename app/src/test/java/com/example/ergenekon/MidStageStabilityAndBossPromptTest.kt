@@ -2,6 +2,9 @@ package com.example.ergenekon
 
 import android.app.Application
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -318,12 +321,13 @@ class MidStageStabilityAndBossPromptTest {
     fun bossConfirmOverlayAndSummonButtonRenderLocalizedWithAccessibleTouchTargets() {
         var confirmed = 0
         var deferred = 0
+        var stageNumber by mutableStateOf(1)
 
         composeRule.setContent {
             ErgenekonTheme {
                 CompositionLocalProvider(LocalGameStrings provides GameStrings.forLanguage(AppLanguage.TR)) {
                     BossConfirmOverlay(
-                        stageNumber = 1,
+                        stageNumber = stageNumber,
                         onConfirm = { confirmed++ },
                         onDefer = { deferred++ },
                     )
@@ -341,10 +345,19 @@ class MidStageStabilityAndBossPromptTest {
         assertTrue("Yes button height must be >= 48dp", (yesBounds.bottom - yesBounds.top).value >= 47.9f)
         assertTrue("No button height must be >= 48dp", (noBounds.bottom - noBounds.top).value >= 47.9f)
 
+        // First choice dispatches once and locks out accidental second trigger on the same prompt
         composeRule.onNodeWithTag("boss_confirm_no_button").performClick()
         composeRule.onNodeWithTag("boss_confirm_yes_button").performClick()
         assertEquals(1, deferred)
+        assertEquals(0, confirmed)
+
+        // Fresh prompt for next stage unlocks and dispatches confirm cleanly once
+        composeRule.runOnIdle { stageNumber = 2 }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("boss_confirm_yes_button").performClick()
+        composeRule.onNodeWithTag("boss_confirm_no_button").performClick()
         assertEquals(1, confirmed)
+        assertEquals(1, deferred)
     }
 
     @Test

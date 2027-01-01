@@ -193,18 +193,18 @@ class Phase25TutorialAndControlsTest {
         assertEquals(ControlPreferences.MIN_JOYSTICK_OPACITY, ControlPreferences(joystickOpacity = 0.05f).sanitized().joystickOpacity, 0.0001f)
         assertEquals(ControlPreferences.MAX_JOYSTICK_OPACITY, ControlPreferences(joystickOpacity = 2.5f).sanitized().joystickOpacity, 0.0001f)
 
-        // Enlarged ergonomic default sizes across compact, standard, and wide screens
+        // Enlarged ergonomic default sizes across compact, standard, and wide screens (Phase 28)
         val compact = resolveControlLayout(320f, def)
-        assertEquals(142f, compact.joystickSizeDp, 0.01f)
+        assertEquals(170f, compact.joystickSizeDp, 0.01f)
         assertEquals(60f, compact.skillSizeDp, 0.01f)
         assertFalse(compact.isSameSideStacked)
 
         val standard = resolveControlLayout(412f, def)
-        assertEquals(162f, standard.joystickSizeDp, 0.01f)
+        assertEquals(198f, standard.joystickSizeDp, 0.01f)
         assertEquals(68f, standard.skillSizeDp, 0.01f)
 
         val wide = resolveControlLayout(800f, def)
-        assertEquals(180f, wide.joystickSizeDp, 0.01f)
+        assertEquals(220f, wide.joystickSizeDp, 0.01f)
         assertEquals(74f, wide.skillSizeDp, 0.01f)
 
         // Same-side placement stacks skill cleanly above joystick with positive vertical gap
@@ -215,7 +215,7 @@ class Phase25TutorialAndControlsTest {
 
         // Large preset on compact phone stays clamped within screen bounds without overlapping skill button
         val largeCompact = resolveControlLayout(320f, ControlPreferences(joystickSize = JoystickSizePreset.LARGE))
-        assertTrue(largeCompact.joystickSizeDp in 108f..212f)
+        assertTrue(largeCompact.joystickSizeDp in 108f..256f)
         assertTrue(largeCompact.joystickSizeDp + largeCompact.skillSizeDp + largeCompact.sidePadDp * 2f + 4f < 320f)
     }
 

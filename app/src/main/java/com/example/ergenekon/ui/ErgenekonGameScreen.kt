@@ -244,9 +244,11 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
                     Key.W, Key.A, Key.S, Key.D,
                     Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight,
                     -> {
-                        if (isDown) pressedKeys.add(event.key)
-                        else if (isUp) pressedKeys.remove(event.key)
-                        pushCombinedMovement()
+                        if (!state.bossConfirmPromptVisible) {
+                            if (isDown) pressedKeys.add(event.key)
+                            else if (isUp) pressedKeys.remove(event.key)
+                            pushCombinedMovement()
+                        }
                         true
                     }
                     Key.Escape, Key.P -> {
@@ -483,6 +485,7 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
                         joystickSize = layout.joystickSizeDp.dp,
                         opacity = state.controlPreferences.joystickOpacity,
                         highlighted = highlightTarget == TutorialHighlightTarget.JOYSTICK,
+                        enabled = !state.bossConfirmPromptVisible,
                         modifier = Modifier
                             .align(joyAlign)
                             .windowInsetsPadding(WindowInsets.safeDrawing)
@@ -498,6 +501,7 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
                         onActivate = { viewModel.activateClassSkill() },
                         buttonSize = layout.skillSizeDp.dp,
                         highlighted = highlightTarget == TutorialHighlightTarget.SKILL_BUTTON,
+                        enabled = !state.bossConfirmPromptVisible,
                         modifier = Modifier
                             .align(skillAlign)
                             .windowInsetsPadding(WindowInsets.safeDrawing)

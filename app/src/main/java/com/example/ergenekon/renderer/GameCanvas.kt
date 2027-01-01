@@ -32,6 +32,7 @@ import com.example.ergenekon.engine.boss.BossPhase
 import com.example.ergenekon.engine.boss.BossPresentationCatalog
 import com.example.ergenekon.engine.boss.BossProfile
 import com.example.ergenekon.engine.boss.BossZoneKind
+import com.example.ergenekon.engine.boss.BossEffectMotif
 import com.example.ergenekon.engine.boss.DemirKurtConfig
 import com.example.ergenekon.engine.classes.HeroClassId
 import com.example.ergenekon.engine.classes.LegendarySkillModId
@@ -130,11 +131,11 @@ fun GameCanvas(
             drawLandmarks(engine, atlas, viewLeft, viewRight, viewTop, viewBottom, region, envCache)
 
             // 5b. Expanding shockwaves, spectral chains, regional hazards & Shaman Spirit Circle
-            drawShockwaves(engine)
+            drawShockwaves(engine, renderCache)
             drawSpectralChains(engine, renderCache)
             drawRegionalHazards(engine, renderCache)
             drawBossZones(engine, renderCache)
-            drawSpiritCircle(engine)
+            drawSpiritCircle(engine, renderCache)
 
             // 5c. Boss attack telegraphs & recovery vulnerability indicator (under actors for crisp readability)
             drawBossTelegraphs(engine, renderCache)
@@ -143,20 +144,20 @@ fun GameCanvas(
             drawEnemies(engine, atlas, viewLeft, viewRight, viewTop, viewBottom, renderCache)
 
             // 7. Player hero ALP
-            drawPlayer(engine, atlas)
+            drawPlayer(engine, atlas, renderCache)
 
             // 8. Automatic curved sabre (Kilij) slash arcs
-            drawSlashes(engine.weaponSystem.activeSlashes)
+            drawSlashes(engine.weaponSystem.activeSlashes, renderCache)
 
             // 8b. Phase 2 legendary weapons: orbiting blades, projectiles, and chaining lightning
-            drawOrbitingBlades(engine, atlas)
+            drawOrbitingBlades(engine, atlas, renderCache)
             drawProjectiles(engine, atlas)
             drawEagleShotArrow(engine)
             drawBossProjectiles(engine, renderCache)
             drawLightningBolts(engine)
 
             // 9. Pooled pixel particles, boss-motif rings & restrained defeat halo
-            drawBossDefeatFocalHalo(engine)
+            drawBossDefeatFocalHalo(engine, renderCache)
             drawParticles(engine, renderCache)
             drawImpactRings(engine, renderCache)
 
@@ -257,6 +258,21 @@ private class RenderCache {
     val stroke4 = Stroke(width = 4f)
     val stroke3 = Stroke(width = 3f)
     val stroke2 = Stroke(width = 2f)
+
+    // Pre-allocated quantized Stroke buckets eliminate per-frame Stroke allocations in hot draw loops.
+    private val buttStrokes = Array(32) { i -> Stroke(width = (i + 1) * 0.5f) }
+    private val roundStrokes = Array(48) { i -> Stroke(width = (i + 1) * 0.75f, cap = StrokeCap.Round) }
+
+    fun stroke(width: Float, roundCap: Boolean = false): Stroke {
+        val safeW = if (width.isFinite()) width else 1f
+        return if (roundCap) {
+            val idx = ((safeW / 0.75f).roundToInt() - 1).coerceIn(0, roundStrokes.lastIndex)
+            roundStrokes[idx]
+        } else {
+            val idx = ((safeW / 0.5f).roundToInt() - 1).coerceIn(0, buttStrokes.lastIndex)
+            buttStrokes[idx]
+        }
+    }
 
     private var cachedW = -1f
     private var cachedH = -1f
@@ -1462,7 +1478,7 @@ private fun DrawScope.drawBossTelegraphs(engine: GameEngine, cache: RenderCache)
                         color = (if (isWing) Color(0xFFEA580C) else Color(0xFFE11D48)).copy(alpha = 0.82f * fade),
                         radius = atk.currentRadius,
                         center = center,
-                        style = Stroke(width = DemirKurtConfig.SHOCKWAVE_RING_THICKNESS * (0.7f + 0.3f * fade)),
+                        style = cache.stroke(DemirKurtConfig.SHOCKWAVE_RING_THICKNESS * (0.7f + 0.3f * fade)),
                     )
                     drawCircle(
                         color = COLOR_ELITE_GOLD.copy(alpha = 0.90f * fade),
@@ -1938,7 +1954,7 @@ private fun DrawScope.drawBossProjectiles(engine: GameEngine, cache: RenderCache
     }
 }
 
-private fun DrawScope.drawPlayer(engine: GameEngine, atlas: PixelSpriteAtlas) {
+private fun DrawScope.drawPlayer(engine: GameEngine, atlas: PixelSpriteAtlas, cache: RenderCache) {
     val p = engine.player
 
     drawCircle(color = COLOR_GLOW_PLAYER_OUTER, radius = 44f, center = Offset(p.x, p.y + 4f))
@@ -1958,7 +1974,7 @@ private fun DrawScope.drawPlayer(engine: GameEngine, atlas: PixelSpriteAtlas) {
             color = auraColor.copy(alpha = (0.28f + comboTier * 0.08f) * auraPulse),
             radius = (34f + comboTier * 6f) * auraPulse,
             center = Offset(p.x, p.y + 4f),
-            style = Stroke(width = 2.5f + comboTier * 0.7f),
+            style = cache.stroke(2.5f + comboTier * 0.7f),
         )
     }
 
@@ -1972,7 +1988,7 @@ private fun DrawScope.drawPlayer(engine: GameEngine, atlas: PixelSpriteAtlas) {
             val mx = ctrl.bloodTrailMarkX[i]
             val my = ctrl.bloodTrailMarkY[i]
             drawCircle(color = Color(0xFF991B1B).copy(alpha = 0.28f * a), radius = 34f, center = Offset(mx, my))
-            drawCircle(color = Color(0xFFFF4D6D).copy(alpha = 0.65f * a), radius = 34f * (0.75f + 0.25f * (1f - a)), center = Offset(mx, my), style = Stroke(width = 2.5f))
+            drawCircle(color = Color(0xFFFF4D6D).copy(alpha = 0.65f * a), radius = 34f * (0.75f + 0.25f * (1f - a)), center = Offset(mx, my), style = cache.stroke(2.5f))
         }
     }
 
@@ -1996,7 +2012,7 @@ private fun DrawScope.drawPlayer(engine: GameEngine, atlas: PixelSpriteAtlas) {
             color = Color(0xFFFCA5A5).copy(alpha = 0.55f),
             radius = 28f,
             center = Offset(p.x, p.y + 4f),
-            style = Stroke(width = 3f),
+            style = cache.stroke3,
         )
     }
 
@@ -2012,7 +2028,7 @@ private fun DrawScope.drawPlayer(engine: GameEngine, atlas: PixelSpriteAtlas) {
             color = (if (ctrl.finalSurgeActiveTimer > 0f) COLOR_GOLD else Color(0xFFFF4D6D)).copy(alpha = 0.85f * rPulse),
             radius = 39f,
             center = Offset(p.x, p.y + 2f),
-            style = Stroke(width = 3.2f),
+            style = cache.stroke(3.2f),
         )
     }
 
@@ -2029,7 +2045,7 @@ private fun DrawScope.drawPlayer(engine: GameEngine, atlas: PixelSpriteAtlas) {
             color = (if (wallActive) COLOR_ELITE_GOLD else Color(0xFFFDE047)).copy(alpha = 0.82f * gPulse),
             radius = if (wallActive) 44f else 38f,
             center = Offset(p.x, p.y + 2f),
-            style = Stroke(width = if (wallActive) 4f else 2.8f),
+            style = if (wallActive) cache.stroke4 else cache.stroke(2.8f),
         )
     } else if (p.warriorCounterattackTimer > 0f) {
         val cPulse = 0.70f + 0.30f * sin(engine.worldTime * 14f)
@@ -2040,7 +2056,7 @@ private fun DrawScope.drawPlayer(engine: GameEngine, atlas: PixelSpriteAtlas) {
             useCenter = false,
             topLeft = Offset(p.x - 36f, p.y - 34f),
             size = Size(72f, 72f),
-            style = Stroke(width = 3f, cap = StrokeCap.Round),
+            style = cache.stroke(3f, roundCap = true),
         )
     }
 
@@ -2080,7 +2096,7 @@ private fun DrawScope.drawPlayer(engine: GameEngine, atlas: PixelSpriteAtlas) {
             color = Color(0xFFA5F3FC).copy(alpha = (0.55f + 0.35f * ratio).coerceAtMost(0.95f)),
             radius = 36f,
             center = Offset(p.x, p.y + 2f),
-            style = Stroke(width = 1.8f + 2.4f * ratio),
+            style = cache.stroke(1.8f + 2.4f * ratio),
         )
     } else if (p.spiritShieldBrokenFlashTimer > 0f) {
         val bA = (p.spiritShieldBrokenFlashTimer / 0.45f).coerceIn(0f, 1f)
@@ -2088,7 +2104,7 @@ private fun DrawScope.drawPlayer(engine: GameEngine, atlas: PixelSpriteAtlas) {
             color = Color(0xFF7DD3FC).copy(alpha = 0.85f * bA),
             radius = 38f + (1f - bA) * 20f,
             center = Offset(p.x, p.y + 2f),
-            style = Stroke(width = 3.5f * bA),
+            style = cache.stroke(3.5f * bA),
         )
     }
 
@@ -2112,7 +2128,7 @@ private fun DrawScope.drawPlayer(engine: GameEngine, atlas: PixelSpriteAtlas) {
                 color = Color(0xFF67E8F9).copy(alpha = fade * 0.45f),
                 radius = 22f + ap * 20f,
                 center = Offset(p.x, p.y),
-                style = Stroke(width = 2.5f),
+                style = cache.stroke(2.5f),
             )
         }
     }
@@ -2128,7 +2144,7 @@ private fun DrawScope.drawPlayer(engine: GameEngine, atlas: PixelSpriteAtlas) {
         color = ringTint,
         topLeft = Offset(p.x - 24f, p.y + 12f),
         size = Size(48f, 16f),
-        style = Stroke(width = 2f),
+        style = cache.stroke2,
     )
 
     drawOval(
@@ -2176,7 +2192,7 @@ private fun DrawScope.drawPlayer(engine: GameEngine, atlas: PixelSpriteAtlas) {
     }
 }
 
-private fun DrawScope.drawSpiritCircle(engine: GameEngine) {
+private fun DrawScope.drawSpiritCircle(engine: GameEngine, cache: RenderCache) {
     val ctrl = engine.classAbilityController
     if (!ctrl.spiritCircleActive) return
     val cx = ctrl.spiritCircleX
@@ -2199,7 +2215,7 @@ private fun DrawScope.drawSpiritCircle(engine: GameEngine) {
         color = ringColor.copy(alpha = 0.32f * fade),
         radius = r,
         center = Offset(cx, cy),
-        style = Stroke(width = 2.5f),
+        style = cache.stroke(2.5f),
     )
     // Shrinking active-duration progress arc around boundary
     drawArc(
@@ -2209,13 +2225,13 @@ private fun DrawScope.drawSpiritCircle(engine: GameEngine) {
         useCenter = false,
         topLeft = Offset(cx - r, cy - r),
         size = Size(r * 2f, r * 2f),
-        style = Stroke(width = 4.2f, cap = StrokeCap.Round),
+        style = cache.stroke(4.2f, roundCap = true),
     )
     drawCircle(
         color = Color(0xFFA5F3FC).copy(alpha = 0.35f * fade),
         radius = r * 0.72f * pulse,
         center = Offset(cx, cy),
-        style = Stroke(width = 1.8f),
+        style = cache.stroke(1.8f),
     )
     // Secondary SPIRIT_ECHO reproducing pulse wave
     if (ctrl.spiritEchoPending || ctrl.spiritEchoFlashTimer > 0f) {
@@ -2224,7 +2240,7 @@ private fun DrawScope.drawSpiritCircle(engine: GameEngine) {
             color = Color(0xFFA5F3FC).copy(alpha = 0.65f * eAlpha),
             radius = ctrl.spiritEchoRadius * (if (ctrl.spiritEchoFlashTimer > 0f) 1.0f else 0.84f),
             center = Offset(ctrl.spiritEchoX, ctrl.spiritEchoY),
-            style = Stroke(width = 3.5f),
+            style = cache.stroke(3.5f),
         )
     }
     // Rotating 4-point steppe spirit rune cross
@@ -2296,7 +2312,7 @@ private fun DrawScope.drawSingleEagleArrow(ax: Float, ay: Float, angle: Float, s
     )
 }
 
-private fun DrawScope.drawSlashes(slashes: List<SlashEffect>) {
+private fun DrawScope.drawSlashes(slashes: List<SlashEffect>, cache: RenderCache) {
     for (i in slashes.indices) {
         val slash = slashes[i]
         if (!slash.active) continue
@@ -2339,7 +2355,7 @@ private fun DrawScope.drawSlashes(slashes: List<SlashEffect>) {
             useCenter = false,
             topLeft = Offset(slash.x - outerR, slash.y - outerR),
             size = Size(outerR * 2f, outerR * 2f),
-            style = Stroke(width = innerStroke * 1.9f, cap = StrokeCap.Round),
+            style = cache.stroke(innerStroke * 1.9f, roundCap = true),
         )
 
         drawArc(
@@ -2349,7 +2365,7 @@ private fun DrawScope.drawSlashes(slashes: List<SlashEffect>) {
             useCenter = false,
             topLeft = Offset(slash.x - outerR * 0.95f, slash.y - outerR * 0.95f),
             size = Size(outerR * 1.9f, outerR * 1.9f),
-            style = Stroke(width = innerStroke * 0.58f, cap = StrokeCap.Round),
+            style = cache.stroke(innerStroke * 0.58f, roundCap = true),
         )
 
         val innerR = outerR * 0.72f
@@ -2360,7 +2376,7 @@ private fun DrawScope.drawSlashes(slashes: List<SlashEffect>) {
             useCenter = false,
             topLeft = Offset(slash.x - innerR, slash.y - innerR),
             size = Size(innerR * 2f, innerR * 2f),
-            style = Stroke(width = if (slash.isHeavyCleave) 5.5f else 3.8f, cap = StrokeCap.Round),
+            style = cache.stroke(if (slash.isHeavyCleave) 5.5f else 3.8f, roundCap = true),
         )
 
         // Warrior heavy ground-shock arc ripple
@@ -2373,7 +2389,7 @@ private fun DrawScope.drawSlashes(slashes: List<SlashEffect>) {
                 useCenter = false,
                 topLeft = Offset(slash.x - shockR, slash.y - shockR),
                 size = Size(shockR * 2f, shockR * 2f),
-                style = Stroke(width = 3.2f, cap = StrokeCap.Round),
+                style = cache.stroke(3.2f, roundCap = true),
             )
         }
 
@@ -2387,7 +2403,7 @@ private fun DrawScope.drawSlashes(slashes: List<SlashEffect>) {
                 useCenter = false,
                 topLeft = Offset(slash.x - rendR, slash.y - rendR),
                 size = Size(rendR * 2f, rendR * 2f),
-                style = Stroke(width = 2.8f, cap = StrokeCap.Round),
+                style = cache.stroke(2.8f, roundCap = true),
             )
         }
 
@@ -2401,7 +2417,7 @@ private fun DrawScope.drawSlashes(slashes: List<SlashEffect>) {
     }
 }
 
-private fun DrawScope.drawBossDefeatFocalHalo(engine: GameEngine) {
+private fun DrawScope.drawBossDefeatFocalHalo(engine: GameEngine, cache: RenderCache) {
     if (!engine.bossDefeatPending || engine.bossDefeatTimer <= 0f) return
     val total = engine.bossDefeatTotalDuration.coerceAtLeast(0.1f)
     val progress = (1f - (engine.bossDefeatTimer / total)).coerceIn(0f, 1f)
@@ -2419,7 +2435,7 @@ private fun DrawScope.drawBossDefeatFocalHalo(engine: GameEngine) {
         color = secondary.copy(alpha = fade * 0.34f),
         radius = (radius * 0.56f).coerceAtLeast(10f),
         center = Offset(engine.bossDefeatX, engine.bossDefeatY),
-        style = Stroke(width = (5.5f * fade).coerceAtLeast(1.5f)),
+        style = cache.stroke((5.5f * fade).coerceAtLeast(1.5f)),
     )
 }
 
@@ -2491,18 +2507,22 @@ private fun DrawScope.drawParticles(engine: GameEngine, renderCache: RenderCache
                 path.lineTo(p.x - back * c + wing * s, p.y - back * s - wing * c)
                 path.close()
                 drawPath(path, color = tint)
+                if (p.motif == BossEffectMotif.FROST_SHARDS) {
+                    drawPath(path, color = Color(0xFF0284C7).copy(alpha = a * 0.65f), style = renderCache.stroke(1.2f))
+                }
             }
             ParticleShape.DUST_PUFF -> {
-                val puffR = (half + p.age * 10f).coerceAtLeast(3f)
+                val puffR = (half + p.age * 10f).coerceIn(3f, 24f)
                 drawCircle(
-                    color = p.color.copy(alpha = a * 0.42f),
+                    color = p.color.copy(alpha = a * 0.34f),
                     radius = puffR,
                     center = Offset(p.x, p.y),
                 )
             }
             ParticleShape.WISP_ORB -> {
+                val haloAlpha = if (p.motif == BossEffectMotif.SHADOW_FRAGMENTS) a * 0.42f else a * 0.34f
                 drawCircle(
-                    color = p.color.copy(alpha = a * 0.34f),
+                    color = p.color.copy(alpha = haloAlpha),
                     radius = p.size * 1.15f,
                     center = Offset(p.x, p.y),
                 )
@@ -2563,7 +2583,7 @@ private fun DrawScope.drawParticles(engine: GameEngine, renderCache: RenderCache
                 drawPath(
                     path = path,
                     color = tint,
-                    style = Stroke(width = (p.size * 0.75f).coerceAtLeast(1.8f), cap = StrokeCap.Round),
+                    style = renderCache.stroke((p.size * 0.75f).coerceAtLeast(1.8f), roundCap = true),
                 )
             }
             ParticleShape.SOUL_ORB -> {
@@ -2589,6 +2609,7 @@ private fun DrawScope.drawParticles(engine: GameEngine, renderCache: RenderCache
 }
 
 private fun DrawScope.drawPolygonRing(
+    cache: RenderCache,
     path: Path,
     cx: Float,
     cy: Float,
@@ -2607,7 +2628,7 @@ private fun DrawScope.drawPolygonRing(
         if (k == 0) path.moveTo(vx, vy) else path.lineTo(vx, vy)
     }
     path.close()
-    drawPath(path = path, color = color, style = Stroke(width = strokeWidth))
+    drawPath(path = path, color = color, style = cache.stroke(strokeWidth))
 }
 
 private fun DrawScope.drawImpactRings(engine: GameEngine, renderCache: RenderCache) {
@@ -2628,7 +2649,7 @@ private fun DrawScope.drawImpactRings(engine: GameEngine, renderCache: RenderCac
                     color = mainColor,
                     radius = r,
                     center = Offset(ring.x, ring.y),
-                    style = Stroke(width = w),
+                    style = renderCache.stroke(w),
                 )
             }
             ImpactRingStyle.ANVIL_SPARK -> {
@@ -2636,7 +2657,7 @@ private fun DrawScope.drawImpactRings(engine: GameEngine, renderCache: RenderCac
                     color = mainColor,
                     radius = r,
                     center = Offset(ring.x, ring.y),
-                    style = Stroke(width = w),
+                    style = renderCache.stroke(w),
                 )
                 val accentColor = accent.copy(alpha = a * 0.72f)
                 val tickInner = r * 0.88f
@@ -2654,6 +2675,7 @@ private fun DrawScope.drawImpactRings(engine: GameEngine, renderCache: RenderCac
             }
             ImpactRingStyle.HEX_FROST -> {
                 drawPolygonRing(
+                    cache = renderCache,
                     path = path,
                     cx = ring.x,
                     cy = ring.y,
@@ -2664,6 +2686,7 @@ private fun DrawScope.drawImpactRings(engine: GameEngine, renderCache: RenderCac
                     strokeWidth = w,
                 )
                 drawPolygonRing(
+                    cache = renderCache,
                     path = path,
                     cx = ring.x,
                     cy = ring.y,
@@ -2679,7 +2702,7 @@ private fun DrawScope.drawImpactRings(engine: GameEngine, renderCache: RenderCac
                     color = mainColor,
                     radius = r,
                     center = Offset(ring.x, ring.y),
-                    style = Stroke(width = w * 1.05f),
+                    style = renderCache.stroke(w * 1.05f),
                 )
                 val crackColor = accent.copy(alpha = a * 0.78f)
                 for (k in 0 until 6) {
@@ -2690,7 +2713,7 @@ private fun DrawScope.drawImpactRings(engine: GameEngine, renderCache: RenderCac
                     path.moveTo(ring.x + c * r * 0.25f, ring.y + s * r * 0.25f)
                     path.lineTo(ring.x + c * r * 0.62f - s * 9f, ring.y + s * r * 0.62f + c * 9f)
                     path.lineTo(ring.x + c * r * 1.08f, ring.y + s * r * 1.08f)
-                    drawPath(path, crackColor, style = Stroke(width = (w * 0.52f).coerceAtLeast(1.6f)))
+                    drawPath(path, crackColor, style = renderCache.stroke((w * 0.52f).coerceAtLeast(1.6f)))
                 }
             }
             ImpactRingStyle.ECLIPSE_SLIVER -> {
@@ -2698,13 +2721,13 @@ private fun DrawScope.drawImpactRings(engine: GameEngine, renderCache: RenderCac
                     color = mainColor,
                     radius = r,
                     center = Offset(ring.x, ring.y),
-                    style = Stroke(width = w),
+                    style = renderCache.stroke(w),
                 )
                 drawCircle(
-                    color = accent.copy(alpha = a * 0.55f),
+                    color = accent.copy(alpha = a * 0.58f),
                     radius = (r * 0.84f).coerceAtLeast(4f),
                     center = Offset(ring.x + 8f * (1f - ring.progress), ring.y - 6f * (1f - ring.progress)),
-                    style = Stroke(width = (w * 0.58f).coerceAtLeast(1.4f)),
+                    style = renderCache.stroke((w * 0.58f).coerceAtLeast(1.4f)),
                 )
             }
             ImpactRingStyle.HEAT_WAVE -> {
@@ -2712,13 +2735,13 @@ private fun DrawScope.drawImpactRings(engine: GameEngine, renderCache: RenderCac
                     color = mainColor,
                     radius = r,
                     center = Offset(ring.x, ring.y),
-                    style = Stroke(width = w * 1.15f),
+                    style = renderCache.stroke(w * 1.15f),
                 )
                 drawCircle(
                     color = accent.copy(alpha = a * 0.45f),
                     radius = (r * 0.68f).coerceAtLeast(4f),
                     center = Offset(ring.x, ring.y),
-                    style = Stroke(width = (w * 0.7f).coerceAtLeast(1.6f)),
+                    style = renderCache.stroke((w * 0.7f).coerceAtLeast(1.6f)),
                 )
             }
             ImpactRingStyle.BOG_RIPPLE -> {
@@ -2726,13 +2749,13 @@ private fun DrawScope.drawImpactRings(engine: GameEngine, renderCache: RenderCac
                     color = mainColor,
                     radius = r,
                     center = Offset(ring.x, ring.y),
-                    style = Stroke(width = (w * 0.72f).coerceAtLeast(1.5f)),
+                    style = renderCache.stroke((w * 0.72f).coerceAtLeast(1.5f)),
                 )
                 drawCircle(
                     color = accent.copy(alpha = a * 0.55f),
                     radius = (r * 0.62f).coerceAtLeast(4f),
                     center = Offset(ring.x, ring.y),
-                    style = Stroke(width = (w * 0.48f).coerceAtLeast(1.2f)),
+                    style = renderCache.stroke((w * 0.48f).coerceAtLeast(1.2f)),
                 )
             }
             ImpactRingStyle.STORM_ARC -> {
@@ -2740,7 +2763,7 @@ private fun DrawScope.drawImpactRings(engine: GameEngine, renderCache: RenderCac
                     color = mainColor,
                     radius = r,
                     center = Offset(ring.x, ring.y),
-                    style = Stroke(width = w),
+                    style = renderCache.stroke(w),
                 )
                 val arcColor = accent.copy(alpha = a * 0.85f)
                 for (k in 0 until 4) {
@@ -2751,11 +2774,12 @@ private fun DrawScope.drawImpactRings(engine: GameEngine, renderCache: RenderCac
                     path.moveTo(ring.x + c * r * 0.55f, ring.y + s * r * 0.55f)
                     path.lineTo(ring.x + c * r * 0.82f - s * 10f, ring.y + s * r * 0.82f + c * 10f)
                     path.lineTo(ring.x + c * r * 1.14f, ring.y + s * r * 1.14f)
-                    drawPath(path, arcColor, style = Stroke(width = (w * 0.58f).coerceAtLeast(1.8f)))
+                    drawPath(path, arcColor, style = renderCache.stroke((w * 0.58f).coerceAtLeast(1.8f)))
                 }
             }
             ImpactRingStyle.OCTAGON_SOUL -> {
                 drawPolygonRing(
+                    cache = renderCache,
                     path = path,
                     cx = ring.x,
                     cy = ring.y,
@@ -2766,6 +2790,7 @@ private fun DrawScope.drawImpactRings(engine: GameEngine, renderCache: RenderCac
                     strokeWidth = w,
                 )
                 drawPolygonRing(
+                    cache = renderCache,
                     path = path,
                     cx = ring.x,
                     cy = ring.y,
@@ -2780,7 +2805,8 @@ private fun DrawScope.drawImpactRings(engine: GameEngine, renderCache: RenderCac
         if (ring.drawCrossFlash) {
             val ray = r * 1.18f
             val inner = r * 0.35f
-            val rayColor = Color.White.copy(alpha = a * 0.72f)
+            // Restrained flash alpha for visual comfort on dark/high-contrast backgrounds
+            val rayColor = Color.White.copy(alpha = a * 0.56f)
             val rw = (w * 0.60f).coerceAtLeast(1.8f)
             drawLine(rayColor, Offset(ring.x - ray, ring.y), Offset(ring.x - inner, ring.y), rw, StrokeCap.Round)
             drawLine(rayColor, Offset(ring.x + inner, ring.y), Offset(ring.x + ray, ring.y), rw, StrokeCap.Round)
@@ -2968,7 +2994,7 @@ private fun DrawScope.drawOffscreenChestIndicator(
     }
 }
 
-private fun DrawScope.drawOrbitingBlades(engine: GameEngine, atlas: PixelSpriteAtlas) {
+private fun DrawScope.drawOrbitingBlades(engine: GameEngine, atlas: PixelSpriteAtlas, cache: RenderCache) {
     val slot = engine.weaponManager.getWeaponSlot(WeaponId.GOK_KILICI) ?: return
     val stats = slot.currentStats
     val bladeCount = stats.count
@@ -2981,7 +3007,7 @@ private fun DrawScope.drawOrbitingBlades(engine: GameEngine, atlas: PixelSpriteA
         color = if (isEvolved) COLOR_ELITE_GOLD.copy(alpha = 0.22f) else COLOR_TURQUOISE.copy(alpha = 0.14f),
         radius = orbitR,
         center = Offset(p.x, p.y),
-        style = Stroke(width = if (isEvolved) 3f else 2f),
+        style = if (isEvolved) cache.stroke3 else cache.stroke2,
     )
 
     val img = if (isEvolved) atlas.tengriBlade else atlas.gokBlade
@@ -3005,7 +3031,7 @@ private fun DrawScope.drawOrbitingBlades(engine: GameEngine, atlas: PixelSpriteA
             useCenter = false,
             topLeft = Offset(p.x - orbitR, p.y - orbitR),
             size = Size(orbitR * 2f, orbitR * 2f),
-            style = Stroke(width = if (isEvolved) 12f else 8f, cap = StrokeCap.Round),
+            style = cache.stroke(if (isEvolved) 12f else 8f, roundCap = true),
         )
 
         withTransform({
@@ -3143,7 +3169,7 @@ private fun DrawScope.drawLightningBolts(engine: GameEngine) {
     }
 }
 
-private fun DrawScope.drawShockwaves(engine: GameEngine) {
+private fun DrawScope.drawShockwaves(engine: GameEngine, cache: RenderCache) {
     val active = engine.weaponManager.shockwavePool.active
     for (i in active.indices) {
         val wave = active[i]
@@ -3163,13 +3189,13 @@ private fun DrawScope.drawShockwaves(engine: GameEngine) {
             color = primary,
             radius = r,
             center = Offset(wave.x, wave.y),
-            style = Stroke(width = w),
+            style = cache.stroke(w),
         )
         drawCircle(
             color = secondary,
             radius = r * 0.86f,
             center = Offset(wave.x, wave.y),
-            style = Stroke(width = (w * 0.45f).coerceAtLeast(1.5f)),
+            style = cache.stroke((w * 0.45f).coerceAtLeast(1.5f)),
         )
     }
 }

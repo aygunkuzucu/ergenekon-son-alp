@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,15 +66,25 @@ fun computeJoystickVector(deltaX: Float, deltaY: Float, maxRadius: Float): Pair<
 fun VirtualJoystick(
     onDirectionChanged: (x: Float, y: Float) -> Unit,
     modifier: Modifier = Modifier,
-    joystickSize: Dp = 162.dp,
+    joystickSize: Dp = 198.dp,
     opacity: Float = 1f,
     highlighted: Boolean = false,
+    enabled: Boolean = true,
 ) {
     val strings = LocalGameStrings.current
     val latestCallback by rememberUpdatedState(onDirectionChanged)
     var knobOffset by remember { mutableStateOf(Offset.Zero) }
     var isDragging by remember { mutableStateOf(false) }
     val directionPath = remember { Path() }
+    val drawCache = remember { JoystickDrawCache() }
+
+    LaunchedEffect(enabled) {
+        if (!enabled) {
+            isDragging = false
+            knobOffset = Offset.Zero
+            latestCallback(0f, 0f)
+        }
+    }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -88,7 +99,8 @@ fun VirtualJoystick(
             .size(joystickSize)
             .testTag("virtual_joystick")
             .semantics { contentDescription = cdLabel }
-            .pointerInput(Unit) {
+            .pointerInput(enabled) {
+                if (!enabled) return@pointerInput
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     down.consume()
@@ -132,6 +144,7 @@ fun VirtualJoystick(
             },
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
+            drawCache.ensureDensity(density)
             val userAlpha = if (opacity.isFinite()) opacity.coerceIn(0.35f, 1f) else 1f
             val center = Offset(size.width * 0.5f, size.height * 0.5f)
             val outerR = size.width * 0.45f
@@ -143,7 +156,7 @@ fun VirtualJoystick(
                     color = Color(0xFFD9AE5F).copy(alpha = 0.85f),
                     radius = size.width * 0.49f,
                     center = center,
-                    style = Stroke(width = 2.5.dp.toPx()),
+                    style = drawCache.highlightStroke,
                 )
             }
 
@@ -155,13 +168,7 @@ fun VirtualJoystick(
             )
             if (isDragging) {
                 drawCircle(
-                    brush = Brush.radialGradient(
-                        0f to Color(0x3222D3EE),
-                        0.72f to Color(0x1022D3EE),
-                        1f to Color.Transparent,
-                        center = center,
-                        radius = outerR,
-                    ),
+                    brush = drawCache.activeGlowBrush(center, outerR),
                     radius = outerR,
                     center = center,
                 )
@@ -171,23 +178,24 @@ fun VirtualJoystick(
                 color = Color(0xFF94A3B8).copy(alpha = (if (isDragging) 0.30f else 0.16f) * userAlpha),
                 radius = size.width * 0.35f * JOYSTICK_DEAD_ZONE + 6.dp.toPx(),
                 center = center,
-                style = Stroke(width = 1.dp.toPx()),
+                style = drawCache.deadZoneStroke,
             )
             // Hammered bronze rim
             drawCircle(
-                color = Color(0xFFB47B38).copy(alpha = (if (isDragging) 0.95f else 0.66f) * userAlpha),
+                color = Color(0xFFB47B38).copy(alpha = (if (isDragging) 0.95f else 0.68f) * userAlpha),
                 radius = outerR,
                 center = center,
-                style = Stroke(width = 3.2.dp.toPx()),
+                style = drawCache.outerRimStroke,
             )
             // Subtle compass ticks
-            val tickLen = 8.dp.toPx()
+            val tickLen = 9.dp.toPx()
             val innerTick = outerR - tickLen - 4.dp.toPx()
-            val tickColor = Color(0xFF22D3EE).copy(alpha = (if (isDragging) 0.82f else 0.42f) * userAlpha)
-            drawLine(tickColor, Offset(center.x, center.y - outerR + 4.dp.toPx()), Offset(center.x, center.y - innerTick), 2.2.dp.toPx(), StrokeCap.Round)
-            drawLine(tickColor, Offset(center.x, center.y + outerR - 4.dp.toPx()), Offset(center.x, center.y + innerTick), 2.2.dp.toPx(), StrokeCap.Round)
-            drawLine(tickColor, Offset(center.x - outerR + 4.dp.toPx(), center.y), Offset(center.x - innerTick, center.y), 2.2.dp.toPx(), StrokeCap.Round)
-            drawLine(tickColor, Offset(center.x + outerR - 4.dp.toPx(), center.y), Offset(center.x + innerTick, center.y), 2.2.dp.toPx(), StrokeCap.Round)
+            val tickStroke = 2.4.dp.toPx()
+            val tickColor = Color(0xFF22D3EE).copy(alpha = (if (isDragging) 0.84f else 0.44f) * userAlpha)
+            drawLine(tickColor, Offset(center.x, center.y - outerR + 4.dp.toPx()), Offset(center.x, center.y - innerTick), tickStroke, StrokeCap.Round)
+            drawLine(tickColor, Offset(center.x, center.y + outerR - 4.dp.toPx()), Offset(center.x, center.y + innerTick), tickStroke, StrokeCap.Round)
+            drawLine(tickColor, Offset(center.x - outerR + 4.dp.toPx(), center.y), Offset(center.x - innerTick, center.y), tickStroke, StrokeCap.Round)
+            drawLine(tickColor, Offset(center.x + outerR - 4.dp.toPx(), center.y), Offset(center.x + innerTick, center.y), tickStroke, StrokeCap.Round)
 
             // Inner glowing thumb knob + directional tether & outer rim arrow chevron while dragging
             val knobPos = center + knobOffset
@@ -195,15 +203,15 @@ fun VirtualJoystick(
             val deadZonePx = size.width * 0.35f * JOYSTICK_DEAD_ZONE
             if (isDragging && dragDist > deadZonePx) {
                 drawLine(
-                    color = Color(0xFF22D3EE).copy(alpha = 0.52f * userAlpha),
+                    color = Color(0xFF22D3EE).copy(alpha = 0.54f * userAlpha),
                     start = center,
                     end = knobPos,
-                    strokeWidth = 3.dp.toPx(),
+                    strokeWidth = 3.2.dp.toPx(),
                     cap = StrokeCap.Round,
                 )
                 val angle = atan2(knobOffset.y, knobOffset.x)
                 val tipR = outerR - 2.dp.toPx()
-                val baseR = outerR - 11.dp.toPx()
+                val baseR = outerR - 12.dp.toPx()
                 val spread = 0.16f
                 directionPath.reset()
                 directionPath.moveTo(center.x + cos(angle) * tipR, center.y + sin(angle) * tipR)
@@ -212,26 +220,75 @@ fun VirtualJoystick(
                 directionPath.close()
                 drawPath(
                     path = directionPath,
-                    color = Color(0xFFF2C94C).copy(alpha = 0.92f * userAlpha),
+                    color = Color(0xFFF2C94C).copy(alpha = 0.94f * userAlpha),
                 )
             }
-            val knobR = size.width * 0.19f
+            // Proportionally enlarged thumb knob for comfortable control on all hand sizes
+            val knobR = size.width * 0.21f
             drawCircle(
-                color = Color(0xFF0E293C).copy(alpha = (if (isDragging) 0.96f else 0.84f) * userAlpha),
+                color = Color(0xFF0E293C).copy(alpha = (if (isDragging) 0.96f else 0.86f) * userAlpha),
                 radius = knobR,
                 center = knobPos,
             )
             drawCircle(
-                color = Color(0xFF22D3EE).copy(alpha = (if (isDragging) 1f else 0.78f) * userAlpha),
+                color = Color(0xFF22D3EE).copy(alpha = (if (isDragging) 1f else 0.82f) * userAlpha),
                 radius = knobR,
                 center = knobPos,
-                style = Stroke(width = 3.dp.toPx()),
+                style = drawCache.knobRimStroke,
             )
             drawCircle(
-                color = Color(0xFFF2C94C).copy(alpha = (if (isDragging) 0.98f else 0.64f) * userAlpha),
+                color = Color(0xFFD9AE5F).copy(alpha = (if (isDragging) 0.42f else 0.22f) * userAlpha),
+                radius = knobR * 0.72f,
+                center = knobPos,
+                style = drawCache.knobInnerStroke,
+            )
+            drawCircle(
+                color = Color(0xFFF2C94C).copy(alpha = (if (isDragging) 0.98f else 0.68f) * userAlpha),
                 radius = knobR * 0.36f,
                 center = knobPos,
             )
         }
+    }
+}
+
+private class JoystickDrawCache {
+    private var lastDensity = -1f
+    private var lastCenter = Offset.Unspecified
+    private var lastRadius = -1f
+    private var cachedGlow: Brush? = null
+
+    var highlightStroke: Stroke = Stroke(width = 2.5f)
+        private set
+    var deadZoneStroke: Stroke = Stroke(width = 1f)
+        private set
+    var outerRimStroke: Stroke = Stroke(width = 3.4f)
+        private set
+    var knobRimStroke: Stroke = Stroke(width = 3.2f)
+        private set
+    var knobInnerStroke: Stroke = Stroke(width = 1.2f)
+        private set
+
+    fun ensureDensity(density: Float) {
+        if (density == lastDensity) return
+        lastDensity = density
+        highlightStroke = Stroke(width = 2.5f * density)
+        deadZoneStroke = Stroke(width = 1.0f * density)
+        outerRimStroke = Stroke(width = 3.4f * density)
+        knobRimStroke = Stroke(width = 3.2f * density)
+        knobInnerStroke = Stroke(width = 1.2f * density)
+    }
+
+    fun activeGlowBrush(center: Offset, radius: Float): Brush {
+        val current = cachedGlow
+        if (current != null && center == lastCenter && radius == lastRadius) return current
+        lastCenter = center
+        lastRadius = radius
+        return Brush.radialGradient(
+            0f to Color(0x3622D3EE),
+            0.72f to Color(0x1222D3EE),
+            1f to Color.Transparent,
+            center = center,
+            radius = radius.coerceAtLeast(1f),
+        ).also { cachedGlow = it }
     }
 }

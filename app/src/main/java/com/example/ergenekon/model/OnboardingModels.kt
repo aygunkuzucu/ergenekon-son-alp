@@ -89,10 +89,11 @@ fun resolveControlLayout(
     val isCompactWidth = safeWidth < 360f
     val isWideWidth = safeWidth >= 600f
 
+    // Phase 28 ergonomics: ~20-22% larger joystick base while preserving active skill size.
     val baseJoystickDp = when {
-        isCompactWidth -> 142f
-        isWideWidth -> 180f
-        else -> 162f
+        isCompactWidth -> 170f
+        isWideWidth -> 220f
+        else -> 198f
     }
     val baseSkillDp = when {
         isCompactWidth -> 60f
@@ -102,14 +103,14 @@ fun resolveControlLayout(
     val sidePadDp = if (isCompactWidth) 12f else 18f
     val bottomPadDp = if (isCompactWidth) 14f else 18f
 
-    // Clamp scaled joystick size so it stays thumb-friendly while never overlapping the skill button.
+    // Clamp scaled joystick size so it stays thumb-friendly while keeping >= 32dp clearance to the skill button.
     val maxAllowedJoystick = if (prefs.joystickSide == prefs.skillButtonSide) {
         (safeWidth * 0.56f).coerceAtLeast(108f)
     } else {
-        (safeWidth - baseSkillDp - sidePadDp * 2f - 4f - 52f).coerceAtLeast(108f)
+        (safeWidth - baseSkillDp - sidePadDp * 2f - 4f - 32f).coerceAtLeast(108f)
     }
     val scaledJoystickDp = (baseJoystickDp * prefs.joystickSize.scaleFactor)
-        .coerceIn(108f, minOf(212f, maxAllowedJoystick))
+        .coerceIn(108f, minOf(256f, maxAllowedJoystick))
 
     val skillSizeDp = baseSkillDp.coerceAtLeast(56f)
 

@@ -79,6 +79,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -1219,6 +1220,7 @@ fun PauseOverlay(
         modifier = Modifier
             .fillMaxSize()
             .background(AbyssNight.copy(alpha = 0.78f))
+            .consumeOverlayTouches()
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(24.dp),
         contentAlignment = Alignment.Center,
@@ -1473,6 +1475,7 @@ fun GameOverOverlay(
         modifier = Modifier
             .fillMaxSize()
             .background(AbyssNight.copy(alpha = 0.86f))
+            .consumeOverlayTouches()
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(24.dp),
         contentAlignment = Alignment.Center,
@@ -1682,6 +1685,7 @@ fun StageClearOverlay(
         modifier = Modifier
             .fillMaxSize()
             .background(AbyssNight.copy(alpha = 0.88f))
+            .consumeOverlayTouches()
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(24.dp),
         contentAlignment = Alignment.Center,
@@ -2231,6 +2235,7 @@ fun BossConfirmOverlay(
     val bossName = bossSpec.displayName(strings.language)
     val bossTitle = bossSpec.displayTitle(strings.language)
     val scale = remember { Animatable(0.90f) }
+    var decisionMade by remember(stageNumber) { mutableStateOf(false) }
     LaunchedEffect(stageNumber) {
         scale.snapTo(0.90f)
         scale.animateTo(
@@ -2246,6 +2251,7 @@ fun BossConfirmOverlay(
         modifier = modifier
             .fillMaxSize()
             .background(AbyssNight.copy(alpha = 0.78f))
+            .consumeOverlayTouches()
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(24.dp)
             .testTag("boss_confirm_overlay"),
@@ -2335,7 +2341,13 @@ fun BossConfirmOverlay(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     OutlinedButton(
-                        onClick = onDefer,
+                        onClick = {
+                            if (!decisionMade) {
+                                decisionMade = true
+                                onDefer()
+                            }
+                        },
+                        enabled = !decisionMade,
                         shape = RoundedCornerShape(6.dp),
                         border = BorderStroke(1.2.dp, BronzeBorder),
                         colors = ButtonDefaults.outlinedButtonColors(
@@ -2356,7 +2368,13 @@ fun BossConfirmOverlay(
                     }
 
                     Button(
-                        onClick = onConfirm,
+                        onClick = {
+                            if (!decisionMade) {
+                                decisionMade = true
+                                onConfirm()
+                            }
+                        },
+                        enabled = !decisionMade,
                         shape = RoundedCornerShape(6.dp),
                         border = BorderStroke(1.4.dp, AntiqueGold),
                         colors = ButtonDefaults.buttonColors(
@@ -2378,6 +2396,19 @@ fun BossConfirmOverlay(
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Consumes unhandled pointer events on full-screen modal scrims so taps outside overlay cards
+ * never leak through to the virtual joystick, skill button, or HUD behind them.
+ */
+private fun Modifier.consumeOverlayTouches(): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) {
+            val event = awaitPointerEvent()
+            event.changes.forEach { it.consume() }
         }
     }
 }
