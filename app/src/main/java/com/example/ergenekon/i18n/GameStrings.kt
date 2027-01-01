@@ -263,6 +263,18 @@ data class GameStrings(
         get() = if (language == AppLanguage.TR) "SIRADAKİ: %d. %s" else "NEXT: %d. %s"
     val campaignCompleteObjective: String
         get() = if (language == AppLanguage.TR) "8 BÖLGE TAMAMLANDI • SONSUZ AÇILDI" else "ALL 8 REGIONS CLEARED • ENDLESS UNLOCKED"
+    val bossConfirmTitle: String
+        get() = if (language == AppLanguage.TR) "BOSS YAKLAŞIYOR" else "BOSS APPROACHING"
+    val bossConfirmQuestionFormat: String
+        get() = if (language == AppLanguage.TR) "%s çağrılsın mı?\nBoss gelsin mi?" else "Summon %s?\nReady for the boss?"
+    val bossConfirmYesButton: String
+        get() = if (language == AppLanguage.TR) "Evet, Gelsin" else "Yes, Summon"
+    val bossConfirmNoButton: String
+        get() = if (language == AppLanguage.TR) "Hayır, Bekle" else "No, Wait"
+    val bossSummonButton: String
+        get() = if (language == AppLanguage.TR) "Boss Çağır" else "Summon Boss"
+    val bossSummonCdFormat: String
+        get() = if (language == AppLanguage.TR) "%s bossunu çağır" else "Summon %s"
     val campaignNextObjectiveTag: String
         get() = if (language == AppLanguage.TR) "HEDEF" else "NEXT"
     val summaryElites: String

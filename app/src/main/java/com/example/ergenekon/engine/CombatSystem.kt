@@ -119,6 +119,10 @@ class CombatSystem(
                         } else {
                             rawDamage
                         }
+                        if (!finalDamage.isFinite()) {
+                            eIdx--
+                            continue
+                        }
                         val shieldAbsorbed = enemy.isBoss && finalDamage < rawDamage - 0.5f
                         if (enemy.isBoss && finalDamage <= 0.01f) {
                             damageTextPool.obtain()?.init(
@@ -294,7 +298,7 @@ class CombatSystem(
                         }
                     }
                 }
-                eIdx--
+                eIdx = minOf(eIdx - 1, activeEnemies.lastIndex)
             }
         }
 

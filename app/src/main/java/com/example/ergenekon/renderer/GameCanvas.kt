@@ -71,6 +71,7 @@ fun GameCanvas(
         if (frameTick < 0L) return@Canvas
         val w = size.width
         val h = size.height
+        if (w <= 0f || h <= 0f || !w.isFinite() || !h.isFinite()) return@Canvas
 
         // Apply camera shake only during active gameplay to avoid vibrating paused/end screens
         val shakeMag = if (engine.phase == com.example.ergenekon.model.GamePhase.PLAYING) {
@@ -214,6 +215,29 @@ private class RenderCache {
         close()
     }
 
+    val centerOctagonOuterPath = Path().apply {
+        val r = 182f
+        for (i in 0 until 8) {
+            val angle = (i * kotlin.math.PI / 4.0 + kotlin.math.PI / 8.0)
+            val px = (kotlin.math.cos(angle) * r).toFloat()
+            val py = (kotlin.math.sin(angle) * r).toFloat()
+            if (i == 0) moveTo(px, py) else lineTo(px, py)
+        }
+        close()
+    }
+
+    val sanctuaryAuraBrush: Brush = Brush.radialGradient(
+        colorStops = arrayOf(
+            0.0f to Color(0x1EE5C17A),
+            0.55f to Color(0x0D9A7336),
+            1.0f to Color.Transparent,
+        ),
+        center = Offset.Zero,
+        radius = 1f,
+    )
+
+    val medallionShadowColor = Color(0x66000000)
+
     val beaconArrowPath = Path().apply {
         moveTo(14f, 0f)
         lineTo(-10f, -9f)
@@ -236,14 +260,22 @@ private class RenderCache {
         if (w != cachedW || h != cachedH || cachedVignette == null) {
             rebuildViewportBrushes(w, h)
         }
-        return cachedVignette!!
+        return cachedVignette ?: Brush.radialGradient(
+            colors = listOf(Color.Transparent, Color(0xAA03070D)),
+            center = Offset(w * 0.5f, h * 0.5f),
+            radius = maxOf(w, h).coerceAtLeast(1f) * 0.72f,
+        )
     }
 
     fun lowHpBrush(w: Float, h: Float): Brush {
         if (w != cachedW || h != cachedH || cachedLowHp == null) {
             rebuildViewportBrushes(w, h)
         }
-        return cachedLowHp!!
+        return cachedLowHp ?: Brush.radialGradient(
+            colors = listOf(Color.Transparent, Color(0xFFE11D48)),
+            center = Offset(w * 0.5f, h * 0.5f),
+            radius = maxOf(w, h).coerceAtLeast(1f) * 0.62f,
+        )
     }
 
     private fun rebuildViewportBrushes(w: Float, h: Float) {
@@ -385,26 +417,79 @@ private val COLOR_TEMPLE_FLAME_CORE = Color(0xFFE9D5FF)
 
 private fun DrawScope.drawCenterMedallion(worldTime: Float, cache: RenderCache, stage: StageDef) {
     val pulse = 0.22f + 0.08f * sin(worldTime * 1.9f)
-    val gold = COLOR_BRONZE.copy(alpha = 0.45f)
+    val gold = COLOR_BRONZE.copy(alpha = 0.48f)
+    val goldDim = COLOR_BRONZE.copy(alpha = 0.24f)
     val accent = Color(stage.runeAccentHex).copy(alpha = pulse)
+    val shadow = cache.medallionShadowColor
+
+    // Soft feathered sanctuary aura anchoring the arena origin
+    withTransform({ scale(scaleX = 220f, scaleY = 220f, pivot = Offset.Zero) }) {
+        drawCircle(brush = cache.sanctuaryAuraBrush, radius = 1f, center = Offset.Zero)
+    }
+
+    // Carved octagonal outer stone bezel with recessed drop border
+    drawPath(cache.centerOctagonOuterPath, color = shadow, style = cache.stroke6)
+    drawPath(cache.centerOctagonOuterPath, color = goldDim, style = cache.stroke2)
 
     drawCircle(color = Color(stage.tileAccentHex).copy(alpha = 0.65f), radius = 165f, center = Offset.Zero)
+    drawCircle(color = shadow, radius = 169f, center = Offset.Zero, style = cache.stroke4)
     drawCircle(color = gold, radius = 165f, center = Offset.Zero, style = cache.stroke6)
     drawCircle(color = accent, radius = 132f, center = Offset.Zero, style = cache.stroke3)
     drawCircle(color = gold, radius = 78f, center = Offset.Zero, style = cache.stroke4)
 
+    // 8 compass spokes + chiseled outer bezel ticks
     for (i in 0 until 8) {
         val c = STAR_COS[i]
         val s = STAR_SIN[i]
+        drawLine(
+            color = shadow,
+            start = Offset(c * 78f + 1.5f, s * 78f + 1.5f),
+            end = Offset(c * 132f + 1.5f, s * 132f + 1.5f),
+            strokeWidth = 3f,
+        )
         drawLine(
             color = accent,
             start = Offset(c * 78f, s * 78f),
             end = Offset(c * 132f, s * 132f),
             strokeWidth = 3f,
         )
+        // Outer stud notch on ring
+        drawLine(
+            color = gold,
+            start = Offset(c * 150f, s * 150f),
+            end = Offset(c * 165f, s * 165f),
+            strokeWidth = 4f,
+            cap = StrokeCap.Square,
+        )
     }
+
+    // Subtle slow-rotating inner Tamga chevron ring (strictly low alpha for center readability)
+    val rotDeg = worldTime * 6f
+    withTransform({ rotate(degrees = rotDeg, pivot = Offset.Zero) }) {
+        drawArc(
+            color = accent.copy(alpha = pulse * 0.72f),
+            startAngle = 0f,
+            sweepAngle = 60f,
+            useCenter = false,
+            topLeft = Offset(-56f, -56f),
+            size = Size(112f, 112f),
+            style = cache.stroke2,
+        )
+        drawArc(
+            color = accent.copy(alpha = pulse * 0.72f),
+            startAngle = 180f,
+            sweepAngle = 60f,
+            useCenter = false,
+            topLeft = Offset(-56f, -56f),
+            size = Size(112f, 112f),
+            style = cache.stroke2,
+        )
+    }
+
+    drawPath(cache.centerDiamondPath, color = shadow, style = cache.stroke6)
     drawPath(cache.centerDiamondPath, color = gold, style = cache.stroke4)
     drawCircle(color = accent, radius = 10f, center = Offset.Zero)
+    drawCircle(color = gold, radius = 4f, center = Offset.Zero)
 }
 
 private fun DrawScope.drawFloorRunes(
@@ -416,8 +501,9 @@ private fun DrawScope.drawFloorRunes(
     cache: RenderCache,
     stage: StageDef,
 ) {
-    val glow = 0.16f + 0.05f * sin(engine.worldTime * 2.2f)
+    val glow = 0.17f + 0.05f * sin(engine.worldTime * 2.2f)
     val runeColor = Color(stage.runeAccentHex).copy(alpha = glow)
+    val carvedShadow = Color(0x42000000)
     val runes = engine.floorRunes
     for (i in runes.indices) {
         val r = runes[i]
@@ -425,13 +511,24 @@ private fun DrawScope.drawFloorRunes(
             continue
         }
         val s = 18f * r.scale
+        val d = 1.5f
         when (r.symbolIndex) {
             0 -> {
+                drawLine(carvedShadow, Offset(r.x + d, r.y - s + d), Offset(r.x + d, r.y + s + d), 3f)
+                drawLine(carvedShadow, Offset(r.x - s * 0.7f + d, r.y - s * 0.3f + d), Offset(r.x + d, r.y - s + d), 3f)
+                drawLine(carvedShadow, Offset(r.x + s * 0.7f + d, r.y - s * 0.3f + d), Offset(r.x + d, r.y - s + d), 3f)
                 drawLine(runeColor, Offset(r.x, r.y - s), Offset(r.x, r.y + s), 3f)
                 drawLine(runeColor, Offset(r.x - s * 0.7f, r.y - s * 0.3f), Offset(r.x, r.y - s), 3f)
                 drawLine(runeColor, Offset(r.x + s * 0.7f, r.y - s * 0.3f), Offset(r.x, r.y - s), 3f)
             }
             1 -> {
+                drawRect(
+                    carvedShadow,
+                    Offset(r.x - s * 0.6f + d, r.y - s * 0.6f + d),
+                    Size(s * 1.2f, s * 1.2f),
+                    style = cache.stroke3,
+                )
+                drawLine(carvedShadow, Offset(r.x + d, r.y - s + d), Offset(r.x + d, r.y + s + d), 2.5f)
                 drawRect(
                     runeColor,
                     Offset(r.x - s * 0.6f, r.y - s * 0.6f),
@@ -441,10 +538,15 @@ private fun DrawScope.drawFloorRunes(
                 drawLine(runeColor, Offset(r.x, r.y - s), Offset(r.x, r.y + s), 2.5f)
             }
             2 -> {
+                drawCircle(carvedShadow, radius = s * 0.7f, center = Offset(r.x + d, r.y + d), style = cache.stroke3)
+                drawLine(carvedShadow, Offset(r.x - s + d, r.y + d), Offset(r.x + s + d, r.y + d), 2.5f)
                 drawCircle(runeColor, radius = s * 0.7f, center = Offset(r.x, r.y), style = cache.stroke3)
                 drawLine(runeColor, Offset(r.x - s, r.y), Offset(r.x + s, r.y), 2.5f)
             }
             else -> {
+                drawLine(carvedShadow, Offset(r.x - s * 0.6f + d, r.y + s * 0.6f + d), Offset(r.x + d, r.y - s + d), 3f)
+                drawLine(carvedShadow, Offset(r.x + s * 0.6f + d, r.y + s * 0.6f + d), Offset(r.x + d, r.y - s + d), 3f)
+                drawLine(carvedShadow, Offset(r.x - s * 0.4f + d, r.y + s * 0.1f + d), Offset(r.x + s * 0.4f + d, r.y + s * 0.1f + d), 3f)
                 drawLine(runeColor, Offset(r.x - s * 0.6f, r.y + s * 0.6f), Offset(r.x, r.y - s), 3f)
                 drawLine(runeColor, Offset(r.x + s * 0.6f, r.y + s * 0.6f), Offset(r.x, r.y - s), 3f)
                 drawLine(runeColor, Offset(r.x - s * 0.4f, r.y + s * 0.1f), Offset(r.x + s * 0.4f, r.y + s * 0.1f), 3f)
@@ -1102,8 +1204,13 @@ private fun DrawScope.drawBossTelegraphs(engine: GameEngine, cache: RenderCache)
     if (!boss.active || boss.hp <= 0f) return
     val atk = controller.attack
     if (atk.state == BossAttackState.IDLE) return
+    if (!atk.maxRadius.isFinite() || !atk.currentRadius.isFinite() ||
+        !atk.originX.isFinite() || !atk.originY.isFinite() ||
+        !atk.targetX.isFinite() || !atk.targetY.isFinite() ||
+        !boss.x.isFinite() || !boss.y.isFinite()
+    ) return
 
-    val p = atk.progress
+    val p = atk.progress.coerceIn(0f, 1f)
     when (atk.state) {
         BossAttackState.TELEGRAPH -> {
             when (atk.type) {
@@ -2002,6 +2109,20 @@ private fun DrawScope.drawPlayer(engine: GameEngine, atlas: PixelSpriteAtlas) {
             )
         }
     }
+
+    // Subtle grounded readability ring so the hero always pops cleanly against dense crowds
+    val ringTint = when (engine.activeHeroClassId) {
+        HeroClassId.WARRIOR -> Color(0x2CD6B265)
+        HeroClassId.ARCHER -> Color(0x2C34D399)
+        HeroClassId.SHAMAN -> Color(0x2C22D3EE)
+        HeroClassId.BERSERKER -> Color(0x2CF97316)
+    }
+    drawOval(
+        color = ringTint,
+        topLeft = Offset(p.x - 24f, p.y + 12f),
+        size = Size(48f, 16f),
+        style = Stroke(width = 2f),
+    )
 
     drawOval(
         color = COLOR_SHADOW_STRONG,

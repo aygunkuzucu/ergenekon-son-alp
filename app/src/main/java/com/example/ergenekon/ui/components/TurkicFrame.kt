@@ -223,7 +223,7 @@ fun TurkicProgressBar(
     fillEnd: Color = AntiqueGold,
     segments: Int = 0,
 ) {
-    val clamped = fraction.coerceIn(0f, 1f)
+    val clamped = if (fraction.isFinite()) fraction.coerceIn(0f, 1f) else 0f
     Box(
         modifier = modifier
             .fillMaxWidth()

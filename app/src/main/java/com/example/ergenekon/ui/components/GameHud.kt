@@ -61,6 +61,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ergenekon.engine.blessings.BlessingBadgeSnapshot
+import com.example.ergenekon.engine.boss.BossPresentationCatalog
 import com.example.ergenekon.engine.curses.CursePhase
 import com.example.ergenekon.engine.modes.GameMode
 import com.example.ergenekon.engine.modes.TrialCatalog
@@ -87,6 +88,17 @@ import com.example.ui.theme.TurquoiseDeep
 import com.example.ui.theme.TurquoiseGlow
 import kotlin.math.roundToInt
 
+import androidx.compose.material.icons.outlined.Whatshot
+import com.example.ergenekon.model.RegionId
+
+/**
+ * Safely clamps a progress ratio into [0f, 1f] while mapping NaN/Infinity to 0f.
+ * Prevents Compose IllegalArgumentException from Modifier.fillMaxWidth(NaN).
+ */
+internal fun Float.safeFraction(): Float = if (isFinite()) coerceIn(0f, 1f) else 0f
+
+private fun Float.safeRoundToInt(): Int = if (isFinite()) roundToInt() else 0
+
 /**
  * Crisp dark-fantasy pixel-styled HUD displaying XP bar, Level medallion,
  * Timer, HP bar, kills, wave, sound toggle, and pause button.
@@ -98,10 +110,11 @@ fun GameHud(
     onPauseClick: () -> Unit,
     onSoundToggle: () -> Unit,
     modifier: Modifier = Modifier,
+    onSummonBossClick: () -> Unit = {},
 ) {
     val strings = LocalGameStrings.current
-    val hpTarget = if (state.maxHp > 0f) (state.hp / state.maxHp).coerceIn(0f, 1f) else 0f
-    val xpTarget = if (state.xpToNextLevel > 0) (state.xp.toFloat() / state.xpToNextLevel).coerceIn(0f, 1f) else 0f
+    val hpTarget = if (state.maxHp > 0f) (state.hp / state.maxHp).safeFraction() else 0f
+    val xpTarget = if (state.xpToNextLevel > 0) (state.xp.toFloat() / state.xpToNextLevel).safeFraction() else 0f
     val animatedHp by animateFloatAsState(hpTarget, tween(140), label = "hp")
     val animatedXp by animateFloatAsState(xpTarget, tween(180), label = "xp")
 
@@ -171,7 +184,7 @@ fun GameHud(
                         shape = RoundedCornerShape(2.dp),
                     )
                     .drawBehind {
-                        val fillW = size.width * animatedXp.coerceIn(0f, 1f)
+                        val fillW = size.width * animatedXp.safeFraction()
                         if (fillW > 0.5f) {
                             drawRect(brush = xpFillBrush, size = Size(fillW, size.height))
                             drawRect(color = Color.White.copy(alpha = 0.28f), size = Size(fillW, 1.5.dp.toPx()))
@@ -223,14 +236,14 @@ fun GameHud(
                         .background(ObsidianVoid.copy(alpha = 0.92f))
                         .border(1.dp, Color(0xFF881337), RoundedCornerShape(2.dp))
                         .drawBehind {
-                            val fillW = size.width * animatedHp.coerceIn(0f, 1f)
+                            val fillW = size.width * animatedHp.safeFraction()
                             if (fillW > 0.5f) {
                                 drawRect(brush = hpFillBrush, size = Size(fillW, size.height))
                                 drawRect(color = Color.White.copy(alpha = 0.25f), size = Size(fillW, 1.5.dp.toPx()))
                             }
                         }
                         .semantics {
-                            contentDescription = "HP ${state.hp.roundToInt()}/${state.maxHp.roundToInt()}"
+                            contentDescription = "HP ${state.hp.safeRoundToInt()}/${state.maxHp.safeRoundToInt()}"
                         }
                         .testTag("hud_hp_bar"),
                 ) {
@@ -248,7 +261,7 @@ fun GameHud(
                             modifier = Modifier.size(11.dp),
                         )
                         Text(
-                            text = "${state.hp.roundToInt()}/${state.maxHp.roundToInt()}",
+                            text = "${state.hp.safeRoundToInt()}/${state.maxHp.safeRoundToInt()}",
                             style = MaterialTheme.typography.labelSmall,
                             color = ParchmentWhite,
                             maxLines = 1,
@@ -293,7 +306,7 @@ fun GameHud(
                             modifier = Modifier.testTag("hud_spirit_shield"),
                         ) {
                             Text(
-                                text = "⛨ ${state.spiritShieldHp.roundToInt()}/${state.spiritShieldMaxHp.roundToInt()}",
+                                text = "⛨ ${state.spiritShieldHp.safeRoundToInt()}/${state.spiritShieldMaxHp.safeRoundToInt()}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color(0xFFE0F2FE),
                                 modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
@@ -456,25 +469,41 @@ fun GameHud(
 
         // Stage kill quota bar OR active Stage Boss HP bar
         val stageDef = StageCatalog.forStage(state.stageNumber)
+        val bossSpec = BossPresentationCatalog.forProfile(state.bossProfile)
+        val bossPrimaryColor = Color(bossSpec.primaryColorHex)
+        val bossSecondaryColor = Color(bossSpec.secondaryColorHex)
         if (state.bossActive && state.bossMaxHp > 0f) {
-            val bossTarget = (state.bossHp / state.bossMaxHp).coerceIn(0f, 1f)
+            val bossTarget = (state.bossHp / state.bossMaxHp).safeFraction()
             val animatedBossHp by animateFloatAsState(bossTarget, tween(140), label = "bossHp")
-            val phaseAccent = when (state.bossPhase) {
-                3 -> AntiqueGold
-                2 -> Color(0xFFFF4D6D)
-                else -> TurquoiseGlow
+            val bossLowHealth = bossTarget <= 0.25f
+            val shieldBrokenFlashActive = state.bossShieldBrokenFlash > 0f
+            val phaseAccent = when {
+                shieldBrokenFlashActive -> Color(0xFF7DD3FC)
+                state.bossPhase >= 3 -> AntiqueGold
+                state.bossPhase == 2 -> bossPrimaryColor
+                else -> bossSecondaryColor
             }
-            val barGradient = when (state.bossPhase) {
-                3 -> listOf(Color(0xFFB91C1C), Color(0xFFF59E0B), AntiqueGold)
-                2 -> listOf(Color(0xFF881337), Color(0xFFE11D48), Color(0xFFFB7185))
-                else -> listOf(Color(0xFF9F1239), Color(0xFFE11D48), AntiqueGold)
+            val borderColor = when {
+                state.tutorialState.highlightTarget == TutorialHighlightTarget.BOSS_BAR -> AntiqueGold
+                shieldBrokenFlashActive -> Color(0xFF7DD3FC)
+                state.bossRecovering -> AntiqueGold
+                bossLowHealth -> Color(0xFFEF4444)
+                else -> bossPrimaryColor
             }
+            val barGradient = when {
+                state.bossPhase >= 3 -> listOf(bossSecondaryColor, bossPrimaryColor, AntiqueGold)
+                state.bossPhase == 2 -> listOf(bossPrimaryColor.copy(alpha = 0.85f), bossPrimaryColor, bossSecondaryColor)
+                else -> listOf(Color(bossSpec.flashColorHex), bossPrimaryColor, bossSecondaryColor)
+            }
+            val bossDisplayName = bossSpec.displayName(strings.language)
+            val bossDisplayTitle = bossSpec.displayTitle(strings.language)
+            val bossPhaseLabel = bossSpec.displayPhaseName(state.bossPhase, strings.language)
             Surface(
                 shape = RoundedCornerShape(4.dp),
                 color = ObsidianVoid.copy(alpha = 0.96f),
                 border = BorderStroke(
-                    if (state.tutorialState.highlightTarget == TutorialHighlightTarget.BOSS_BAR) 2.5.dp else 1.8.dp,
-                    if (state.tutorialState.highlightTarget == TutorialHighlightTarget.BOSS_BAR || state.bossRecovering) AntiqueGold else Color(0xFFE11D48),
+                    if (state.tutorialState.highlightTarget == TutorialHighlightTarget.BOSS_BAR || shieldBrokenFlashActive) 2.5.dp else 1.8.dp,
+                    borderColor,
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -485,7 +514,7 @@ fun GameHud(
                         strokeWidth = 1.4.dp,
                     )
                     .semantics {
-                        contentDescription = "${stageDef.displayBossName(strings.language)} HP ${state.bossHp.roundToInt()}/${state.bossMaxHp.roundToInt()}"
+                        contentDescription = "$bossDisplayName, $bossDisplayTitle, HP ${state.bossHp.safeRoundToInt()}/${state.bossMaxHp.safeRoundToInt()}, $bossPhaseLabel"
                     }
                     .testTag("hud_boss_bar"),
             ) {
@@ -501,7 +530,7 @@ fun GameHud(
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
                             Text(
-                                text = "♛ ${stageDef.displayBossName(strings.language)}",
+                                text = "♛ $bossDisplayName",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = AntiqueGold,
                                 maxLines = 1,
@@ -513,13 +542,8 @@ fun GameHud(
                                 border = BorderStroke(1.dp, phaseAccent.copy(alpha = 0.85f)),
                                 modifier = Modifier.testTag("hud_boss_phase_badge"),
                             ) {
-                                val phaseLabel = if (state.bossIsDemirKurt) {
-                                    strings.bossPhaseName(state.bossPhase)
-                                } else {
-                                    strings.genericBossPhaseName(state.bossPhase)
-                                }
                                 Text(
-                                    text = "${strings.bossPhaseBadgeFormat.format(state.bossPhase)} • $phaseLabel",
+                                    text = "${strings.bossPhaseBadgeFormat.format(state.bossPhase)} • $bossPhaseLabel",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = phaseAccent,
                                     maxLines = 1,
@@ -577,11 +601,27 @@ fun GameHud(
                                     )
                                 }
                             }
+                            if (bossLowHealth && !state.bossBurrowed && !state.bossInvulnerable) {
+                                Surface(
+                                    shape = RoundedCornerShape(3.dp),
+                                    color = Color(0xFFEF4444).copy(alpha = 0.24f),
+                                    border = BorderStroke(1.dp, Color(0xFFEF4444)),
+                                    modifier = Modifier.testTag("hud_boss_low_hp_tag"),
+                                ) {
+                                    Text(
+                                        text = if (strings.language == AppLanguage.TR) "SON NEFES" else "LOW HP",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color(0xFFFCA5A5),
+                                        maxLines = 1,
+                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                                    )
+                                }
+                            }
                         }
                         Text(
-                            text = "${state.bossHp.roundToInt()}/${state.bossMaxHp.roundToInt()}",
+                            text = "${state.bossHp.safeRoundToInt()}/${state.bossMaxHp.safeRoundToInt()}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = ParchmentWhite,
+                            color = if (bossLowHealth) Color(0xFFFCA5A5) else ParchmentWhite,
                             maxLines = 1,
                         )
                     }
@@ -591,12 +631,12 @@ fun GameHud(
                             .fillMaxWidth()
                             .height(11.dp)
                             .clip(RoundedCornerShape(3.dp))
-                            .background(Color(0xFF2B0B14)),
+                            .background(Color(0xFF1A0B12)),
                     ) {
                         Box(
                             modifier = Modifier
                                 .fillMaxHeight()
-                                .fillMaxWidth(animatedBossHp)
+                                .fillMaxWidth(animatedBossHp.safeFraction())
                                 .background(Brush.horizontalGradient(barGradient)),
                         )
                         // Phase threshold ticks at 35% and 70% for all region bosses
@@ -618,12 +658,14 @@ fun GameHud(
                             Spacer(modifier = Modifier.weight(0.30f))
                         }
                     }
-                    // Frost Witch breakable ice shield bar
+                    // Breakable boss shield bar (Frost Witch ice shield / Shadow echo ward)
                     if (state.bossShieldActive && state.bossShieldMaxHp > 0f) {
                         Spacer(modifier = Modifier.height(4.dp))
-                        val shieldRatio = (state.bossShieldHp / state.bossShieldMaxHp).coerceIn(0f, 1f)
+                        val shieldRatio = (state.bossShieldHp / state.bossShieldMaxHp).safeFraction()
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("hud_boss_shield_bar"),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
@@ -647,7 +689,7 @@ fun GameHud(
                                 )
                             }
                             Text(
-                                text = "${state.bossShieldHp.roundToInt()}",
+                                text = "${state.bossShieldHp.safeRoundToInt()}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color(0xFFE0F2FE),
                             )
@@ -712,7 +754,7 @@ fun GameHud(
                         Box(
                             modifier = Modifier
                                 .fillMaxHeight()
-                                .fillMaxWidth(prog.progressRatio)
+                                .fillMaxWidth(prog.progressRatio.safeFraction())
                                 .background(accent),
                         )
                     }
@@ -769,7 +811,7 @@ fun GameHud(
                         Box(
                             modifier = Modifier
                                 .fillMaxHeight()
-                                .fillMaxWidth(prog.ratio)
+                                .fillMaxWidth(prog.ratio.safeFraction())
                                 .background(accent),
                         )
                     }
@@ -812,7 +854,7 @@ fun GameHud(
                         Box(
                             modifier = Modifier
                                 .fillMaxHeight()
-                                .fillMaxWidth(end.waveProgress)
+                                .fillMaxWidth(end.waveProgress.safeFraction())
                                 .background(accent),
                         )
                     }
@@ -874,7 +916,7 @@ fun GameHud(
             }
         } else {
             val quotaTarget = state.stageKillTarget.coerceAtLeast(1)
-            val quotaRatio = (state.stageKills.toFloat() / quotaTarget).coerceIn(0f, 1f)
+            val quotaRatio = (state.stageKills.toFloat() / quotaTarget).safeFraction()
             Surface(
                 shape = RoundedCornerShape(4.dp),
                 color = CharcoalStone.copy(alpha = 0.92f),
@@ -925,6 +967,51 @@ fun GameHud(
                     )
                 }
             }
+
+            if (state.bossSummonAvailable && !state.bossActive && !state.bossConfirmPromptVisible) {
+                val summonSpec = BossPresentationCatalog.forRegion(RegionId.fromStage(state.stageNumber))
+                val summonAccent = Color(summonSpec.primaryColorHex)
+                val summonName = summonSpec.displayName(strings.language)
+                Spacer(modifier = Modifier.height(6.dp))
+                Surface(
+                    onClick = onSummonBossClick,
+                    shape = RoundedCornerShape(6.dp),
+                    color = ObsidianVoid.copy(alpha = 0.94f),
+                    border = BorderStroke(1.5.dp, AntiqueGold),
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .heightIn(min = 48.dp)
+                        .turkicCornerTicks(
+                            color = summonAccent,
+                            cornerLength = 6.dp,
+                            strokeWidth = 1.3.dp,
+                        )
+                        .semantics {
+                            contentDescription = strings.bossSummonCdFormat.format(summonName)
+                        }
+                        .testTag("hud_summon_boss_button"),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Whatshot,
+                            contentDescription = null,
+                            tint = summonAccent,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = "${strings.bossSummonButton} • $summonName",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = AntiqueGold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
         }
 
         // Dramatic Boss Incoming / Phase Transition banner
@@ -932,39 +1019,64 @@ fun GameHud(
             Spacer(modifier = Modifier.height(8.dp))
             Surface(
                 shape = RoundedCornerShape(6.dp),
-                color = Color(0xEE3F0A1A),
-                border = BorderStroke(2.dp, AntiqueGold),
+                color = ObsidianVoid.copy(alpha = 0.94f),
+                border = BorderStroke(2.dp, bossPrimaryColor),
                 modifier = Modifier
                     .align(Alignment.CenterHorizontally)
+                    .semantics(mergeDescendants = true) {}
+                    .turkicCornerTicks(
+                        color = AntiqueGold,
+                        innerShadow = Color(bossSpec.flashColorHex),
+                        cornerLength = 8.dp,
+                        strokeWidth = 1.5.dp,
+                    )
                     .testTag("hud_boss_banner"),
             ) {
-                Text(
-                    text = "♛ ${strings.bossIncomingBanner} ♛",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = AntiqueGold,
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp),
-                )
+                ) {
+                    Text(
+                        text = "♛ ${bossSpec.displayName(strings.language).uppercase()} ♛",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = AntiqueGold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = bossSpec.displayTitle(strings.language),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = bossSecondaryColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         } else if (state.bossActive && state.bossPhaseBannerTimer > 0f && state.bossPhase >= 2) {
             Spacer(modifier = Modifier.height(8.dp))
-            val bannerAccent = if (state.bossPhase >= 3) AntiqueGold else Color(0xFFFF4D6D)
+            val bannerAccent = if (state.bossPhase >= 3) AntiqueGold else bossPrimaryColor
             Surface(
                 shape = RoundedCornerShape(6.dp),
-                color = Color(0xEE2B0914),
+                color = ObsidianVoid.copy(alpha = 0.94f),
                 border = BorderStroke(2.dp, bannerAccent),
                 modifier = Modifier
                     .align(Alignment.CenterHorizontally)
+                    .semantics(mergeDescendants = true) {}
+                    .turkicCornerTicks(
+                        color = bannerAccent,
+                        innerShadow = Color(bossSpec.flashColorHex),
+                        cornerLength = 7.dp,
+                        strokeWidth = 1.3.dp,
+                    )
                     .testTag("hud_boss_phase_banner"),
             ) {
-                val shiftName = if (state.bossIsDemirKurt) {
-                    strings.bossPhaseName(state.bossPhase)
-                } else {
-                    strings.genericBossPhaseName(state.bossPhase)
-                }
+                val shiftName = bossSpec.displayPhaseName(state.bossPhase, strings.language)
                 Text(
                     text = "⚔ ${strings.bossPhaseShiftFormat.format(state.bossPhase, shiftName)} ⚔",
                     style = MaterialTheme.typography.titleMedium,
                     color = bannerAccent,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                 )
             }
@@ -1206,7 +1318,7 @@ private fun ComboCounterBadge(
                 Box(
                     modifier = Modifier
                         .fillMaxHeight()
-                        .fillMaxWidth(timerRatio.coerceIn(0f, 1f))
+                        .fillMaxWidth(timerRatio.safeFraction())
                         .background(accent),
                 )
             }

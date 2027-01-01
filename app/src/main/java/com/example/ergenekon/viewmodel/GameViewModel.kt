@@ -1294,6 +1294,30 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun confirmBossSpawn() {
+        if (!engine.bossPromptPending) return
+        soundEngine.playButton()
+        hudSyncAccumulator = 0f
+        engine.acceptBossPrompt()
+        syncHudNow()
+    }
+
+    fun deferBossSpawn() {
+        if (!engine.bossPromptPending) return
+        soundEngine.playButton()
+        hudSyncAccumulator = 0f
+        engine.deferBossPrompt()
+        syncHudNow()
+    }
+
+    fun summonBossNow() {
+        if (!engine.bossSummonDeferred || engine.isBossActive || engine.phase != GamePhase.PLAYING) return
+        soundEngine.playButton()
+        hudSyncAccumulator = 0f
+        engine.summonDeferredBoss()
+        syncHudNow()
+    }
+
     fun returnToMenu() {
         soundEngine.playButton()
         hudSyncAccumulator = 0f
@@ -1634,7 +1658,13 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         if (engine.phase == GamePhase.PLAYING) {
             frameTimeStats.recordFrameSeconds(rawDt)
         }
+        val wasBossPromptPending = engine.bossPromptPending
         engine.step(dt)
+        if (engine.bossPromptPending && !wasBossPromptPending) {
+            hudSyncAccumulator = 0f
+            syncHudNow()
+            return
+        }
         if (engine.phase == GamePhase.PLAYING) {
             if (mapChestToastTimer > 0f) {
                 mapChestToastTimer = (mapChestToastTimer - dt).coerceAtLeast(0f)
@@ -1692,6 +1722,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 bossInvulnerable = engine.isBossInvulnerable,
                 bossBurrowed = engine.isBossBurrowed,
                 bossEchoCount = engine.bossEchoCount,
+                bossProfile = engine.activeBossProfile,
+                bossShieldBrokenFlash = engine.bossShieldBrokenFlash,
+                bossConfirmPromptVisible = engine.bossPromptPending && engine.phase == GamePhase.PLAYING,
+                bossSummonAvailable = engine.bossSummonDeferred && !engine.bossSpawned && engine.gameMode == GameMode.CAMPAIGN,
                 unlockedRegionIds = state.saveRecord.unlockedRegionIds,
                 completedRegionIds = state.saveRecord.completedRegionIds,
                 gold = state.saveRecord.gold,

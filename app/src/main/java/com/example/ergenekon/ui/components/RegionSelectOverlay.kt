@@ -219,7 +219,7 @@ fun RegionSelectOverlay(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .fillMaxWidth(progressFraction)
+                                    .fillMaxWidth(if (progressFraction.isFinite()) progressFraction.coerceIn(0f, 1f) else 0f)
                                     .height(6.dp)
                                     .background(progAccent, RoundedCornerShape(3.dp)),
                             )

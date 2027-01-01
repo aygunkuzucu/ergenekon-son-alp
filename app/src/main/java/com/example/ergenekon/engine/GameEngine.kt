@@ -8,6 +8,9 @@ import com.example.ergenekon.engine.blessings.BlessingSystem
 import com.example.ergenekon.engine.boss.BossCallbacks
 import com.example.ergenekon.engine.boss.BossController
 import com.example.ergenekon.engine.boss.BossPhase
+import com.example.ergenekon.engine.boss.BossPresentationCatalog
+import com.example.ergenekon.engine.boss.BossPresentationSpec
+import com.example.ergenekon.engine.boss.BossProfile
 import com.example.ergenekon.engine.boss.DemirKurtConfig
 import com.example.ergenekon.engine.curses.RegionCurseSystem
 import com.example.ergenekon.engine.hazards.HazardCallbacks
@@ -190,6 +193,10 @@ class GameEngine(
         get() = currentStageDef.killTarget
     var bossSpawned: Boolean = false
         private set
+    var bossPromptPending: Boolean = false
+        private set
+    var bossSummonDeferred: Boolean = false
+        private set
     var activeBossHp: Float = 0f
         private set
     var activeBossMaxHp: Float = 0f
@@ -219,6 +226,20 @@ class GameEngine(
         get() = bossController.isInvulnerable
     val bossEchoCount: Int
         get() = bossController.activeEchoCount
+    val activeBossProfile: BossProfile
+        get() = bossController.profile
+    var bossEntranceDispatched: Boolean = false
+        private set
+    var bossDefeatTimer: Float = 0f
+        private set
+    var bossDefeatX: Float = 0f
+        private set
+    var bossDefeatY: Float = 0f
+        private set
+    var bossShieldBrokenFlash: Float = 0f
+        private set
+    private var bossLastPhaseAnnounced: Int = 1
+    private var bossBlockedFeedbackCooldown: Float = 0f
 
     var phase: GamePhase = GamePhase.MAIN_MENU
         private set
@@ -290,7 +311,11 @@ class GameEngine(
         },
         onHitstop = { duration -> requestHitstop(duration) },
         comboDamageMultiplier = { comboDamageMultiplier },
-        bossIgnoreDamage = { enemy -> bossController.shouldIgnoreDamage(enemy) },
+        bossIgnoreDamage = { enemy ->
+            val ignored = bossController.shouldIgnoreDamage(enemy)
+            if (ignored) emitBossBlockedFeedback(enemy)
+            ignored
+        },
         bossShieldAbsorb = { enemy, dmg -> bossController.absorbShieldDamage(enemy, dmg) },
         critChanceBonus = {
             blessingSystem.modifiers.critChanceBonus +
@@ -323,7 +348,11 @@ class GameEngine(
             runEvolvedWeaponIds.add(id.name)
             syncBlessingModifiers()
         }
-        weaponManager.bossIgnoreDamage = { enemy -> bossController.shouldIgnoreDamage(enemy) }
+        weaponManager.bossIgnoreDamage = { enemy ->
+            val ignored = bossController.shouldIgnoreDamage(enemy)
+            if (ignored) emitBossBlockedFeedback(enemy)
+            ignored
+        }
         weaponManager.bossShieldAbsorb = { enemy, dmg -> bossController.absorbShieldDamage(enemy, dmg) }
         classAbilityController.onScreenShake = { amount -> triggerScreenShake(amount) }
         classAbilityController.onEnemyKilledWithInfo = { type, isElite ->
@@ -336,7 +365,11 @@ class GameEngine(
             triggerImpactFlash(COLOR_GOLD, 0.28f)
         }
         classAbilityController.onBossKilled = { _, _ -> markBossDefeated() }
-        classAbilityController.bossIgnoreDamage = { enemy -> bossController.shouldIgnoreDamage(enemy) }
+        classAbilityController.bossIgnoreDamage = { enemy ->
+            val ignored = bossController.shouldIgnoreDamage(enemy)
+            if (ignored) emitBossBlockedFeedback(enemy)
+            ignored
+        }
         classAbilityController.bossShieldAbsorb = { enemy, dmg -> bossController.absorbShieldDamage(enemy, dmg) }
         classAbilityController.globalDamageSupplier = {
             blessingSystem.modifiers.globalDamageMult *
@@ -401,21 +434,28 @@ class GameEngine(
         }
         bossController.callbacks = object : BossCallbacks {
             override fun onPhaseTransition(phase: BossPhase, x: Float, y: Float) {
-                val ringColor = if (phase == BossPhase.PHASE_3_ANCIENT_FURY) COLOR_GOLD else COLOR_CRIMSON
-                impactRingPool.obtain()?.init(x, y, 22f, 220f, 10f, 0.50f, ringColor, true)
+                if (phase.number <= bossLastPhaseAnnounced) return
+                bossLastPhaseAnnounced = phase.number
+                val spec = BossPresentationCatalog.forProfile(bossController.profile)
+                val primaryColor = Color(spec.primaryColorHex)
+                val secondaryColor = Color(spec.secondaryColorHex)
+                val flashColor = Color(spec.flashColorHex)
+                impactRingPool.obtain()?.init(x, y, 22f, 220f, 10f, 0.50f, primaryColor, true)
+                impactRingPool.obtain()?.init(x, y, 14f, 145f, 6f, 0.36f, secondaryColor, false)
                 EffectsHelper.burstParticles(
                     pool = particlePool,
                     x = x,
                     y = y,
-                    count = DemirKurtConfig.PARTICLES_PHASE_SHIFT,
-                    speedMin = 90f,
-                    speedMax = 300f,
-                    colorA = ringColor,
-                    colorB = COLOR_ICE,
-                    size = 7f,
+                    count = spec.phaseParticleCount.coerceAtMost(28),
+                    speedMin = spec.particleSpeedMin,
+                    speedMax = spec.particleSpeedMax,
+                    colorA = primaryColor,
+                    colorB = secondaryColor,
+                    size = spec.particleSize,
                     random = random,
                 )
-                triggerImpactFlash(ringColor, 0.34f)
+                triggerImpactFlash(flashColor, spec.phaseFlashAlpha)
+                triggerScreenShake(spec.phaseShiftShake)
                 soundEngine.playBossPhaseShift()
             }
 
@@ -537,12 +577,15 @@ class GameEngine(
             }
 
             override fun onIceShieldBroken(x: Float, y: Float) {
-                impactRingPool.obtain()?.init(x, y, 24f, 170f, 10f, 0.48f, COLOR_GOLD, true)
+                bossShieldBrokenFlash = 0.65f
+                impactRingPool.obtain()?.init(x, y, 24f, 175f, 10f, 0.48f, COLOR_GOLD, true)
+                impactRingPool.obtain()?.init(x, y, 16f, 125f, 6f, 0.34f, COLOR_ICE, false)
                 EffectsHelper.burstParticles(
                     particlePool, x, y, count = 24, speedMin = 95f, speedMax = 280f,
                     colorA = COLOR_ICE, colorB = COLOR_GOLD, size = 6.5f, random = random,
                 )
-                soundEngine.playBossChargeImpact()
+                triggerImpactFlash(COLOR_ICE, 0.24f)
+                soundEngine.playBossShieldBreak()
             }
 
             override fun onBurrowStart(x: Float, y: Float) {
@@ -585,12 +628,15 @@ class GameEngine(
             }
 
             override fun onEchoShieldBroken(x: Float, y: Float) {
+                bossShieldBrokenFlash = 0.65f
                 impactRingPool.obtain()?.init(x, y, 26f, 190f, 11f, 0.50f, COLOR_GOLD, true)
+                impactRingPool.obtain()?.init(x, y, 18f, 132f, 6f, 0.36f, Color(0xFFD8B4FE), false)
                 EffectsHelper.burstParticles(
                     particlePool, x, y, count = 26, speedMin = 100f, speedMax = 300f,
                     colorA = Color(0xFFD8B4FE), colorB = COLOR_GOLD, size = 7f, random = random,
                 )
-                soundEngine.playBossChargeImpact()
+                triggerImpactFlash(Color(0xFFA855F7), 0.26f)
+                soundEngine.playBossShieldBreak()
             }
 
             override fun onLavaEruptionDetonate(x: Float, y: Float, radius: Float) {
@@ -630,6 +676,28 @@ class GameEngine(
             }
 
             override fun onBossDefeated(x: Float, y: Float) {
+                val spec = BossPresentationCatalog.forProfile(bossController.profile)
+                bossDefeatTimer = spec.defeatVictoryDelaySec
+                bossDefeatX = x
+                bossDefeatY = y
+                val primaryColor = Color(spec.primaryColorHex)
+                val secondaryColor = Color(spec.secondaryColorHex)
+                impactRingPool.obtain()?.init(x, y, 20f, 250f, 11f, 0.58f, primaryColor, true)
+                impactRingPool.obtain()?.init(x, y, 12f, 165f, 6.5f, 0.42f, COLOR_GOLD, false)
+                EffectsHelper.burstParticles(
+                    pool = particlePool,
+                    x = x,
+                    y = y,
+                    count = spec.defeatParticleCount.coerceAtMost(28),
+                    speedMin = spec.particleSpeedMin,
+                    speedMax = spec.particleSpeedMax + 30f,
+                    colorA = primaryColor,
+                    colorB = secondaryColor,
+                    size = spec.particleSize + 0.5f,
+                    random = random,
+                )
+                triggerImpactFlash(Color(spec.flashColorHex), spec.defeatFlashAlpha)
+                triggerScreenShake(spec.defeatShake)
                 soundEngine.playBossDefeat()
             }
 
@@ -719,7 +787,12 @@ class GameEngine(
         activeBossMaxHp = 0f
         bossBannerTimer = 0f
         bossSpawned = false
-        triggerImpactFlash(COLOR_GOLD, 0.40f)
+        bossPromptPending = false
+        bossSummonDeferred = false
+        bossEntranceDispatched = false
+        bossLastPhaseAnnounced = 1
+        bossShieldBrokenFlash = 0f
+        bossBlockedFeedbackCooldown = 0f
 
         when (gameMode) {
             GameMode.ENDLESS -> {
@@ -921,7 +994,7 @@ class GameEngine(
      * Strictly rejects activation during pause, overlays, stage clear, or game over.
      */
     fun activateClassSkill(): Boolean {
-        if (phase != GamePhase.PLAYING || stageClearPending) return false
+        if (phase != GamePhase.PLAYING || stageClearPending || bossPromptPending) return false
         return classAbilityController.activateSkill(
             player = player,
             mods = classModifiers,
@@ -1095,9 +1168,18 @@ class GameEngine(
         currentStage = startRegion.stageNumber
         stageKills = 0
         bossSpawned = false
+        bossPromptPending = false
+        bossSummonDeferred = false
         activeBossHp = 0f
         activeBossMaxHp = 0f
         bossBannerTimer = 0f
+        bossEntranceDispatched = false
+        bossDefeatTimer = 0f
+        bossDefeatX = 0f
+        bossDefeatY = 0f
+        bossShieldBrokenFlash = 0f
+        bossLastPhaseAnnounced = 1
+        bossBlockedFeedbackCooldown = 0f
         stageClearPending = false
 
         runSequenceCounter++
@@ -1217,9 +1299,18 @@ class GameEngine(
         currentStage++
         stageKills = 0
         bossSpawned = false
+        bossPromptPending = false
+        bossSummonDeferred = false
         activeBossHp = 0f
         activeBossMaxHp = 0f
         bossBannerTimer = 0f
+        bossEntranceDispatched = false
+        bossDefeatTimer = 0f
+        bossDefeatX = 0f
+        bossDefeatY = 0f
+        bossShieldBrokenFlash = 0f
+        bossLastPhaseAnnounced = 1
+        bossBlockedFeedbackCooldown = 0f
         stageClearPending = false
         bossController.reset()
         hazardSystem.reset()
@@ -1309,13 +1400,32 @@ class GameEngine(
         )
         bossController.startEncounter(boss, stageDef)
         bossSpawned = true
+        bossPromptPending = false
+        bossSummonDeferred = false
         activeBossHp = boss.hp
         activeBossMaxHp = boss.maxHp
         bossBannerTimer = GameConfig.BOSS_BANNER_DURATION_SEC
-        triggerScreenShake(10f)
-        triggerImpactFlash(COLOR_CRIMSON, 0.36f)
-        impactRingPool.obtain()?.init(bx, by, 18f, 160f, 9f, 0.45f, COLOR_GOLD, true)
-        soundEngine.playBossHorn()
+        playUniqueBossEntranceEffects(BossPresentationCatalog.forProfile(bossController.profile), bx, by)
+    }
+
+    fun acceptBossPrompt() {
+        if (!bossPromptPending) return
+        bossPromptPending = false
+        bossSummonDeferred = false
+        spawnStageBoss()
+    }
+
+    fun deferBossPrompt() {
+        if (!bossPromptPending) return
+        bossPromptPending = false
+        bossSummonDeferred = true
+    }
+
+    fun summonDeferredBoss() {
+        if (gameMode != GameMode.CAMPAIGN || !bossSummonDeferred || bossSpawned || stageClearPending) return
+        bossSummonDeferred = false
+        bossPromptPending = false
+        spawnStageBoss()
     }
 
     fun spawnEndlessMilestoneBoss(regionId: RegionId) {
@@ -1347,10 +1457,49 @@ class GameEngine(
         activeBossHp = boss.hp
         activeBossMaxHp = boss.maxHp
         bossBannerTimer = GameConfig.BOSS_BANNER_DURATION_SEC
-        triggerScreenShake(10f)
-        triggerImpactFlash(COLOR_CRIMSON, 0.36f)
-        impactRingPool.obtain()?.init(bx, by, 18f, 160f, 9f, 0.45f, COLOR_GOLD, true)
-        soundEngine.playBossHorn()
+        playUniqueBossEntranceEffects(BossPresentationCatalog.forProfile(bossController.profile), bx, by)
+    }
+
+    private fun playUniqueBossEntranceEffects(spec: BossPresentationSpec, bx: Float, by: Float) {
+        if (bossEntranceDispatched) return
+        bossEntranceDispatched = true
+        bossLastPhaseAnnounced = 1
+        val primaryColor = Color(spec.primaryColorHex)
+        val secondaryColor = Color(spec.secondaryColorHex)
+        triggerScreenShake(spec.entranceShake)
+        triggerImpactFlash(Color(spec.flashColorHex), spec.entranceFlashAlpha)
+        impactRingPool.obtain()?.init(bx, by, 18f, 175f, 9f, 0.48f, primaryColor, true)
+        impactRingPool.obtain()?.init(bx, by, 10f, 115f, 5.5f, 0.34f, secondaryColor, false)
+        EffectsHelper.burstParticles(
+            pool = particlePool,
+            x = bx,
+            y = by,
+            count = spec.entranceParticleCount.coerceAtMost(28),
+            speedMin = spec.particleSpeedMin,
+            speedMax = spec.particleSpeedMax,
+            colorA = primaryColor,
+            colorB = secondaryColor,
+            size = spec.particleSize,
+            random = random,
+        )
+        soundEngine.playBossEntranceCue(spec.profile.ordinal)
+    }
+
+    fun emitBossBlockedFeedback(enemy: EnemyEntity) {
+        if (bossBlockedFeedbackCooldown > 0f) return
+        bossBlockedFeedbackCooldown = 0.40f
+        val isBurrow = bossController.isBurrowed
+        val tint = if (isBurrow) Color(0xFFF59E0B) else Color(0xFFC084FC)
+        impactRingPool.obtain()?.init(enemy.x, enemy.y, 18f, 58f, 3.5f, 0.22f, tint, false)
+        damageTextPool.obtain()?.init(
+            spawnX = enemy.x,
+            spawnY = enemy.y - 34f,
+            valueText = if (isBurrow) "DIG" else "BLOCK",
+            tint = tint,
+            crit = false,
+            random = random,
+        )
+        soundEngine.playShieldStrike()
     }
 
     private fun applyEquippedGearBonuses() {
@@ -1401,9 +1550,18 @@ class GameEngine(
         currentStage = 1
         stageKills = 0
         bossSpawned = false
+        bossPromptPending = false
+        bossSummonDeferred = false
         activeBossHp = 0f
         activeBossMaxHp = 0f
         bossBannerTimer = 0f
+        bossEntranceDispatched = false
+        bossDefeatTimer = 0f
+        bossDefeatX = 0f
+        bossDefeatY = 0f
+        bossShieldBrokenFlash = 0f
+        bossLastPhaseAnnounced = 1
+        bossBlockedFeedbackCooldown = 0f
         stageClearPending = false
         lastOfferedBlessingLevel = 0
         blessingSystem.resetRun()
@@ -1472,6 +1630,8 @@ class GameEngine(
 
         experienceSystem.applyUpgrade(option, player, weaponSystem, weaponManager)
         syncBlessingModifiers() // Passive/weapon upgrades may activate real synergies
+        impactRingPool.obtain()?.init(player.x, player.y, 16f, 138f, 7f, 0.44f, COLOR_GOLD, true)
+        triggerImpactFlash(COLOR_GOLD, 0.22f)
         soundEngine.playButton()
         if (experienceSystem.pendingLevelUps > 0) {
             experienceSystem.pendingLevelUps--
@@ -1560,6 +1720,11 @@ class GameEngine(
             return
         }
 
+        if (bossPromptPending) {
+            // Freeze combat, hazards, timers, and enemies while waiting for player's boss confirmation
+            return
+        }
+
         worldTime += dt
         if (hitstopCooldown > 0f) {
             hitstopCooldown = (hitstopCooldown - dt).coerceAtLeast(0f)
@@ -1585,6 +1750,15 @@ class GameEngine(
 
         if (bossBannerTimer > 0f) {
             bossBannerTimer = (bossBannerTimer - dt).coerceAtLeast(0f)
+        }
+        if (bossDefeatTimer > 0f) {
+            bossDefeatTimer = (bossDefeatTimer - dt).coerceAtLeast(0f)
+        }
+        if (bossShieldBrokenFlash > 0f) {
+            bossShieldBrokenFlash = (bossShieldBrokenFlash - dt).coerceAtLeast(0f)
+        }
+        if (bossBlockedFeedbackCooldown > 0f) {
+            bossBlockedFeedbackCooldown = (bossBlockedFeedbackCooldown - dt).coerceAtLeast(0f)
         }
 
         // 1. Evaluate active game mode directors, hazards & curses before movement
@@ -1698,12 +1872,17 @@ class GameEngine(
             GameMode.ENDLESS -> endlessDirector.recommendedSpawnCap(bossSpawned)
             else -> if (bossSpawned) GameConfig.BOSS_MAX_ESCORT_ENEMIES else GameConfig.MAX_ACTIVE_ENEMIES
         }
-        val spawnIntervalMult = if (gameMode == GameMode.ENDLESS) endlessDirector.spawnIntervalMultiplier else 1f
+        val stageProgress = if (stageKillTarget > 0) (stageKills.toFloat() / stageKillTarget).coerceIn(0f, 1f) else 0f
+        val spawnIntervalMult = when (gameMode) {
+            GameMode.ENDLESS -> endlessDirector.spawnIntervalMultiplier
+            GameMode.CAMPAIGN -> EnemySpawner.campaignSpawnIntervalMultiplier(currentStage, stageProgress)
+            else -> 1f
+        }
         val eliteIntervalSec = when (gameMode) {
             GameMode.TRIAL -> (GameConfig.ELITE_SPAWN_INTERVAL_SEC * trialController.eliteIntervalMultiplier).coerceAtLeast(6f)
             GameMode.MASTERY_TRIAL -> (GameConfig.ELITE_SPAWN_INTERVAL_SEC / masteryTrialController.eliteSpawnMultiplier.coerceAtLeast(1f)).coerceAtLeast(6f)
             GameMode.ENDLESS -> endlessDirector.eliteIntervalSec
-            GameMode.CAMPAIGN -> GameConfig.ELITE_SPAWN_INTERVAL_SEC
+            GameMode.CAMPAIGN -> EnemySpawner.campaignEliteIntervalSec(currentStage)
         }
         val waveOverride = if (gameMode == GameMode.ENDLESS) endlessDirector.currentWave else -1
         val spawnRegion = if (gameMode == GameMode.ENDLESS) {
@@ -1793,8 +1972,10 @@ class GameEngine(
                 GameMode.CAMPAIGN -> {
                     if (!bossSpawned && !stageClearPending) {
                         stageKills += totalNewKills
-                        if (stageKills >= stageKillTarget) {
-                            spawnStageBoss()
+                        if (stageKills >= stageKillTarget && !bossPromptPending && !bossSummonDeferred) {
+                            bossPromptPending = true
+                            moveInputX = 0f
+                            moveInputY = 0f
                         }
                     }
                 }
@@ -2041,6 +2222,8 @@ class GameEngine(
         regionCurseSystem.clear(player)
         pendingBlessingChoices = emptyList()
         pendingChestReward = null
+        bossPromptPending = false
+        bossSummonDeferred = false
         phase = GamePhase.GAME_OVER
         soundEngine.setMusicContext(inBattle = false)
         if (!gameOverDispatched) {

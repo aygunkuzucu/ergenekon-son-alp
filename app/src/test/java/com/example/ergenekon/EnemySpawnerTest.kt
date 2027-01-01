@@ -103,4 +103,34 @@ class EnemySpawnerTest {
             assertTrue(enemy.x.isFinite() && enemy.y.isFinite())
         }
     }
+
+    @Test
+    fun campaignDifficultyAndTempoEscalateSmoothlyAcrossStages() {
+        var prevScale = 0f
+        var prevInterval = Float.MAX_VALUE
+        var prevElite = Float.MAX_VALUE
+
+        for (stage in 1..8) {
+            val scale = EnemySpawner.campaignDifficultyScale(stage, wave = 1)
+            val interval = EnemySpawner.campaignSpawnIntervalMultiplier(stage, stageKillProgress = 0f)
+            val lateInterval = EnemySpawner.campaignSpawnIntervalMultiplier(stage, stageKillProgress = 1f)
+            val elite = EnemySpawner.campaignEliteIntervalSec(stage)
+
+            assertTrue("Stage $stage difficulty must be finite", scale.isFinite())
+            assertTrue("Stage $stage difficulty must increase", scale > prevScale)
+            assertTrue("Stage $stage spawn interval must speed up", interval < prevInterval)
+            assertTrue("Stage $stage in-stage interval must tighten", lateInterval < interval)
+            assertTrue("Stage $stage elite interval must shrink", elite < prevElite)
+            assertTrue(interval in 0.62f..1.12f)
+            assertTrue(elite in 18f..38f)
+
+            prevScale = scale
+            prevInterval = interval
+            prevElite = elite
+        }
+
+        // Non-finite progress is safely clamped
+        assertTrue(EnemySpawner.campaignSpawnIntervalMultiplier(1, Float.NaN).isFinite())
+        assertTrue(EnemySpawner.campaignSpawnIntervalMultiplier(8, Float.POSITIVE_INFINITY).isFinite())
+    }
 }

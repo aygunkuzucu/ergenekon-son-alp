@@ -466,7 +466,7 @@ private fun HeroClassCard(
                     ) {
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth(masteryRatio)
+                                .fillMaxWidth(if (masteryRatio.isFinite()) masteryRatio.coerceIn(0f, 1f) else 0f)
                                 .fillMaxHeight()
                                 .background(AntiqueGold),
                         )
@@ -693,7 +693,7 @@ private fun StatBarMini(
         ) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth(ratio.coerceIn(0.05f, 1f))
+                    .fillMaxWidth(if (ratio.isFinite()) ratio.coerceIn(0.05f, 1f) else 0.05f)
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(3.dp))
                     .background(color),
@@ -816,7 +816,7 @@ private fun MasteryTabContent(
                 ) {
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth(progressRatio)
+                            .fillMaxWidth(if (progressRatio.isFinite()) progressRatio.coerceIn(0f, 1f) else 0f)
                             .fillMaxHeight()
                             .clip(RoundedCornerShape(5.dp))
                             .background(accent),

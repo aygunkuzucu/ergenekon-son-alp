@@ -132,11 +132,17 @@ class StageAndGearUpgradeTest {
         }
         // Step enough frames for the automatic sabre cooldown (0.25s initial) to trigger
         repeat(18) {
-            if (engine.bossSpawned) return@repeat
+            if (engine.bossPromptPending || engine.bossSpawned) return@repeat
             engine.step(0.02f)
         }
 
-        assertTrue("Reaching kill quota should spawn the stage boss", engine.bossSpawned)
+        assertTrue("Reaching kill quota should prompt before spawning the stage boss", engine.bossPromptPending)
+        assertFalse("Boss must not spawn until player confirms", engine.bossSpawned)
+        assertEquals(0, sound.bossHorns)
+
+        engine.acceptBossPrompt()
+
+        assertTrue("Confirming boss prompt should spawn the stage boss", engine.bossSpawned)
         assertTrue("Boss should be active after spawning", engine.isBossActive)
         assertEquals(1, sound.bossHorns)
         assertEquals(0, engine.weaponManager.chestPool.activeCount)

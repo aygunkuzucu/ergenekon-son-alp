@@ -70,15 +70,20 @@ class EnemySpawner(
             .coerceAtLeast(GameConfig.SPAWN_MIN_INTERVAL * 0.72f)
         spawnTimer = interval
 
+        val stageNum = region.stageNumber.coerceAtLeast(1)
         val burstCount = when {
-            safeElapsed < 20f -> 1
-            safeElapsed < 55f -> if (random.nextFloat() < 0.45f) 2 else 1
-            safeElapsed < 110f -> 2 + if (random.nextFloat() < 0.35f) 1 else 0
-            else -> 3 + if (random.nextFloat() < 0.4f) 1 else 0
-        }
+            safeElapsed < 10f -> 1
+            safeElapsed < 20f -> if (stageNum >= 4 && random.nextFloat() < 0.40f) 2 else 1
+            safeElapsed < 55f -> when {
+                stageNum >= 6 -> 2 + if (random.nextFloat() < 0.30f) 1 else 0
+                stageNum >= 3 -> if (random.nextFloat() < 0.60f) 2 else 1
+                else -> if (random.nextFloat() < 0.45f) 2 else 1
+            }
+            safeElapsed < 110f -> 2 + if (random.nextFloat() < (0.30f + (stageNum - 1) * 0.05f).coerceAtMost(0.65f)) 1 else 0
+            else -> 3 + if (random.nextFloat() < (0.35f + (stageNum - 1) * 0.04f).coerceAtMost(0.65f)) 1 else 0
+        }.coerceAtMost(4)
 
-        val stageScale = 1f + (region.stageNumber - 1) * 0.14f
-        val difficultyScale = (1f + (wave - 1) * 0.16f) * stageScale
+        val difficultyScale = campaignDifficultyScale(stageNum, wave)
         val minBoundX = -GameConfig.ARENA_HALF_WIDTH + GameConfig.ARENA_WALL_THICKNESS + 28f
         val maxBoundX = GameConfig.ARENA_HALF_WIDTH - GameConfig.ARENA_WALL_THICKNESS - 28f
         val minBoundY = -GameConfig.ARENA_HALF_HEIGHT + GameConfig.ARENA_WALL_THICKNESS + 28f
@@ -206,5 +211,37 @@ class EnemySpawner(
 
     companion object {
         private const val TWO_PI = (PI * 2.0).toFloat()
+
+        /**
+         * Gentle, welcoming opening in Stage 1 that smoothly accelerates through Stage 8
+         * and tightens slightly as the player approaches each stage's boss quota.
+         */
+        fun campaignSpawnIntervalMultiplier(stageNumber: Int, stageKillProgress: Float): Float {
+            val s = stageNumber.coerceAtLeast(1)
+            val p = if (stageKillProgress.isFinite()) stageKillProgress.coerceIn(0f, 1f) else 0f
+            val stageMult = 1.08f - (s - 1) * 0.055f
+            return (stageMult - p * 0.10f).coerceIn(0.62f, 1.12f)
+        }
+
+        /**
+         * Elite enemies appear less often in early learning chapters and more regularly
+         * in later chapters to reward aggressive play with extra XP & evolution chests.
+         */
+        fun campaignEliteIntervalSec(stageNumber: Int): Float {
+            val s = stageNumber.coerceAtLeast(1)
+            return (36f - (s - 1) * 2.3f).coerceIn(18f, 38f)
+        }
+
+        /**
+         * Smooth escalating enemy stat multiplier across Campaign stages and in-stage waves.
+         */
+        fun campaignDifficultyScale(stageNumber: Int, wave: Int): Float {
+            val s = stageNumber.coerceAtLeast(1)
+            val w = wave.coerceAtLeast(1)
+            val stageOffset = (s - 1).toFloat()
+            val stageScale = 1f + stageOffset * 0.16f + stageOffset * stageOffset * 0.015f
+            val waveScale = 1f + (w - 1) * 0.18f
+            return (stageScale * waveScale).coerceAtLeast(1f)
+        }
     }
 }

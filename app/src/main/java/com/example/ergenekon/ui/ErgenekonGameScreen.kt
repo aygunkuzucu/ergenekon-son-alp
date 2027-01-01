@@ -49,6 +49,7 @@ import com.example.ergenekon.renderer.PixelSpriteAtlas
 import com.example.ergenekon.ui.components.ActiveSkillButton
 import com.example.ergenekon.ui.components.BestiaryOverlay
 import com.example.ergenekon.ui.components.BlessingSelectOverlay
+import com.example.ergenekon.ui.components.BossConfirmOverlay
 import com.example.ergenekon.ui.components.ChestRewardOverlay
 import com.example.ergenekon.ui.components.ClassSelectOverlay
 import com.example.ergenekon.ui.components.EndlessOverlay
@@ -127,6 +128,7 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
             showTrialsOverlay -> showTrialsOverlay = false
             showEndlessOverlay -> showEndlessOverlay = false
             showClassSelectOverlay -> showClassSelectOverlay = false
+            state.bossConfirmPromptVisible -> viewModel.deferBossSpawn()
             state.phase == GamePhase.PLAYING -> viewModel.pauseGame()
             state.phase == GamePhase.PAUSED -> viewModel.resumeGame()
             state.phase == GamePhase.GAME_OVER -> viewModel.returnToMenu()
@@ -183,6 +185,15 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
                     showHallOverlay = false
                 }
             }
+            pressedKeys.clear()
+            joystickX = 0f
+            joystickY = 0f
+            viewModel.setMovementInput(0f, 0f)
+        }
+    }
+
+    LaunchedEffect(state.bossConfirmPromptVisible) {
+        if (state.bossConfirmPromptVisible) {
             pressedKeys.clear()
             joystickX = 0f
             joystickY = 0f
@@ -438,10 +449,11 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
                         state = state,
                         onPauseClick = { viewModel.pauseGame() },
                         onSoundToggle = { viewModel.toggleSound() },
+                        onSummonBossClick = { viewModel.summonBossNow() },
                         modifier = Modifier.align(Alignment.TopCenter),
                     )
 
-                    if (state.tutorialState.active) {
+                    if (state.tutorialState.active && !state.bossConfirmPromptVisible) {
                         TutorialCard(
                             tutorialState = state.tutorialState,
                             onContinue = { viewModel.advanceTutorial() },
@@ -453,7 +465,11 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
                                 .padding(
                                     start = 12.dp,
                                     end = 12.dp,
-                                    top = if (state.bossActive) 168.dp else 118.dp,
+                                    top = when {
+                                        state.bossActive -> 168.dp
+                                        state.bossSummonAvailable -> 174.dp
+                                        else -> 118.dp
+                                    },
                                 ),
                         )
                     }
@@ -491,6 +507,14 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
                                 bottom = layout.skillBottomOffsetDp.dp,
                             ),
                     )
+
+                    if (state.bossConfirmPromptVisible) {
+                        BossConfirmOverlay(
+                            stageNumber = state.stageNumber,
+                            onConfirm = { viewModel.confirmBossSpawn() },
+                            onDefer = { viewModel.deferBossSpawn() },
+                        )
+                    }
                 }
             }
 

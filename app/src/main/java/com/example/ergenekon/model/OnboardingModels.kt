@@ -10,7 +10,7 @@ enum class JoystickSizePreset(
     val code: String,
     val scaleFactor: Float,
 ) {
-    SMALL("small", 0.85f),
+    SMALL("small", 0.86f),
     NORMAL("normal", 1.00f),
     LARGE("large", 1.18f);
 
@@ -90,9 +90,9 @@ fun resolveControlLayout(
     val isWideWidth = safeWidth >= 600f
 
     val baseJoystickDp = when {
-        isCompactWidth -> 120f
-        isWideWidth -> 148f
-        else -> 136f
+        isCompactWidth -> 142f
+        isWideWidth -> 180f
+        else -> 162f
     }
     val baseSkillDp = when {
         isCompactWidth -> 60f
@@ -102,14 +102,14 @@ fun resolveControlLayout(
     val sidePadDp = if (isCompactWidth) 12f else 18f
     val bottomPadDp = if (isCompactWidth) 14f else 18f
 
-    // Clamp scaled joystick size so it stays comfortable on compact screens and never exceeds bounds.
+    // Clamp scaled joystick size so it stays thumb-friendly while never overlapping the skill button.
     val maxAllowedJoystick = if (prefs.joystickSide == prefs.skillButtonSide) {
-        (safeWidth * 0.48f).coerceAtLeast(96f)
+        (safeWidth * 0.56f).coerceAtLeast(108f)
     } else {
-        (safeWidth - baseSkillDp - sidePadDp * 2f - 4f - 64f).coerceAtLeast(96f)
+        (safeWidth - baseSkillDp - sidePadDp * 2f - 4f - 52f).coerceAtLeast(108f)
     }
     val scaledJoystickDp = (baseJoystickDp * prefs.joystickSize.scaleFactor)
-        .coerceIn(96f, minOf(180f, maxAllowedJoystick))
+        .coerceIn(108f, minOf(212f, maxAllowedJoystick))
 
     val skillSizeDp = baseSkillDp.coerceAtLeast(56f)
 

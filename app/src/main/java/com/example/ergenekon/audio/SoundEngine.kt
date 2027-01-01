@@ -37,6 +37,8 @@ interface SoundPlayer {
     fun playEvolution() {}
     fun playComboMilestone(tier: Int) {}
     fun playBossHorn() {}
+    fun playBossEntranceCue(profileOrdinal: Int) { playBossHorn() }
+    fun playBossShieldBreak() { playBossChargeImpact() }
     fun playBossChargeWarn() {}
     fun playBossChargeImpact() {}
     fun playBossShockwave() {}
@@ -230,6 +232,27 @@ class SoundEngine(
     override fun playBossHorn() {
         if (!canPlay()) return
         enqueueClip(bossHornClip)
+    }
+
+    override fun playBossEntranceCue(profileOrdinal: Int) {
+        if (!canPlay()) return
+        enqueueClip(bossHornClip)
+        when (profileOrdinal) {
+            1 -> enqueueClip(shamanShieldClip)   // Buzul Cadısı crystalline resonance
+            2 -> enqueueClip(axeImpactClip)      // Kızıl Gulyabani heavy earth thud
+            3 -> enqueueClip(spectralClip)       // Erlik Gölgesi spectral chime
+            4 -> enqueueClip(bossShockwaveClip)  // Kor Ejderhası volcanic rumble
+            5 -> enqueueClip(spiritCircleClip)   // Bataklık Ana eerie mire hum
+            6 -> enqueueClip(lightningClip)      // Yıldırım Han storm crack
+            7 -> enqueueClip(berserkerRageClip)  // Erlik Han monumental roar
+            else -> Unit                         // Demir Kurt pure ancient horn
+        }
+    }
+
+    override fun playBossShieldBreak() {
+        if (!canPlay() || !acquireCooldown(BOSS_CUE_COOLDOWN_NS, lastBossChargeImpactNs) { lastBossChargeImpactNs = it }) return
+        enqueueClip(bossChargeImpactClip)
+        enqueueClip(critHitClip)
     }
 
     override fun playBossChargeWarn() {

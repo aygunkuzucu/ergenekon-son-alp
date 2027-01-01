@@ -357,6 +357,7 @@ class WeaponManager(
         val evolvedMult = if (slot.isEvolved) 1f + permanentEvolvedDamagePct.coerceIn(0f, 0.26f) else 1f
         val dmg = stats.damage * passives.skyBladeDamageMult() * (1f + permanentSwordDamagePct.coerceIn(0f, 0.16f)) * evolvedMult
         val bladeCount = stats.count
+        if (bladeCount <= 0) return 0
         val orbitR = stats.range
         val hitRadiusSq = (if (slot.isEvolved) 32f else 25f).let { it * it }
         val perEnemyCd = (stats.cooldown * passives.attackCooldownMult() * cooldownMultiplier * classAttackCooldownMult).coerceAtLeast(0.14f)
@@ -386,7 +387,7 @@ class WeaponManager(
                         if (killed) kills++
                     }
                 }
-                eIdx--
+                eIdx = minOf(eIdx - 1, activeEnemies.lastIndex)
             }
         }
 
@@ -415,7 +416,7 @@ class WeaponManager(
                             ) kills++
                         }
                     }
-                    eIdx--
+                    eIdx = minOf(eIdx - 1, activeEnemies.lastIndex)
                 }
             }
         }
@@ -610,7 +611,7 @@ class WeaponManager(
                     lashed++
                 }
             }
-            eIdx--
+            eIdx = minOf(eIdx - 1, activeEnemies.lastIndex)
         }
 
         if (lashed > 0) {
@@ -763,7 +764,7 @@ class WeaponManager(
                             }
                         }
                     }
-                    eIdx--
+                    eIdx = minOf(eIdx - 1, activeEnemies.lastIndex)
                 }
             }
 
@@ -810,7 +811,7 @@ class WeaponManager(
                     ) kills++
                 }
             }
-            eIdx--
+            eIdx = minOf(eIdx - 1, activeEnemies.lastIndex)
         }
 
         shockwavePool.obtain()?.init(
@@ -863,7 +864,7 @@ class WeaponManager(
                     e.burnDps = 0f
                 }
             }
-            eIdx--
+            eIdx = minOf(eIdx - 1, activeEnemies.lastIndex)
         }
         return kills
     }
@@ -936,6 +937,7 @@ class WeaponManager(
         } else {
             scaledDamage
         }
+        if (!hpDamage.isFinite()) return false
         val shieldAbsorbed = enemy.isBoss && hpDamage < scaledDamage - 0.5f
         if (enemy.isBoss && hpDamage <= 0.01f) {
             damageTextPool.obtain()?.init(

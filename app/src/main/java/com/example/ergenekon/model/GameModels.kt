@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import com.example.ergenekon.engine.blessings.BlessingBadgeSnapshot
 import com.example.ergenekon.engine.blessings.BlessingOption
 import com.example.ergenekon.engine.blessings.SynergySnapshot
+import com.example.ergenekon.engine.boss.BossProfile
 import com.example.ergenekon.engine.curses.CursePhase
 import com.example.ergenekon.engine.curses.RegionCurseDef
 import com.example.ergenekon.engine.modes.EndlessBestRecord
@@ -261,6 +262,10 @@ data class GameUiState(
     val bossInvulnerable: Boolean = false,
     val bossBurrowed: Boolean = false,
     val bossEchoCount: Int = 0,
+    val bossProfile: BossProfile = BossProfile.DEMIR_KURT,
+    val bossShieldBrokenFlash: Float = 0f,
+    val bossConfirmPromptVisible: Boolean = false,
+    val bossSummonAvailable: Boolean = false,
     val selectedRegionId: RegionId = RegionId.KARA_ORMAN,
     val unlockedRegionIds: Set<String> = RegionCatalog.defaultUnlockedIds(),
     val completedRegionIds: Set<String> = emptySet(),

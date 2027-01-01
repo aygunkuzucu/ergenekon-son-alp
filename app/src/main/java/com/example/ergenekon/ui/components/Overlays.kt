@@ -10,6 +10,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -79,7 +80,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -89,8 +89,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
 import com.example.R
+import com.example.ergenekon.engine.boss.BossPresentationCatalog
 import com.example.ergenekon.i18n.LocalGameStrings
 import com.example.ergenekon.model.AppLanguage
 import com.example.ergenekon.model.ChestRewardSnapshot
@@ -140,19 +140,12 @@ fun MainMenuOverlay(
     onOpenSettings: () -> Unit = {},
 ) {
     val strings = LocalGameStrings.current
-    val previewPainter = if (LocalInspectionMode.current) {
-        painterResource(R.drawable.img_menu_hero_1798213355760)
-    } else {
-        null
-    }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // Full-screen hero pixel artwork loaded asynchronously via Coil
-        AsyncImage(
-            model = R.drawable.img_menu_hero_1798213355760,
+        // Full-screen bundled hero pixel artwork rendered directly offline
+        Image(
+            painter = painterResource(R.drawable.img_menu_hero_1798213355760),
             contentDescription = strings.cdMenuHero,
-            placeholder = previewPainter,
-            error = previewPainter,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize(),
         )
@@ -1771,6 +1764,39 @@ fun StageClearOverlay(
                     textAlign = TextAlign.Center,
                 )
 
+                if (!isAnyTrialVictory) {
+                    val defeatedBossSpec = BossPresentationCatalog.forRegion(
+                        RegionCatalog.forStage(state.stageNumber).id,
+                    )
+                    val bossAccent = Color(defeatedBossSpec.primaryColorHex)
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = ObsidianVoid.copy(alpha = 0.85f),
+                        border = BorderStroke(1.dp, bossAccent.copy(alpha = 0.8f)),
+                        modifier = Modifier.testTag("stage_clear_defeated_boss_badge"),
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                        ) {
+                            Text(
+                                text = "♛ ${defeatedBossSpec.displayName(strings.language)}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = AntiqueGold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = defeatedBossSpec.displayTitle(strings.language),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = bossAccent,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+
                 if (!isAnyTrialVictory && state.clearedStageGold > 0) {
                     Surface(
                         shape = RoundedCornerShape(6.dp),
@@ -2184,3 +2210,175 @@ private fun AudioToggleChip(
         }
     }
 }
+
+/**
+ * Ancient Turkic pre-boss confirmation dialog pausing combat right before a Campaign
+ * stage boss arrives so the player can either engage immediately or defer the boss
+ * and summon it later via the on-screen HUD button.
+ */
+@Composable
+fun BossConfirmOverlay(
+    stageNumber: Int,
+    onConfirm: () -> Unit,
+    onDefer: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val strings = LocalGameStrings.current
+    val regionId = RegionId.fromStage(stageNumber)
+    val bossSpec = BossPresentationCatalog.forRegion(regionId)
+    val bossAccent = Color(bossSpec.primaryColorHex)
+    val bossSecondary = Color(bossSpec.secondaryColorHex)
+    val bossName = bossSpec.displayName(strings.language)
+    val bossTitle = bossSpec.displayTitle(strings.language)
+    val scale = remember { Animatable(0.90f) }
+    LaunchedEffect(stageNumber) {
+        scale.snapTo(0.90f)
+        scale.animateTo(
+            targetValue = 1f,
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioMediumBouncy,
+                stiffness = Spring.StiffnessMediumLow,
+            ),
+        )
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(AbyssNight.copy(alpha = 0.78f))
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .padding(24.dp)
+            .testTag("boss_confirm_overlay"),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            shape = RoundedCornerShape(8.dp),
+            color = ObsidianVoid.copy(alpha = 0.97f),
+            border = BorderStroke(2.dp, bossAccent),
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 360.dp)
+                .graphicsLayer {
+                    scaleX = scale.value
+                    scaleY = scale.value
+                }
+                .turkicCornerTicks(
+                    color = AntiqueGold,
+                    innerShadow = Color(bossSpec.flashColorHex),
+                    cornerLength = 10.dp,
+                    strokeWidth = 1.6.dp,
+                ),
+        ) {
+            Column(
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 22.dp, vertical = 20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(4.dp),
+                    color = bossAccent.copy(alpha = 0.16f),
+                    border = BorderStroke(1.dp, bossAccent.copy(alpha = 0.85f)),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Whatshot,
+                            contentDescription = null,
+                            tint = AntiqueGold,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = strings.bossConfirmTitle,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = AntiqueGold,
+                            maxLines = 1,
+                        )
+                    }
+                }
+
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = "♛ ${bossName.uppercase()} ♛",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = AntiqueGold,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = bossTitle,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = bossSecondary,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                Text(
+                    text = strings.bossConfirmQuestionFormat.format(bossName),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = ParchmentWhite,
+                    textAlign = TextAlign.Center,
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    OutlinedButton(
+                        onClick = onDefer,
+                        shape = RoundedCornerShape(6.dp),
+                        border = BorderStroke(1.2.dp, BronzeBorder),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = CharcoalStone.copy(alpha = 0.90f),
+                            contentColor = ParchmentWhite,
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("boss_confirm_no_button"),
+                    ) {
+                        Text(
+                            text = strings.bossConfirmNoButton,
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+
+                    Button(
+                        onClick = onConfirm,
+                        shape = RoundedCornerShape(6.dp),
+                        border = BorderStroke(1.4.dp, AntiqueGold),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = bossAccent,
+                            contentColor = ObsidianVoid,
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("boss_confirm_yes_button"),
+                    ) {
+                        Text(
+                            text = strings.bossConfirmYesButton,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+

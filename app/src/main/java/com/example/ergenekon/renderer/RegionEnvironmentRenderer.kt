@@ -63,6 +63,42 @@ internal class EnvironmentRenderCache {
             startY = 0f,
             endY = 1f,
         )
+        // Feathered horizontal gradient for diagonal light shafts (unit width 0..1, zero hard edges)
+        val softBeamBandBrush: Brush = Brush.horizontalGradient(
+            colorStops = arrayOf(
+                0.0f to Color.Transparent,
+                0.28f to beam.copy(alpha = 0.55f),
+                0.50f to beam,
+                0.72f to beam.copy(alpha = 0.55f),
+                1.0f to Color.Transparent,
+            ),
+            startX = 0f,
+            endX = 1f,
+        )
+        // Feathered vertical gradient for aurora/horizon atmospheric wash (unit height 0..1)
+        val softTopWashBrush: Brush = Brush.verticalGradient(
+            colorStops = arrayOf(
+                0.0f to beam,
+                0.45f to beam.copy(alpha = 0.42f),
+                1.0f to Color.Transparent,
+            ),
+            startY = 0f,
+            endY = 1f,
+        )
+        // Subtle horizon crown rim highlights for clean far/mid atmospheric separation
+        val rimFar = beam.copy(alpha = 0.13f)
+        val rimMid = wallAccent.copy(alpha = 0.20f)
+        // Layered aurora secondary shimmer ribbon brush
+        val auroraSecondaryBrush: Brush = Brush.verticalGradient(
+            colorStops = arrayOf(
+                0.0f to Color.Transparent,
+                0.35f to particleSecondary.copy(alpha = 0.11f),
+                0.65f to beam.copy(alpha = 0.14f),
+                1.0f to Color.Transparent,
+            ),
+            startY = 0f,
+            endY = 1f,
+        )
     }
 
     private val colorsByRegion = Array(RegionId.entries.size) { idx ->
@@ -156,6 +192,27 @@ internal class EnvironmentRenderCache {
     val shadowColor = Color(0x68000000)
     val deepShadowColor = Color(0x99000000)
     val innerRimShadow = Color(0x55000000)
+    // Soft unit-scaled directional AO brushes for all 4 perimeter arena walls
+    val wallAoTopBrush: Brush = Brush.verticalGradient(
+        colorStops = arrayOf(0.0f to Color(0x6E000000), 1.0f to Color.Transparent),
+        startY = 0f,
+        endY = 1f,
+    )
+    val wallAoBottomBrush: Brush = Brush.verticalGradient(
+        colorStops = arrayOf(0.0f to Color.Transparent, 1.0f to Color(0x6E000000)),
+        startY = 0f,
+        endY = 1f,
+    )
+    val wallAoLeftBrush: Brush = Brush.horizontalGradient(
+        colorStops = arrayOf(0.0f to Color(0x68000000), 1.0f to Color.Transparent),
+        startX = 0f,
+        endX = 1f,
+    )
+    val wallAoRightBrush: Brush = Brush.horizontalGradient(
+        colorStops = arrayOf(0.0f to Color.Transparent, 1.0f to Color(0x68000000)),
+        startX = 0f,
+        endX = 1f,
+    )
     val stroke3 = Stroke(width = 3f)
     val stroke2 = Stroke(width = 2f)
 
@@ -250,22 +307,36 @@ internal fun DrawScope.drawEnvironmentBackdrop(
             )
         }
         HorizonKind.ICE_CLIFFS_AURORA -> {
-            // Subtle shimmering aurora ribbons across upper sky
-            val wave = sin(worldTime * 0.55f) * 18f
-            drawLine(
-                color = cols.beam.copy(alpha = 0.14f),
-                start = Offset(0f, h * 0.16f + wave),
-                end = Offset(w, h * 0.24f - wave),
-                strokeWidth = 28f,
-                cap = StrokeCap.Round,
-            )
-            drawLine(
-                color = cols.particleSecondary.copy(alpha = 0.10f),
-                start = Offset(0f, h * 0.23f - wave * 0.7f),
-                end = Offset(w, h * 0.14f + wave * 0.8f),
-                strokeWidth = 20f,
-                cap = StrokeCap.Round,
-            )
+            // Layered soft-feathered aurora curtains shimmering gently across upper sky
+            val wave = sin(worldTime * 0.55f) * 16f
+            withTransform({
+                translate(left = -w * 0.05f, top = h * 0.07f + wave * 0.6f)
+                rotate(degrees = 4.5f, pivot = Offset(w * 0.5f, 0f))
+                scale(scaleX = w * 1.1f, scaleY = (h * 0.14f).coerceAtLeast(36f), pivot = Offset.Zero)
+            }) {
+                drawRect(brush = cols.auroraSecondaryBrush, size = Size(1f, 1f))
+            }
+            withTransform({
+                translate(left = -w * 0.05f, top = h * 0.15f - wave * 0.5f)
+                rotate(degrees = -3.8f, pivot = Offset(w * 0.5f, 0f))
+                scale(scaleX = w * 1.1f, scaleY = (h * 0.11f).coerceAtLeast(28f), pivot = Offset.Zero)
+            }) {
+                drawRect(brush = cols.auroraSecondaryBrush, size = Size(1f, 1f))
+            }
+            // Subtle vertical pixel-crisp shimmer ribs along upper aurora
+            val ribCount = 7
+            for (r in 0 until ribCount) {
+                val frac = (r + 0.5f) / ribCount
+                val rx = w * frac + sin(worldTime * 0.4f + r * 1.3f) * 14f
+                val ry = h * 0.10f + cos(worldTime * 0.6f + r * 0.9f) * 8f
+                val rAlpha = (0.045f + 0.03f * sin(worldTime * 1.1f + r * 1.7f)).coerceIn(0f, 0.08f)
+                withTransform({
+                    translate(left = rx, top = ry)
+                    scale(scaleX = 28f, scaleY = (h * 0.18f).coerceAtLeast(40f), pivot = Offset.Zero)
+                }) {
+                    drawRect(brush = cols.softTopWashBrush, alpha = rAlpha, size = Size(1f, 1f))
+                }
+            }
         }
         HorizonKind.RED_STEPPE_SUNSET -> {
             val sx = w * 0.5f
@@ -332,9 +403,9 @@ internal fun DrawScope.drawEnvironmentBackdrop(
         }
     }
 
-    // Far & mid pixel-stepped silhouette bands (crisp rectangular pixel architecture)
-    drawHorizonSilhouetteBand(w, h, horizonY, farShift, 120f, cols.silFar, config.horizonKind, isMid = false)
-    drawHorizonSilhouetteBand(w, h, horizonY + 22f, midShift, 90f, cols.silMid, config.horizonKind, isMid = true)
+    // Far & mid pixel-stepped silhouette bands (crisp rectangular pixel architecture + subtle rim light)
+    drawHorizonSilhouetteBand(w, h, horizonY, farShift, 120f, cols.silFar, config.horizonKind, isMid = false, rimColor = cols.rimFar)
+    drawHorizonSilhouetteBand(w, h, horizonY + 22f, midShift, 90f, cols.silMid, config.horizonKind, isMid = true, rimColor = cols.rimMid)
 }
 
 private fun DrawScope.drawHorizonSilhouetteBand(
@@ -346,8 +417,11 @@ private fun DrawScope.drawHorizonSilhouetteBand(
     color: Color,
     kind: HorizonKind,
     isMid: Boolean,
+    rimColor: Color = Color.Transparent,
 ) {
     drawRect(color = color, topLeft = Offset(0f, baseY), size = Size(w, (h - baseY).coerceAtLeast(0f)))
+    val drawRim = rimColor.alpha > 0.005f
+    val rimH = if (isMid) 2.5f else 2f
     var x = shift - stepW * 2f
     var idx = 0
     val scaleH = if (isMid) 0.72f else 1.0f
@@ -361,6 +435,10 @@ private fun DrawScope.drawHorizonSilhouetteBand(
                 drawRect(color, Offset(x + stepW * 0.16f, baseY - peakH * 0.65f), Size(stepW * 0.68f, peakH * 0.34f))
                 drawRect(color, Offset(x + stepW * 0.28f, baseY - peakH * 0.92f), Size(stepW * 0.44f, peakH * 0.30f))
                 drawRect(color, Offset(x + stepW * 0.40f, baseY - peakH * 1.08f), Size(stepW * 0.20f, peakH * 0.18f))
+                if (drawRim) {
+                    drawRect(rimColor, Offset(x + stepW * 0.40f, baseY - peakH * 1.08f), Size(stepW * 0.20f, rimH))
+                    drawRect(rimColor, Offset(x + stepW * 0.28f, baseY - peakH * 0.92f), Size(stepW * 0.12f, rimH))
+                }
             }
             HorizonKind.ICE_CLIFFS_AURORA,
             HorizonKind.VOLCANIC_CALDERAS,
@@ -369,12 +447,21 @@ private fun DrawScope.drawHorizonSilhouetteBand(
                 drawRect(color, Offset(x, baseY - peakH * 0.42f), Size(stepW * 0.98f, peakH * 0.42f))
                 drawRect(color, Offset(x + stepW * 0.15f, baseY - peakH * 0.76f), Size(stepW * 0.68f, peakH * 0.36f))
                 drawRect(color, Offset(x + stepW * 0.32f, baseY - peakH), Size(stepW * 0.34f, peakH * 0.26f))
+                if (drawRim) {
+                    drawRect(rimColor, Offset(x + stepW * 0.32f, baseY - peakH), Size(stepW * 0.34f, rimH))
+                    drawRect(rimColor, Offset(x + stepW * 0.15f, baseY - peakH * 0.76f), Size(stepW * 0.18f, rimH))
+                }
             }
             HorizonKind.RED_STEPPE_SUNSET -> {
                 // Flat-topped steppe mesas & distant crags
                 drawRect(color, Offset(x, baseY - peakH * 0.55f), Size(stepW * 0.92f, peakH * 0.55f))
                 if ((hSeed and 3) == 0) {
                     drawRect(color, Offset(x + stepW * 0.18f, baseY - peakH * 0.85f), Size(stepW * 0.52f, peakH * 0.32f))
+                    if (drawRim) {
+                        drawRect(rimColor, Offset(x + stepW * 0.18f, baseY - peakH * 0.85f), Size(stepW * 0.52f, rimH))
+                    }
+                } else if (drawRim) {
+                    drawRect(rimColor, Offset(x, baseY - peakH * 0.55f), Size(stepW * 0.92f, rimH))
                 }
             }
             HorizonKind.SHADOW_RUINS,
@@ -385,6 +472,11 @@ private fun DrawScope.drawHorizonSilhouetteBand(
                 if ((idx and 1) == 0) {
                     drawRect(color, Offset(x + stepW * 0.32f, baseY - peakH * 1.15f), Size(stepW * 0.36f, peakH * 0.62f))
                     drawRect(color, Offset(x + stepW * 0.42f, baseY - peakH * 1.38f), Size(stepW * 0.16f, peakH * 0.25f))
+                    if (drawRim) {
+                        drawRect(rimColor, Offset(x + stepW * 0.42f, baseY - peakH * 1.38f), Size(stepW * 0.16f, rimH))
+                    }
+                } else if (drawRim) {
+                    drawRect(rimColor, Offset(x + stepW * 0.10f, baseY - peakH * 0.55f), Size(stepW * 0.80f, rimH))
                 }
             }
             HorizonKind.CELESTIAL_PALACE -> {
@@ -392,12 +484,19 @@ private fun DrawScope.drawHorizonSilhouetteBand(
                 drawRect(color, Offset(x + stepW * 0.14f, baseY - peakH * 0.60f), Size(stepW * 0.72f, peakH * 0.60f))
                 drawRect(color, Offset(x + stepW * 0.28f, baseY - peakH * 0.96f), Size(stepW * 0.44f, peakH * 0.38f))
                 drawRect(color, Offset(x + stepW * 0.40f, baseY - peakH * 1.18f), Size(stepW * 0.20f, peakH * 0.24f))
+                if (drawRim) {
+                    drawRect(rimColor, Offset(x + stepW * 0.40f, baseY - peakH * 1.18f), Size(stepW * 0.20f, rimH))
+                    drawRect(rimColor, Offset(x + stepW * 0.28f, baseY - peakH * 0.96f), Size(stepW * 0.14f, rimH))
+                }
             }
             HorizonKind.CURSED_SWAMP -> {
                 // Low gnarled tree wall & crooked trunks
                 drawRect(color, Offset(x, baseY - peakH * 0.30f), Size(stepW, peakH * 0.30f))
                 drawRect(color, Offset(x + stepW * 0.26f, baseY - peakH * 0.78f), Size(stepW * 0.14f, peakH * 0.50f))
                 drawRect(color, Offset(x + stepW * 0.12f, baseY - peakH * 0.68f), Size(stepW * 0.46f, peakH * 0.14f))
+                if (drawRim) {
+                    drawRect(rimColor, Offset(x + stepW * 0.12f, baseY - peakH * 0.68f), Size(stepW * 0.46f, rimH))
+                }
             }
         }
         x += stepW
@@ -432,6 +531,7 @@ internal fun DrawScope.drawEnvironmentFloorTiles(
         val py = (ty * tile).toInt()
         for (tx in minTx..maxTx) {
             val variant = RegionEnvironmentCatalog.selectFloorTileVariant(tx, ty, regionOrdinal)
+                .coerceIn(0, tiles.lastIndex)
             drawImage(
                 image = tiles[variant],
                 dstOffset = IntOffset((tx * tile).toInt(), py),
@@ -500,7 +600,7 @@ internal fun DrawScope.drawEnvironmentDecorations(
             }
         }
 
-        val img = sprites[p.variant]
+        val img = sprites[p.variant.coerceIn(0, sprites.lastIndex)]
         val ox = (x - 32f).roundToInt()
         val oy = (y - 42f).roundToInt()
         val sx = if (p.flipX) -sc else sc
@@ -591,12 +691,40 @@ internal fun DrawScope.drawEnvironmentWalls(
         }
     }
 
-    // Inner ambient occlusion shadow cast by the perimeter walls onto the arena edge
+    // Soft inner ambient occlusion shadow cast by all 4 perimeter walls onto the arena edge
+    val innerW = (hw - t) * 2f
+    val innerH = (hh - t) * 2f
     if (drawTop) {
-        drawRect(cache.innerRimShadow, Offset(-hw + t, -hh + t), Size((hw - t) * 2f, 18f))
+        withTransform({
+            translate(left = -hw + t, top = -hh + t)
+            scale(scaleX = innerW, scaleY = 28f, pivot = Offset.Zero)
+        }) {
+            drawRect(brush = cache.wallAoTopBrush, size = Size(1f, 1f))
+        }
+    }
+    if (drawBottom) {
+        withTransform({
+            translate(left = -hw + t, top = hh - t - 28f)
+            scale(scaleX = innerW, scaleY = 28f, pivot = Offset.Zero)
+        }) {
+            drawRect(brush = cache.wallAoBottomBrush, size = Size(1f, 1f))
+        }
     }
     if (drawLeft) {
-        drawRect(cache.innerRimShadow, Offset(-hw + t, -hh + t), Size(14f, (hh - t) * 2f))
+        withTransform({
+            translate(left = -hw + t, top = -hh + t)
+            scale(scaleX = 24f, scaleY = innerH, pivot = Offset.Zero)
+        }) {
+            drawRect(brush = cache.wallAoLeftBrush, size = Size(1f, 1f))
+        }
+    }
+    if (drawRight) {
+        withTransform({
+            translate(left = hw - t - 24f, top = -hh + t)
+            scale(scaleX = 24f, scaleY = innerH, pivot = Offset.Zero)
+        }) {
+            drawRect(brush = cache.wallAoRightBrush, size = Size(1f, 1f))
+        }
     }
 
     // Crisp regional trim border
@@ -720,48 +848,59 @@ internal fun DrawScope.drawEnvironmentLightShafts(
     config: RegionEnvironmentConfig,
     cache: EnvironmentRenderCache,
 ) {
+    if (w <= 0f || h <= 0f || !w.isFinite() || !h.isFinite()) return
     val cols = cache.colorsFor(config.regionId)
     val alpha = (config.lightBeamAlpha * (0.85f + 0.15f * sin(worldTime * 0.9f))).coerceIn(0f, 0.075f)
     if (alpha <= 0.005f) return
 
-    val beamCol = cols.beam.copy(alpha = alpha)
     when (config.atmosphereKind) {
         AtmosphereKind.MOONLIGHT_FOG_SPORES,
         AtmosphereKind.DIVINE_RAYS_STORM,
         AtmosphereKind.SUNSET_DUST_WIND,
         -> {
-            // Subtle angled atmospheric shafts sweeping across upper viewport
+            // Soft feathered angled light shafts sweeping across upper viewport (no hard edges)
             withTransform({
                 rotate(degrees = -18f, pivot = Offset(w * 0.5f, 0f))
             }) {
-                drawRect(beamCol, Offset(w * 0.14f, -h * 0.1f), Size(w * 0.11f, h * 1.15f))
-                drawRect(beamCol, Offset(w * 0.58f, -h * 0.1f), Size(w * 0.15f, h * 1.15f))
+                withTransform({
+                    translate(left = w * 0.10f, top = -h * 0.12f)
+                    scale(scaleX = w * 0.18f, scaleY = h * 1.22f, pivot = Offset.Zero)
+                }) {
+                    drawRect(brush = cols.softBeamBandBrush, alpha = alpha, size = Size(1f, 1f))
+                }
+                withTransform({
+                    translate(left = w * 0.54f, top = -h * 0.12f)
+                    scale(scaleX = w * 0.24f, scaleY = h * 1.22f, pivot = Offset.Zero)
+                }) {
+                    drawRect(brush = cols.softBeamBandBrush, alpha = alpha * 0.90f, size = Size(1f, 1f))
+                }
             }
         }
         AtmosphereKind.CRIMSON_FOG_EMBERS -> {
-            drawRect(
-                color = beamCol,
-                topLeft = Offset(w * 0.36f, 0f),
-                size = Size(w * 0.28f, h * 0.55f),
-            )
+            withTransform({
+                translate(left = w * 0.26f, top = 0f)
+                scale(scaleX = w * 0.48f, scaleY = h * 0.62f, pivot = Offset.Zero)
+            }) {
+                drawRect(brush = cols.softBeamBandBrush, alpha = alpha, size = Size(1f, 1f))
+            }
         }
         AtmosphereKind.AURORA_FROST_SNOW -> {
-            drawRect(
-                color = beamCol,
-                topLeft = Offset(0f, 0f),
-                size = Size(w, h * 0.20f),
-            )
+            withTransform({
+                scale(scaleX = w, scaleY = h * 0.26f, pivot = Offset.Zero)
+            }) {
+                drawRect(brush = cols.softTopWashBrush, alpha = alpha, size = Size(1f, 1f))
+            }
         }
         AtmosphereKind.SHADOW_FOG_WISPS,
         AtmosphereKind.ASH_EMBER_HEAT,
         AtmosphereKind.TOXIC_MIST_SPORES,
         -> {
-            // Subtle horizon haze glow at top edges
-            drawRect(
-                color = beamCol,
-                topLeft = Offset(0f, 0f),
-                size = Size(w, h * 0.16f),
-            )
+            // Soft feathered horizon atmospheric wash fading cleanly into upper arena
+            withTransform({
+                scale(scaleX = w, scaleY = h * 0.22f, pivot = Offset.Zero)
+            }) {
+                drawRect(brush = cols.softTopWashBrush, alpha = alpha, size = Size(1f, 1f))
+            }
         }
     }
 }
@@ -777,6 +916,7 @@ internal fun DrawScope.drawRegionPreviewDiorama(
 ) {
     val w = size.width
     val h = size.height
+    if (w <= 0f || h <= 0f || !w.isFinite() || !h.isFinite()) return
     val groundY = h * 0.56f
     val cols = cache?.colorsFor(config.regionId)
 
@@ -799,6 +939,7 @@ internal fun DrawScope.drawRegionPreviewDiorama(
         color = cols?.silFar ?: Color(config.silhouetteFarHex),
         kind = config.horizonKind,
         isMid = true,
+        rimColor = cols?.rimMid ?: Color.Transparent,
     )
 
     // Crisp pixel-art ground tiles across bottom strip
@@ -809,6 +950,7 @@ internal fun DrawScope.drawRegionPreviewDiorama(
     var col = 0
     while (tx < w.toInt() + tileW) {
         val v = RegionEnvironmentCatalog.selectFloorTileVariant(col, 0, config.regionId.ordinal)
+            .coerceIn(0, sprites.floorTiles.lastIndex)
         drawImage(
             image = sprites.floorTiles[v],
             dstOffset = IntOffset(tx, groundY.roundToInt()),
@@ -837,7 +979,7 @@ internal fun DrawScope.drawRegionPreviewDiorama(
             }
         }
         drawImage(
-            image = sprites.props[variants[i]],
+            image = sprites.props[variants[i].coerceIn(0, sprites.props.lastIndex)],
             dstOffset = IntOffset((px - 18f).roundToInt(), (py - 30f).roundToInt()),
             dstSize = propSize,
             filterQuality = FilterQuality.None,

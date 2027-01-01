@@ -891,7 +891,7 @@ class ClassAbilityController(
                 )
                 if (killed) kills++
             }
-            i--
+            i = minOf(i - 1, active.lastIndex)
         }
         return kills
     }
@@ -944,7 +944,7 @@ class ClassAbilityController(
                 )
                 if (killed) kills++
             }
-            i--
+            i = minOf(i - 1, active.lastIndex)
         }
         return kills
     }
