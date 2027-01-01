@@ -69,6 +69,10 @@ class BlessingSystem(
         private set
     private var regenRemainder: Float = 0f
 
+    // Phase 29: Optional Regional Relic (Mire Reed Talisman) contributions
+    var shieldFloorFromRelic: Float = 0f
+    var shieldRechargeSpeedMult: Float = 1f
+
     // Reusable scratch list for candidate generation
     private val candidatePool = ArrayList<BlessingId>(BlessingId.entries.size)
 
@@ -93,6 +97,8 @@ class BlessingSystem(
         wolfInstinctTimer = 0f
         spiritShieldRechargeTimer = 0f
         regenRemainder = 0f
+        shieldFloorFromRelic = 0f
+        shieldRechargeSpeedMult = 1f
     }
 
     /**
@@ -316,12 +322,15 @@ class BlessingSystem(
         m.xpMult = 1f + (xpRank * BlessingCaps.ANCIENT_KNOWLEDGE_XP_PER_RANK)
             .coerceIn(0f, BlessingCaps.MAX_XP_BONUS)
         val shieldEffMult = 1f + (if (player.permanentShieldEffectiveness.isFinite()) player.permanentShieldEffectiveness.coerceIn(0f, 0.38f) else 0f)
-        m.spiritShieldMax = if (shieldMax > 0f) {
-            (shieldMax.coerceIn(0f, BlessingCaps.SPIRIT_SHIELD_MAX_CAP) * shieldEffMult).coerceAtMost(75f)
+        val relicShieldFloor = if (shieldFloorFromRelic.isFinite()) shieldFloorFromRelic.coerceIn(0f, 45f) else 0f
+        val combinedShield = maxOf(shieldMax, relicShieldFloor)
+        m.spiritShieldMax = if (combinedShield > 0f) {
+            (combinedShield.coerceIn(0f, BlessingCaps.SPIRIT_SHIELD_MAX_CAP) * shieldEffMult).coerceAtMost(75f)
         } else {
             0f
         }
-        m.spiritShieldRechargeSec = shieldRecharge
+        val safeRechargeMult = if (shieldRechargeSpeedMult.isFinite()) shieldRechargeSpeedMult.coerceIn(1f, 1.40f) else 1f
+        m.spiritShieldRechargeSec = (shieldRecharge / safeRechargeMult).coerceAtLeast(1.8f)
         m.wolfInstinctSpeedBonus = if (wolfRank > 0) {
             (BlessingCaps.WOLFS_INSTINCT_SPEED_BASE + (wolfRank - 1) * BlessingCaps.WOLFS_INSTINCT_SPEED_STEP)
                 .coerceIn(0f, BlessingCaps.WOLFS_INSTINCT_MAX_SPEED_BONUS)

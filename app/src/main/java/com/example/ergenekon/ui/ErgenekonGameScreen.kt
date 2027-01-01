@@ -49,6 +49,9 @@ import com.example.ergenekon.renderer.PixelSpriteAtlas
 import com.example.ergenekon.ui.components.ActiveSkillButton
 import com.example.ergenekon.ui.components.BestiaryOverlay
 import com.example.ergenekon.ui.components.BlessingSelectOverlay
+import com.example.ergenekon.ui.components.RegionalRelicInspectDialog
+import com.example.ergenekon.ui.components.RegionalRelicSelectOverlay
+import com.example.ergenekon.engine.emanet.RegionalRelicBadgeSnapshot
 import com.example.ergenekon.ui.components.BossConfirmOverlay
 import com.example.ergenekon.ui.components.ChestRewardOverlay
 import com.example.ergenekon.ui.components.ClassSelectOverlay
@@ -85,6 +88,7 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
     var showEndlessOverlay by rememberSaveable { mutableStateOf(false) }
     var showClassSelectOverlay by rememberSaveable { mutableStateOf(false) }
     var showSettingsOverlay by rememberSaveable { mutableStateOf(false) }
+    var inspectedRelic by remember { mutableStateOf<RegionalRelicBadgeSnapshot?>(null) }
     var frameTick by remember { mutableLongStateOf(0L) }
     val currentPhase by rememberUpdatedState(state.phase)
     val focusRequester = remember { FocusRequester() }
@@ -117,9 +121,16 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
             showTrialsOverlay ||
             showEndlessOverlay ||
             showClassSelectOverlay ||
-            showSettingsOverlay,
+            showSettingsOverlay ||
+            inspectedRelic != null,
     ) {
         when {
+            inspectedRelic != null -> {
+                inspectedRelic = null
+                if (state.phase == GamePhase.PAUSED && !showSettingsOverlay) {
+                    viewModel.resumeGame()
+                }
+            }
             showSettingsOverlay -> showSettingsOverlay = false
             showGearOverlay -> showGearOverlay = false
             showBestiaryOverlay -> showBestiaryOverlay = false
@@ -134,6 +145,7 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
             state.phase == GamePhase.GAME_OVER -> viewModel.returnToMenu()
             state.phase == GamePhase.LEVEL_UP -> Unit // Player picks one blessing to continue
             state.phase == GamePhase.BLESSING_SELECT -> Unit // Player chooses one Ancient Blessing
+            state.phase == GamePhase.RELIC_SELECT -> Unit // Player chooses one Regional Relic
             state.phase == GamePhase.CHEST_REWARD -> viewModel.dismissChestReward()
             state.phase == GamePhase.STAGE_CLEAR -> Unit // Player chooses next map or menu
             state.phase == GamePhase.MAIN_MENU -> Unit
@@ -189,6 +201,14 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
             joystickX = 0f
             joystickY = 0f
             viewModel.setMovementInput(0f, 0f)
+        }
+    }
+
+    LaunchedEffect(state.phase, state.activeRegionalRelics.isEmpty()) {
+        if (state.phase != GamePhase.PLAYING && state.phase != GamePhase.PAUSED) {
+            inspectedRelic = null
+        } else if (state.activeRegionalRelics.isEmpty()) {
+            inspectedRelic = null
         }
     }
 
@@ -452,6 +472,10 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
                         onPauseClick = { viewModel.pauseGame() },
                         onSoundToggle = { viewModel.toggleSound() },
                         onSummonBossClick = { viewModel.summonBossNow() },
+                        onInspectRelic = { badge ->
+                            inspectedRelic = badge
+                            viewModel.pauseGame()
+                        },
                         modifier = Modifier.align(Alignment.TopCenter),
                     )
 
@@ -550,6 +574,20 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
                 )
             }
 
+            GamePhase.RELIC_SELECT -> {
+                GameHud(
+                    state = state,
+                    onPauseClick = {},
+                    onSoundToggle = { viewModel.toggleSound() },
+                    modifier = Modifier.align(Alignment.TopCenter),
+                )
+                RegionalRelicSelectOverlay(
+                    stageNumber = state.stageNumber,
+                    choices = state.relicChoices,
+                    onSelectRelic = { viewModel.selectRegionalRelic(it) },
+                )
+            }
+
             GamePhase.CHEST_REWARD -> {
                 GameHud(
                     state = state,
@@ -602,6 +640,7 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
                     state = state,
                     onPauseClick = { viewModel.resumeGame() },
                     onSoundToggle = { viewModel.toggleSound() },
+                    onInspectRelic = { badge -> inspectedRelic = badge },
                     modifier = Modifier.align(Alignment.TopCenter),
                 )
                 PauseOverlay(
@@ -659,6 +698,19 @@ fun ErgenekonGameScreen(viewModel: GameViewModel) {
                     )
                 }
             }
+        }
+
+        val activeInspectedRelic = inspectedRelic
+        if (activeInspectedRelic != null) {
+            RegionalRelicInspectDialog(
+                badge = activeInspectedRelic,
+                onDismiss = {
+                    inspectedRelic = null
+                    if (state.phase == GamePhase.PAUSED && !showSettingsOverlay) {
+                        viewModel.resumeGame()
+                    }
+                },
+            )
         }
     }
     }

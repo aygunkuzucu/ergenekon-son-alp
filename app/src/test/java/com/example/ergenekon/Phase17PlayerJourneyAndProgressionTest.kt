@@ -97,9 +97,12 @@ class Phase17PlayerJourneyAndProgressionTest {
         assertEquals(1, vm.engine.currentStage)
         assertEquals(GamePhase.PLAYING, vm.uiState.value.phase)
 
-        // Trigger legitimate STAGE_CLEAR state through GameEngine.step(), advance once, then double-tap immediately
+        // Trigger legitimate STAGE_CLEAR state through GameEngine.step(), claim post-boss relic draft, advance once, then double-tap immediately
         setEnginePrivateField(vm.engine, "stageClearPending", true)
         vm.engine.step(0.016f)
+        if (vm.engine.phase == GamePhase.RELIC_SELECT && vm.engine.pendingRelicChoices.isNotEmpty()) {
+            vm.selectRegionalRelic(vm.engine.pendingRelicChoices.first())
+        }
         assertEquals(GamePhase.STAGE_CLEAR, vm.engine.phase)
         vm.proceedToNextStage()
         assertEquals(2, vm.engine.currentStage)

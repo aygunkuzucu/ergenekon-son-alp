@@ -269,6 +269,14 @@ class ClassAbilityController(
         }
     }
 
+    /**
+     * Safely trims the active skill's remaining cooldown (used by Sovereign's Seal relic).
+     */
+    fun reduceCooldownBy(seconds: Float) {
+        if (!seconds.isFinite() || seconds <= 0f || cooldownRemaining <= 0f) return
+        cooldownRemaining = (cooldownRemaining - seconds).coerceAtLeast(0f)
+    }
+
     fun onArcherHitTarget(enemyId: Int) {
         if (activeClassId != HeroClassId.ARCHER) return
         if (enemyId == archerFocusTargetId) {

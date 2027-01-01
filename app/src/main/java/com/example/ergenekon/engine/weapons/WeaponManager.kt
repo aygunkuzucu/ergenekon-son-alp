@@ -77,6 +77,16 @@ class WeaponManager(
     var classEffectDurationMult: Float = 1f
     var classAttackCooldownMult: Float = 1f
 
+    // Phase 29: Run-scoped Regional Relic (Bölgesel Emanetler) modifiers (zero allocs)
+    var emanetProjectileDamageMult: Float = 1f
+    var emanetProjectileSpeedMult: Float = 1f
+    var emanetAreaDamageMult: Float = 1f
+    var emanetDurationMult: Float = 1f
+    var emanetBurnDamageMult: Float = 1f
+    var emanetBurnDurationBonus: Float = 0f
+    var emanetDistantDamageBonus: Float = 0f
+    var emanetEliteBossDamageMult: Float = 1f
+
     // Reusable output slot set by update() when a chest is opened (avoids per-frame Pair allocation)
     var lastClaimedChestReward: ChestRewardSnapshot? = null
         private set
@@ -444,16 +454,16 @@ class WeaponManager(
         }
 
         val baseAngle = atan2(nearest.y - player.y, nearest.x - player.x)
-        val projSpeed = stats.projectileSpeed * passives.projectileSpeedMult() * classProjectileSpeedMult.coerceIn(0.90f, 1.35f)
+        val projSpeed = stats.projectileSpeed * passives.projectileSpeedMult() * classProjectileSpeedMult.coerceIn(0.90f, 1.35f) * emanetProjectileSpeedMult.coerceIn(1f, 1.30f)
         val count = stats.count
         val spreadStep = 0.16f
         val pierce = if (slot.isEvolved) 4 else 1
         // Fire arrow burn duration uses its own weapon progression/evolution stats (never Ruh Muskası)
-        val burnDur = stats.effectDuration * classEffectDurationMult.coerceIn(0.85f, 1.50f)
+        val burnDur = (stats.effectDuration * classEffectDurationMult.coerceIn(0.85f, 1.50f) * emanetDurationMult.coerceIn(1f, 1.40f)) + emanetBurnDurationBonus.coerceIn(0f, 2.0f)
         val burnDps = if (slot.isEvolved) stats.damage * 0.36f else stats.damage * 0.2f
 
         val evolvedMult = if (slot.isEvolved) 1f + permanentEvolvedDamagePct.coerceIn(0f, 0.26f) else 1f
-        val arrowDmg = stats.damage * evolvedMult * classProjectileDamageMult.coerceIn(0.85f, 1.42f)
+        val arrowDmg = stats.damage * evolvedMult * classProjectileDamageMult.coerceIn(0.85f, 1.42f) * emanetProjectileDamageMult.coerceIn(1f, 1.45f)
         for (k in 0 until count) {
             val proj = projectilePool.obtain() ?: break
             val offset = (k - (count - 1) * 0.5f) * spreadStep
@@ -576,8 +586,8 @@ class WeaponManager(
         val activeEnemies = enemyPool.active
         val range = stats.range
         val evolvedMult = if (slot.isEvolved) 1f + permanentEvolvedDamagePct.coerceIn(0f, 0.26f) else 1f
-        val dmg = stats.damage * passives.spectralDamageMult() * (1f + permanentSpiritDamagePct.coerceIn(0f, 0.16f)) * evolvedMult * classAreaDamageMult.coerceIn(0.85f, 1.42f)
-        val slowDur = stats.effectDuration * passives.spectralDurationMult() * (1f + permanentSpiritDurationPct.coerceIn(0f, 0.20f)) * classEffectDurationMult.coerceIn(0.85f, 1.50f)
+        val dmg = stats.damage * passives.spectralDamageMult() * (1f + permanentSpiritDamagePct.coerceIn(0f, 0.16f)) * evolvedMult * classAreaDamageMult.coerceIn(0.85f, 1.42f) * emanetAreaDamageMult.coerceIn(1f, 1.45f)
+        val slowDur = stats.effectDuration * passives.spectralDurationMult() * (1f + permanentSpiritDurationPct.coerceIn(0f, 0.20f)) * classEffectDurationMult.coerceIn(0.85f, 1.50f) * emanetDurationMult.coerceIn(1f, 1.40f)
         val slowStr = (stats.slowStrength * (1f + passives.getLevel(PassiveItemId.RUH_MUSKASI) * 0.06f))
             .coerceAtMost(0.72f)
 
@@ -644,9 +654,9 @@ class WeaponManager(
             atan2(player.facingY, player.facingX)
         }
 
-        val projSpeed = stats.projectileSpeed * passives.projectileSpeedMult() * classProjectileSpeedMult.coerceIn(0.90f, 1.35f)
+        val projSpeed = stats.projectileSpeed * passives.projectileSpeedMult() * classProjectileSpeedMult.coerceIn(0.90f, 1.35f) * emanetProjectileSpeedMult.coerceIn(1f, 1.30f)
         val evolvedMult = if (slot.isEvolved) 1f + permanentEvolvedDamagePct.coerceIn(0f, 0.26f) else 1f
-        val dmg = stats.damage * passives.heavyDamageMult() * evolvedMult * classAreaDamageMult.coerceIn(0.85f, 1.42f)
+        val dmg = stats.damage * passives.heavyDamageMult() * evolvedMult * classAreaDamageMult.coerceIn(0.85f, 1.42f) * emanetAreaDamageMult.coerceIn(1f, 1.45f)
         val areaR = stats.areaRadius * passives.heavyAreaMult()
         val count = stats.count
         val spreadStep = 0.34f
@@ -853,7 +863,7 @@ class WeaponManager(
                 e.burnTickTimer -= dt
                 if (e.burnTickTimer <= 0f) {
                     e.burnTickTimer = 0.42f
-                    val tickDmg = (e.burnDps * 0.42f).coerceAtLeast(1f)
+                    val tickDmg = (e.burnDps * 0.42f * emanetBurnDamageMult.coerceIn(1f, 1.70f)).coerceAtLeast(1f)
                     if (damageEnemyAtIndex(
                             enemyPool, eIdx, elapsedSeconds, tickDmg, e.x, e.y, 0f,
                             COLOR_FIRE_ORANGE, gemPool, particlePool, damageTextPool, experienceSystem, soundEngine,
@@ -931,7 +941,15 @@ class WeaponManager(
         val woundedMult = if (isWounded) 1f + woundedDamageBonus.coerceIn(0f, 0.65f) else 1f
         val slowedMult = if (enemy.slowTimer > 0f) 1f + slowedDamageBonus.coerceIn(0f, 0.30f) else 1f
         val permGlobalMult = 1f + permanentGlobalDamagePct.coerceIn(0f, 0.22f)
-        val scaledDamage = damage * globalDamageMultiplier.coerceIn(0.5f, 2.0f) * permGlobalMult * woundedMult * slowedMult
+        val eliteBossMult = if (enemy.isElite || enemy.isBoss) emanetEliteBossDamageMult.coerceIn(1f, 1.40f) else 1f
+        val distDx = enemy.x - sourceX
+        val distDy = enemy.y - sourceY
+        val distMult = if (emanetDistantDamageBonus > 0f && (distDx * distDx + distDy * distDy) > 160f * 160f) {
+            1f + emanetDistantDamageBonus.coerceIn(0f, 0.32f)
+        } else {
+            1f
+        }
+        val scaledDamage = damage * globalDamageMultiplier.coerceIn(0.5f, 2.0f) * permGlobalMult * woundedMult * slowedMult * eliteBossMult * distMult
         val hpDamage = if (enemy.isBoss) {
             bossShieldAbsorb?.invoke(enemy, scaledDamage) ?: scaledDamage
         } else {

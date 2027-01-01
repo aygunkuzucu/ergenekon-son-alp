@@ -646,6 +646,10 @@ class RegionAndBossPhase4Test {
         engine.weaponSystem.baseDamage = boss.hp + 500f
         var t = 0f
         while (t < 6.0f && stageClears == 0) {
+            if (engine.phase == GamePhase.RELIC_SELECT && engine.pendingRelicChoices.isNotEmpty()) {
+                engine.selectRegionalRelic(engine.pendingRelicChoices.first())
+                break
+            }
             if (boss.active && boss.hp > 0f) {
                 boss.x = engine.player.x + orbitR
                 boss.y = engine.player.y

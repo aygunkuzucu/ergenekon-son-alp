@@ -5,6 +5,9 @@ import com.example.ergenekon.audio.SoundPlayer
 import com.example.ergenekon.config.GameConfig
 import com.example.ergenekon.engine.blessings.BlessingOption
 import com.example.ergenekon.engine.blessings.BlessingSystem
+import com.example.ergenekon.engine.emanet.RegionalRelicCaps
+import com.example.ergenekon.engine.emanet.RegionalRelicOption
+import com.example.ergenekon.engine.emanet.RegionalRelicSystem
 import com.example.ergenekon.engine.boss.BossCallbacks
 import com.example.ergenekon.engine.boss.BossController
 import com.example.ergenekon.engine.boss.BossEffectMotif
@@ -82,6 +85,7 @@ class GameEngine(
     val combatSystem = CombatSystem(random = random)
     val experienceSystem = ExperienceSystem(random = random)
     val blessingSystem = BlessingSystem(random = random)
+    val regionalRelicSystem = RegionalRelicSystem(random = random)
     val regionCurseSystem = RegionCurseSystem()
     // Phase 12: Replayable game modes (zero-allocation directors)
     var gameMode: GameMode = GameMode.CAMPAIGN
@@ -261,6 +265,10 @@ class GameEngine(
         private set
     var pendingBlessingChoices: List<BlessingOption> = emptyList()
         private set
+    var pendingRelicChoices: List<RegionalRelicOption> = emptyList()
+        private set
+    private var relicDraftShownForStage: Boolean = false
+    private var relicDraftClaimedForStage: Boolean = false
     var pendingChestReward: ChestRewardSnapshot? = null
         private set
 
@@ -279,6 +287,7 @@ class GameEngine(
     private var onMapChestLootCallback: ((loot: MapChestLootSnapshot) -> Unit)? = null
     private var onStageClearCallback: ((stageNumber: Int) -> Unit)? = null
     private var onBlessingSelectCallback: ((choices: List<BlessingOption>) -> Unit)? = null
+    private var onRelicSelectCallback: ((choices: List<RegionalRelicOption>) -> Unit)? = null
     private var onTrialCompleteCallback: ((trialId: TrialId, difficulty: TrialDifficulty, timeSeconds: Int, kills: Int, eliteKills: Int, bossDefeated: Boolean) -> Unit)? = null
     private var onMasteryTrialCompleteCallback: ((trialId: MasteryTrialId, difficulty: TrialDifficulty, succeeded: Boolean, progressValue: Int, targetValue: Int, timeSeconds: Int) -> Unit)? = null
     private var onEndlessGameOverCallback: ((timeSeconds: Int, wave: Int, kills: Int, eliteKills: Int, bossesDefeated: Int, level: Int, weaponsEvolved: Int) -> Unit)? = null
@@ -301,6 +310,7 @@ class GameEngine(
         onScreenShake = { amount -> triggerScreenShake(amount) },
         onEliteKilled = { ex, ey ->
             classAbilityController.onEliteDefeated(player)
+            regionalRelicSystem.onEliteKilled(player, classAbilityController)
             weaponManager.maybeSpawnChestFromElite(ex, ey, elapsedSeconds)
             triggerImpactFlash(COLOR_GOLD, 0.28f)
         },
@@ -314,6 +324,9 @@ class GameEngine(
         onCritHit = {
             if (gameMode == GameMode.MASTERY_TRIAL) {
                 masteryTrialController.recordCritHit()
+            }
+            if (regionalRelicSystem.onCritHit()) {
+                weaponSystem.attackSpeedCooldownMultiplier = regionalRelicSystem.activeAttackCooldownMultiplier()
             }
             soundEngine.playCritHit()
             triggerImpactFlash(COLOR_GOLD, 0.14f)
@@ -335,7 +348,8 @@ class GameEngine(
             blessingSystem.modifiers.critChanceBonus +
                 permanentModifiers.critChanceBonusPct +
                 classModifiers.critChanceBonus +
-                classAbilityController.archerBonusCrit()
+                classAbilityController.archerBonusCrit() +
+                regionalRelicSystem.modifiers.critChanceBonus
         },
         globalDamageMultiplier = {
             blessingSystem.modifiers.globalDamageMult *
@@ -347,6 +361,30 @@ class GameEngine(
         slowedDamageBonus = { blessingSystem.modifiers.slowedDamageBonus },
         enemyContactDamageMultiplier = { effectiveEnemyDamageMultiplier() },
         onTargetHit = { enemyId -> classAbilityController.onArcherHitTarget(enemyId) },
+        relicHitDamageMultiplier = { distSq, isElite, isBoss ->
+            regionalRelicSystem.computeHitDamageMultiplier(distSq, isElite, isBoss)
+        },
+        onRelicSlashHit = { enemy, hitDamage ->
+            val igniteRatio = regionalRelicSystem.modifiers.slashIgniteRatio
+            if (igniteRatio > 0f && enemy.active && enemy.hp > 0f && hitDamage.isFinite() && hitDamage > 0f) {
+                val burnDps = hitDamage * igniteRatio * regionalRelicSystem.modifiers.burnDamageMult
+                val burnDur = RegionalRelicCaps.SLASH_IGNITE_DURATION_SEC + regionalRelicSystem.modifiers.burnDurationBonus
+                enemy.applyBurn(burnDps, burnDur)
+            }
+        },
+        onRelicCloseKill = { distSq ->
+            val healed = regionalRelicSystem.onCloseRangeKill(distSq, player)
+            if (healed >= 1f) {
+                damageTextPool.obtain()?.init(
+                    spawnX = player.x,
+                    spawnY = player.y - 26f,
+                    valueText = "+${healed.toInt()}",
+                    tint = COLOR_TURQUOISE,
+                    crit = false,
+                    random = random,
+                )
+            }
+        },
     )
 
     init {
@@ -375,6 +413,7 @@ class GameEngine(
         }
         classAbilityController.onEliteKilled = { ex, ey ->
             classAbilityController.onEliteDefeated(player)
+            regionalRelicSystem.onEliteKilled(player, classAbilityController)
             weaponManager.maybeSpawnChestFromElite(ex, ey, elapsedSeconds)
             triggerImpactFlash(COLOR_GOLD, 0.28f)
         }
@@ -996,6 +1035,8 @@ class GameEngine(
      * to WeaponManager, ExperienceSystem, and PlayerEntity (zero per-frame allocation).
      */
     fun syncBlessingModifiers() {
+        blessingSystem.shieldFloorFromRelic = regionalRelicSystem.modifiers.spiritShieldFloor
+        blessingSystem.shieldRechargeSpeedMult = regionalRelicSystem.modifiers.shieldRechargeSpeedMult
         blessingSystem.recompute(player, weaponManager, currentEquippedGear)
         val m = blessingSystem.modifiers
         weaponManager.globalDamageMultiplier = m.globalDamageMult
@@ -1005,6 +1046,25 @@ class GameEngine(
         weaponManager.woundedDamageBonus = m.woundedDamageBonus
         weaponManager.slowedDamageBonus = m.slowedDamageBonus
         experienceSystem.xpGainMultiplier = m.xpMult
+    }
+
+    /**
+     * Recomputes run-scoped Regional Relic modifiers and pushes cached scalars
+     * to WeaponManager, WeaponSystem, BlessingSystem, and PlayerEntity (zero allocs).
+     */
+    fun syncRegionalRelicModifiers() {
+        regionalRelicSystem.recompute(player)
+        val r = regionalRelicSystem.modifiers
+        weaponManager.emanetProjectileDamageMult = r.projectileDamageMult
+        weaponManager.emanetProjectileSpeedMult = r.projectileSpeedMult
+        weaponManager.emanetAreaDamageMult = r.areaDamageMult
+        weaponManager.emanetDurationMult = r.durationMult
+        weaponManager.emanetBurnDamageMult = r.burnDamageMult
+        weaponManager.emanetBurnDurationBonus = r.burnDurationBonus
+        weaponManager.emanetDistantDamageBonus = r.distantDamageBonus
+        weaponManager.emanetEliteBossDamageMult = r.eliteBossDamageMult
+        weaponSystem.attackSpeedCooldownMultiplier = regionalRelicSystem.activeAttackCooldownMultiplier()
+        syncBlessingModifiers()
     }
 
     /**
@@ -1200,6 +1260,7 @@ class GameEngine(
         onMapChestLoot: (loot: MapChestLootSnapshot) -> Unit = {},
         onStageClear: (stageNumber: Int) -> Unit = {},
         onBlessingSelect: (choices: List<BlessingOption>) -> Unit = {},
+        onRelicSelect: (choices: List<RegionalRelicOption>) -> Unit = {},
         onTrialComplete: (trialId: TrialId, difficulty: TrialDifficulty, timeSeconds: Int, kills: Int, eliteKills: Int, bossDefeated: Boolean) -> Unit = { _, _, _, _, _, _ -> },
         onMasteryTrialComplete: (trialId: MasteryTrialId, difficulty: TrialDifficulty, succeeded: Boolean, progressValue: Int, targetValue: Int, timeSeconds: Int) -> Unit = { _, _, _, _, _, _ -> },
         onEndlessGameOver: (timeSeconds: Int, wave: Int, kills: Int, eliteKills: Int, bossesDefeated: Int, level: Int, weaponsEvolved: Int) -> Unit = { _, _, _, _, _, _, _ -> },
@@ -1210,6 +1271,7 @@ class GameEngine(
         onMapChestLootCallback = onMapChestLoot
         onStageClearCallback = onStageClear
         onBlessingSelectCallback = onBlessingSelect
+        onRelicSelectCallback = onRelicSelect
         onTrialCompleteCallback = onTrialComplete
         onMasteryTrialCompleteCallback = onMasteryTrialComplete
         onEndlessGameOverCallback = onEndlessGameOver
@@ -1264,8 +1326,12 @@ class GameEngine(
         hazardSystem.reset()
         experienceSystem.reset()
         blessingSystem.resetRun()
+        regionalRelicSystem.resetRun(player)
+        pendingRelicChoices = emptyList()
+        relicDraftShownForStage = false
+        relicDraftClaimedForStage = false
         lastOfferedBlessingLevel = 0
-        syncBlessingModifiers()
+        syncRegionalRelicModifiers()
         regionCurseSystem.startForRegion(startRegion, cursesEnabled, player)
         applyEquippedGearBonuses()
         mapChestSystem.reset(player.x, player.y)
@@ -1392,7 +1458,11 @@ class GameEngine(
         hazardSystem.reset()
         classAbilityController.clearActiveEffectsOnTransition()
         blessingSystem.resetStageTimers(player)
-        syncBlessingModifiers()
+        regionalRelicSystem.resetStageTimers(player)
+        pendingRelicChoices = emptyList()
+        relicDraftShownForStage = false
+        relicDraftClaimedForStage = false
+        syncRegionalRelicModifiers()
         regionCurseSystem.startForRegion(currentRegion.id, cursesEnabled, player)
 
         enemyPool.releaseAll()
@@ -1665,6 +1735,9 @@ class GameEngine(
         mapChestSystem.releaseVisualsOnly()
         pendingChoices = emptyList()
         pendingBlessingChoices = emptyList()
+        pendingRelicChoices = emptyList()
+        relicDraftShownForStage = false
+        relicDraftClaimedForStage = false
         pendingChestReward = null
         moveInputX = 0f
         moveInputY = 0f
@@ -1698,7 +1771,8 @@ class GameEngine(
         stageClearDispatched = false
         lastOfferedBlessingLevel = 0
         blessingSystem.resetRun()
-        syncBlessingModifiers()
+        regionalRelicSystem.resetRun(player)
+        syncRegionalRelicModifiers()
         regionCurseSystem.clear(player)
         bossController.reset()
         hazardSystem.stopAndClear()
@@ -1834,6 +1908,56 @@ class GameEngine(
         } else {
             phase = GamePhase.PLAYING
         }
+    }
+
+    /**
+     * Opens the post-boss Regional Relic (Bölgesel Emanetler) reward draft for the
+     * current campaign stage exactly once. Simulation stays paused in RELIC_SELECT.
+     */
+    fun triggerRegionalRelicDraft(): Boolean {
+        if (relicDraftShownForStage || relicDraftClaimedForStage) return false
+        val rolled = regionalRelicSystem.rollDraftChoices(
+            preferredRegion = currentRegion.id,
+            count = RegionalRelicCaps.DEFAULT_DRAFT_COUNT,
+        )
+        if (rolled.isEmpty()) return false
+        relicDraftShownForStage = true
+        moveInputX = 0f
+        moveInputY = 0f
+        pendingRelicChoices = rolled
+        phase = GamePhase.RELIC_SELECT
+        soundEngine.playLevelUp()
+        onRelicSelectCallback?.invoke(rolled)
+        return true
+    }
+
+    /**
+     * Applies the player's chosen Regional Relic (or fallback tribute when all 8 are maxed)
+     * with strict single-choice lockout, then completes the stage-clear transition cleanly.
+     */
+    fun selectRegionalRelic(option: RegionalRelicOption): Boolean {
+        if (phase != GamePhase.RELIC_SELECT || relicDraftClaimedForStage) return false
+        if (pendingRelicChoices.none { it.id == option.id }) return false
+
+        relicDraftClaimedForStage = true
+        if (option.isFallback) {
+            val heal = (player.maxHp * RegionalRelicCaps.FALLBACK_HEAL_RATIO).coerceAtLeast(0f)
+            if (player.isAlive()) {
+                player.hp = (player.hp + heal).coerceAtMost(player.maxHp)
+            }
+            experienceSystem.grantBonusXp(RegionalRelicCaps.FALLBACK_XP_BONUS.toInt())
+        } else {
+            val id = option.relicId ?: return false
+            if (!regionalRelicSystem.applyRelic(id, player)) {
+                relicDraftClaimedForStage = false
+                return false
+            }
+            syncRegionalRelicModifiers()
+        }
+        soundEngine.playEvolution()
+        pendingRelicChoices = emptyList()
+        finishStageClearTransition()
+        return true
     }
 
     /**
@@ -1992,6 +2116,8 @@ class GameEngine(
         regionCurseSystem.update(dt, player, hazardSystem, stageClearPending)
         val regenMult = effectiveRegenMultiplier()
         blessingSystem.update(dt, player, regenMult)
+        regionalRelicSystem.update(dt, player)
+        weaponSystem.attackSpeedCooldownMultiplier = regionalRelicSystem.activeAttackCooldownMultiplier()
         // Permanent Eternal Recovery / Eternal Flame regen (respects Cursed Ground & Spirit Trial)
         if (permanentModifiers.regenPerSec > 0f && player.isAlive() && player.hp < player.maxHp) {
             val safeRegenMult = regenMult.coerceIn(0.25f, 1.0f)
@@ -2287,6 +2413,17 @@ class GameEngine(
     private fun dispatchStageClearIfPending() {
         stageClearPending = false
         if (stageClearDispatched) return
+        if (gameMode == GameMode.CAMPAIGN && !relicDraftShownForStage && !relicDraftClaimedForStage) {
+            if (triggerRegionalRelicDraft()) {
+                return
+            }
+        }
+        finishStageClearTransition()
+    }
+
+    private fun finishStageClearTransition() {
+        stageClearPending = false
+        if (stageClearDispatched) return
         stageClearDispatched = true
         bossPromptPending = false
         bossSummonDeferred = false
@@ -2295,6 +2432,7 @@ class GameEngine(
         bossDefeatTimer = 0f
         bossDefeatTotalDuration = 0f
         bossDefeatMotif = null
+        pendingRelicChoices = emptyList()
         moveInputX = 0f
         moveInputY = 0f
         screenShake = 0f

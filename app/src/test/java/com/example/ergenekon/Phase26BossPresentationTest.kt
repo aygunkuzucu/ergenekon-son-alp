@@ -270,6 +270,10 @@ class Phase26BossPresentationTest {
                 engine.selectBlessing(engine.pendingBlessingChoices.first())
                 return@repeat
             }
+            if (engine.phase == GamePhase.RELIC_SELECT && engine.pendingRelicChoices.isNotEmpty()) {
+                engine.selectRegionalRelic(engine.pendingRelicChoices.first())
+                return@repeat
+            }
             liveBoss.x = engine.player.x + 28f
             liveBoss.y = engine.player.y
             engine.step(0.04f)

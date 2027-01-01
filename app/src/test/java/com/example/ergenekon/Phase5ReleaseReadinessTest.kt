@@ -93,6 +93,10 @@ class Phase5ReleaseReadinessTest {
         engine.moveInputY = 0.05f
         var ticks = 0
         while (engine.phase != GamePhase.STAGE_CLEAR && ticks < 150) {
+            if (engine.phase == GamePhase.RELIC_SELECT && engine.pendingRelicChoices.isNotEmpty()) {
+                engine.selectRegionalRelic(engine.pendingRelicChoices.first())
+                break
+            }
             boss.x = engine.player.x + 30f
             boss.y = engine.player.y
             engine.step(0.016f)

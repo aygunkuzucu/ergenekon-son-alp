@@ -77,6 +77,7 @@ class SlashEffect : Poolable {
 class WeaponSystem {
     var baseDamage: Float = GameConfig.WEAPON_BASE_DAMAGE
     var cooldown: Float = GameConfig.WEAPON_BASE_COOLDOWN
+    var attackSpeedCooldownMultiplier: Float = 1f
     var range: Float = GameConfig.WEAPON_BASE_RANGE
     var arcWidth: Float = GameConfig.WEAPON_ARC_RADIANS
     var activeClassStyle: HeroClassId = HeroClassId.WARRIOR
@@ -89,6 +90,7 @@ class WeaponSystem {
     fun reset() {
         baseDamage = GameConfig.WEAPON_BASE_DAMAGE
         cooldown = GameConfig.WEAPON_BASE_COOLDOWN
+        attackSpeedCooldownMultiplier = 1f
         range = GameConfig.WEAPON_BASE_RANGE
         arcWidth = GameConfig.WEAPON_ARC_RADIANS
         activeClassStyle = HeroClassId.WARRIOR
@@ -171,7 +173,12 @@ class WeaponSystem {
         player.attackAnimAngle = targetAngle
         player.attackAnimSwingDir = swingToggle
         swingToggle = -swingToggle
-        timer = (cooldown * cooldownFactor).coerceAtLeast(GameConfig.WEAPON_MIN_COOLDOWN)
+        val safeSpeedMult = if (attackSpeedCooldownMultiplier.isFinite()) {
+            attackSpeedCooldownMultiplier.coerceIn(0.75f, 1.0f)
+        } else {
+            1f
+        }
+        timer = (cooldown * cooldownFactor * safeSpeedMult).coerceAtLeast(GameConfig.WEAPON_MIN_COOLDOWN)
         onSlashTriggered()
     }
 

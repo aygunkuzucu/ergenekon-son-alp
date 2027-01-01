@@ -63,6 +63,7 @@ import com.example.R
 import com.example.ergenekon.engine.blessings.BlessingBadgeSnapshot
 import com.example.ergenekon.engine.boss.BossPresentationCatalog
 import com.example.ergenekon.engine.curses.CursePhase
+import com.example.ergenekon.engine.emanet.RegionalRelicBadgeSnapshot
 import com.example.ergenekon.engine.modes.GameMode
 import com.example.ergenekon.engine.modes.TrialCatalog
 import com.example.ergenekon.i18n.LocalGameStrings
@@ -111,6 +112,7 @@ fun GameHud(
     onSoundToggle: () -> Unit,
     modifier: Modifier = Modifier,
     onSummonBossClick: () -> Unit = {},
+    onInspectRelic: (RegionalRelicBadgeSnapshot) -> Unit = {},
 ) {
     val strings = LocalGameStrings.current
     val hpTarget = if (state.maxHp > 0f) (state.hp / state.maxHp).safeFraction() else 0f
@@ -396,7 +398,7 @@ fun GameHud(
         }
 
         // Action combo counter + loadout row
-        if (state.weapons.isNotEmpty() || state.passives.isNotEmpty() || state.comboCount >= 2) {
+        if (state.weapons.isNotEmpty() || state.passives.isNotEmpty() || state.activeRegionalRelics.isNotEmpty() || state.comboCount >= 2) {
             Spacer(modifier = Modifier.height(6.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -453,6 +455,12 @@ fun GameHud(
                                 }
                             }
                         }
+                    }
+                    if (state.activeRegionalRelics.isNotEmpty()) {
+                        RegionalRelicInventoryStrip(
+                            relics = state.activeRegionalRelics,
+                            onInspect = onInspectRelic,
+                        )
                     }
                 }
                 if (state.comboCount >= 2) {

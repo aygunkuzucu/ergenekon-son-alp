@@ -404,8 +404,11 @@ class BossCombatPhase3Test {
         boss.y = engine.player.y
 
         for (i in 0 until 45) {
-            engine.step(0.03f)
+            if (engine.phase == GamePhase.RELIC_SELECT && engine.pendingRelicChoices.isNotEmpty()) {
+                engine.selectRegionalRelic(engine.pendingRelicChoices.first())
+            }
             if (engine.phase == GamePhase.STAGE_CLEAR) break
+            engine.step(0.03f)
         }
         assertEquals(GamePhase.STAGE_CLEAR, engine.phase)
         assertEquals(1, clearCount)

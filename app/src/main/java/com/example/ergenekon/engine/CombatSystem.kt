@@ -43,6 +43,9 @@ class CombatSystem(
         val slowedDamageBonus: () -> Float = { 0f },
         val enemyContactDamageMultiplier: () -> Float = { 1f },
         val onTargetHit: (Int) -> Unit = {},
+        val relicHitDamageMultiplier: (distSq: Float, isElite: Boolean, isBoss: Boolean) -> Float = { _, _, _ -> 1f },
+        val onRelicSlashHit: (enemy: EnemyEntity, hitDamage: Float) -> Unit = { _, _ -> },
+        val onRelicCloseKill: (distSq: Float) -> Unit = {},
     )
 
     fun resolve(
@@ -100,7 +103,9 @@ class CombatSystem(
                         if (isCounterHit) {
                             player.warriorCounterattackTimer = 0f
                         }
-                        val rawDamage = slash.damage * comboMult * globalMult * woundedMult * slowedMult * counterMult * if (isCrit) 1.5f else 1f
+                        val relicMult = callbacks.relicHitDamageMultiplier(dSq, enemy.isElite, enemy.isBoss)
+                            .let { if (it.isFinite()) it.coerceIn(1f, 2.15f) else 1f }
+                        val rawDamage = slash.damage * comboMult * globalMult * woundedMult * slowedMult * counterMult * relicMult * if (isCrit) 1.5f else 1f
                         if (enemy.isBoss && callbacks.bossIgnoreDamage(enemy)) {
                             damageTextPool.obtain()?.init(
                                 spawnX = enemy.x,
@@ -142,6 +147,7 @@ class CombatSystem(
                         enemy.hp = (enemy.hp - finalDamage).coerceAtLeast(0f)
                         enemy.hitFlashTimer = if (isCrit || isCounterHit) 0.19f else 0.13f
                         callbacks.onTargetHit(enemy.id)
+                        callbacks.onRelicSlashHit(enemy, finalDamage)
 
                         // Distinct hit reactions for light / heavy / elite / boss targets
                         val norm = dist.coerceAtLeast(0.001f)
@@ -281,6 +287,7 @@ class CombatSystem(
                             } else if (isCrit || isCounterHit) {
                                 callbacks.onHitstop(0.020f)
                             }
+                            callbacks.onRelicCloseKill(dSq)
                             callbacks.onEnemyKilledWithInfo(killedType, wasElite || wasBoss)
                             callbacks.onEnemyKilled()
                             callbacks.onScreenShake(if (wasBoss) 11f else if (wasElite) 6.5f else if (isCrit || isCounterHit) 5.0f else if (slash.isHeavyCleave) 4.0f else 3.2f)

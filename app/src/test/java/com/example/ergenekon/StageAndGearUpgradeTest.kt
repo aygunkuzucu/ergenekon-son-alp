@@ -163,6 +163,10 @@ class StageAndGearUpgradeTest {
                 engine.selectBlessing(engine.pendingBlessingChoices.first())
                 return@repeat
             }
+            if (engine.phase == GamePhase.RELIC_SELECT && engine.pendingRelicChoices.isNotEmpty()) {
+                engine.selectRegionalRelic(engine.pendingRelicChoices.first())
+                return@repeat
+            }
             boss.x = engine.player.x + 28f
             boss.y = engine.player.y
             engine.step(0.02f)
@@ -174,6 +178,8 @@ class StageAndGearUpgradeTest {
                 engine.selectUpgrade(engine.pendingChoices.first())
             } else if (engine.phase == GamePhase.BLESSING_SELECT && engine.pendingBlessingChoices.isNotEmpty()) {
                 engine.selectBlessing(engine.pendingBlessingChoices.first())
+            } else if (engine.phase == GamePhase.RELIC_SELECT && engine.pendingRelicChoices.isNotEmpty()) {
+                engine.selectRegionalRelic(engine.pendingRelicChoices.first())
             } else {
                 boss.x = engine.player.x + 28f
                 boss.y = engine.player.y
@@ -227,6 +233,10 @@ class StageAndGearUpgradeTest {
         // Advance until orbiting Gök Kılıcı blade hits the boss
         repeat(120) {
             if (engine.phase == GamePhase.STAGE_CLEAR) return@repeat
+            if (engine.phase == GamePhase.RELIC_SELECT && engine.pendingRelicChoices.isNotEmpty()) {
+                engine.selectRegionalRelic(engine.pendingRelicChoices.first())
+                return@repeat
+            }
             boss.x = engine.player.x + 65f
             boss.y = engine.player.y
             engine.step(0.02f)

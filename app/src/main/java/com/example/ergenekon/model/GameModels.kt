@@ -4,6 +4,8 @@ import androidx.compose.runtime.Immutable
 import com.example.ergenekon.engine.blessings.BlessingBadgeSnapshot
 import com.example.ergenekon.engine.blessings.BlessingOption
 import com.example.ergenekon.engine.blessings.SynergySnapshot
+import com.example.ergenekon.engine.emanet.RegionalRelicBadgeSnapshot
+import com.example.ergenekon.engine.emanet.RegionalRelicOption
 import com.example.ergenekon.engine.boss.BossProfile
 import com.example.ergenekon.engine.curses.CursePhase
 import com.example.ergenekon.engine.curses.RegionCurseDef
@@ -41,6 +43,7 @@ enum class GamePhase {
     PLAYING,
     LEVEL_UP,
     BLESSING_SELECT,
+    RELIC_SELECT,
     CHEST_REWARD,
     STAGE_CLEAR,
     PAUSED,
@@ -321,6 +324,9 @@ data class GameUiState(
     val tutorialCompleted: Boolean = false,
     val tutorialState: TutorialStateSnapshot = TutorialStateSnapshot(),
     val controlPreferences: ControlPreferences = ControlPreferences.DEFAULT,
+    // Phase 29: Run-scoped Regional Relics (Bölgesel Emanetler)
+    val relicChoices: List<RegionalRelicOption> = emptyList(),
+    val activeRegionalRelics: List<RegionalRelicBadgeSnapshot> = emptyList(),
 )
 
 data class ArenaBrazier(

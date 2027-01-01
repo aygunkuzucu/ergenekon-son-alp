@@ -73,6 +73,13 @@ class PlayerEntity {
     var lastDamageBrokeShield: Boolean = false
     var lastDamageMitigatedTotal: Float = 0f
 
+    // Phase 29: Run-scoped Regional Relic (Bölgesel Emanetler) modifiers (cleared on reset/run end)
+    var emanetMomentumSpeedBonus: Float = 0f
+    var emanetSpeedPenalty: Float = 0f
+    var emanetDodgeMitigationPct: Float = 0f
+    var emanetArmorBonus: Float = 0f
+    var emanetMitigationPct: Float = 0f
+
     // Upgrade levels
     var damageRank: Int = 1
     var speedRank: Int = 1
@@ -123,6 +130,11 @@ class PlayerEntity {
         lastDamageAbsorbed = 0f
         lastDamageBrokeShield = false
         lastDamageMitigatedTotal = 0f
+        emanetMomentumSpeedBonus = 0f
+        emanetSpeedPenalty = 0f
+        emanetDodgeMitigationPct = 0f
+        emanetArmorBonus = 0f
+        emanetMitigationPct = 0f
         isDashing = false
         damageRank = 1
         speedRank = 1
@@ -159,7 +171,11 @@ class PlayerEntity {
             val wolfMult = 1f + (if (wolfInstinctSpeedBonus.isFinite()) wolfInstinctSpeedBonus.coerceIn(0f, 0.30f) else 0f)
             val windStepMult = 1f + (if (classWindStepSpeedBonus.isFinite()) classWindStepSpeedBonus.coerceIn(0f, 0.25f) else 0f)
             val classSpdMult = if (classSpeedMultiplier.isFinite()) classSpeedMultiplier.coerceIn(0.90f, 1.24f) else 1f
-            val effectiveSpeed = (moveSpeed * classSpdMult * permSpdMult * blessMult * wolfMult * windStepMult * slowMult * curseMult).coerceIn(85f, 440f)
+            val emanetSpdMult = (1f +
+                (if (emanetMomentumSpeedBonus.isFinite()) emanetMomentumSpeedBonus.coerceIn(0f, 0.16f) else 0f) -
+                (if (emanetSpeedPenalty.isFinite()) emanetSpeedPenalty.coerceIn(0f, 0.12f) else 0f))
+                .coerceIn(0.85f, 1.18f)
+            val effectiveSpeed = (moveSpeed * classSpdMult * permSpdMult * blessMult * wolfMult * windStepMult * emanetSpdMult * slowMult * curseMult).coerceIn(85f, 440f)
             vx = nx * effectiveSpeed * clamped
             vy = ny * effectiveSpeed * clamped
             facingX = nx
@@ -199,14 +215,17 @@ class PlayerEntity {
         val safePermArmor = if (permanentArmor.isFinite()) permanentArmor.coerceIn(0f, 5f) else 0f
         val safeClassArmor = if (classArmorBonus.isFinite()) classArmorBonus.coerceIn(-2f, 6.5f) else 0f
         val safeEliteArmor = if (warriorEliteArmorBonus.isFinite()) warriorEliteArmorBonus.coerceIn(0f, 3.0f) else 0f
-        val safeArmor = (safeTempArmor + safePermArmor + safeClassArmor + safeEliteArmor).coerceAtLeast(0f)
+        val safeEmanetArmor = if (emanetArmorBonus.isFinite()) emanetArmorBonus.coerceIn(0f, 8.0f) else 0f
+        val safeArmor = (safeTempArmor + safePermArmor + safeClassArmor + safeEliteArmor + safeEmanetArmor).coerceAtLeast(0f)
         val lowHpActive = maxHp > 0f && (hp / maxHp) <= 0.40f
         val lowHpMit = if (lowHpActive && classLowHpMitigationPct.isFinite()) classLowHpMitigationPct.coerceIn(0f, 0.22f) else 0f
         val spiritMit = if (classSpiritMitigationPct.isFinite()) classSpiritMitigationPct.coerceIn(0f, 0.25f) else 0f
         val wallMit = if (classAncestralWallMitigationPct.isFinite()) classAncestralWallMitigationPct.coerceIn(0f, 0.25f) else 0f
         val guardMit = if (warriorGuardWindowTimer > 0f) 0.20f else 0f
+        val emanetMit = (if (emanetMitigationPct.isFinite()) emanetMitigationPct.coerceIn(0f, 0.20f) else 0f) +
+            (if (emanetDodgeMitigationPct.isFinite()) emanetDodgeMitigationPct.coerceIn(0f, 0.14f) else 0f)
         val baseMit = if (damageMitigationPct.isFinite()) damageMitigationPct.coerceIn(0f, 0.45f) else 0f
-        val safeMitigation = (baseMit + spiritMit + wallMit + lowHpMit + guardMit).coerceIn(0f, 0.60f)
+        val safeMitigation = (baseMit + spiritMit + wallMit + lowHpMit + guardMit + emanetMit).coerceIn(0f, 0.60f)
         val mitigated = if (safeArmor > 0f || safeMitigation > 0f) {
             ((amount - safeArmor) * (1f - safeMitigation)).coerceAtLeast(1f)
         } else {

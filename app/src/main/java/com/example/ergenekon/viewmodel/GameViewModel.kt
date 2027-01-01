@@ -271,6 +271,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                         blessingChoices = emptyList(),
                         activeBlessings = emptyList(),
                         activeSynergies = emptyList(),
+                        relicChoices = emptyList(),
+                        activeRegionalRelics = emptyList(),
                         spiritShieldHp = 0f,
                         spiritShieldMaxHp = 0f,
                         wolfInstinctActive = false,
@@ -524,6 +526,17 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     state.copy(
                         phase = GamePhase.BLESSING_SELECT,
                         blessingChoices = choices,
+                    )
+                }
+                syncHudNow()
+            },
+            onRelicSelect = { choices ->
+                hudSyncAccumulator = 0f
+                _uiState.update { state ->
+                    state.copy(
+                        phase = GamePhase.RELIC_SELECT,
+                        relicChoices = choices,
+                        activeRegionalRelics = engine.regionalRelicSystem.buildBadges(),
                     )
                 }
                 syncHudNow()
@@ -834,6 +847,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                         blessingChoices = emptyList(),
                         activeBlessings = emptyList(),
                         activeSynergies = emptyList(),
+                        relicChoices = emptyList(),
+                        activeRegionalRelics = emptyList(),
                         spiritShieldHp = 0f,
                         spiritShieldMaxHp = 0f,
                         wolfInstinctActive = false,
@@ -1425,6 +1440,13 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         syncHudNow()
     }
 
+    fun selectRegionalRelic(option: com.example.ergenekon.engine.emanet.RegionalRelicOption): Boolean {
+        hudSyncAccumulator = 0f
+        val applied = engine.selectRegionalRelic(option)
+        syncHudNow()
+        return applied
+    }
+
     fun setCursesEnabled(enabled: Boolean) {
         soundEngine.playButton()
         engine.setCursesEnabled(enabled)
@@ -1736,6 +1758,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 blessingChoices = engine.pendingBlessingChoices,
                 activeBlessings = engine.blessingSystem.buildBadges(),
                 activeSynergies = engine.blessingSystem.buildSynergySnapshots(),
+                relicChoices = engine.pendingRelicChoices,
+                activeRegionalRelics = engine.regionalRelicSystem.buildBadges(),
                 spiritShieldHp = engine.player.spiritShieldHp,
                 spiritShieldMaxHp = engine.player.spiritShieldMaxHp,
                 wolfInstinctActive = engine.blessingSystem.wolfInstinctTimer > 0f,

@@ -185,6 +185,10 @@ class Phase27BossEncounterIntegrityTest {
         boss.burnTickTimer = 0.01f
         repeat(60) {
             if (engine.phase == GamePhase.STAGE_CLEAR) return@repeat
+            if (engine.phase == GamePhase.RELIC_SELECT && engine.pendingRelicChoices.isNotEmpty()) {
+                engine.selectRegionalRelic(engine.pendingRelicChoices.first())
+                return@repeat
+            }
             engine.step(0.02f)
         }
         assertEquals(GamePhase.STAGE_CLEAR, engine.phase)
@@ -324,9 +328,13 @@ class Phase27BossEncounterIntegrityTest {
         assertEquals(frozenFoeX, normalFoe.x, 0.0001f)
         assertEquals(GamePhase.PLAYING, engine.phase)
 
-        // Finish defeat presentation timer -> exact-once Stage Clear dispatch
+        // Finish defeat presentation timer -> relic draft -> exact-once Stage Clear dispatch
         repeat(30) {
             if (engine.phase == GamePhase.STAGE_CLEAR) return@repeat
+            if (engine.phase == GamePhase.RELIC_SELECT && engine.pendingRelicChoices.isNotEmpty()) {
+                engine.selectRegionalRelic(engine.pendingRelicChoices.first())
+                return@repeat
+            }
             engine.step(0.04f)
         }
         assertEquals(GamePhase.STAGE_CLEAR, engine.phase)
@@ -460,6 +468,10 @@ class Phase27BossEncounterIntegrityTest {
                 assertEquals(spec.motif, engine.bossDefeatMotif)
                 repeat(35) {
                     if (engine.phase == GamePhase.STAGE_CLEAR) return@repeat
+                    if (engine.phase == GamePhase.RELIC_SELECT && engine.pendingRelicChoices.isNotEmpty()) {
+                        engine.selectRegionalRelic(engine.pendingRelicChoices.first())
+                        return@repeat
+                    }
                     engine.step(0.04f)
                 }
                 assertEquals("Stage clear reached for $heroClass/$region", GamePhase.STAGE_CLEAR, engine.phase)

@@ -83,6 +83,10 @@ class MidStageStabilityAndBossPromptTest {
         assertTrue("Defeat presentation should play before stage clear", engine.bossDefeatPending)
         repeat(45) {
             if (engine.phase == GamePhase.STAGE_CLEAR) return@repeat
+            if (engine.phase == GamePhase.RELIC_SELECT && engine.pendingRelicChoices.isNotEmpty()) {
+                engine.selectRegionalRelic(engine.pendingRelicChoices.first())
+                return@repeat
+            }
             engine.step(0.02f)
         }
 
@@ -102,6 +106,10 @@ class MidStageStabilityAndBossPromptTest {
             if (engine.phase == GamePhase.STAGE_CLEAR) return@repeat
             if (engine.phase == GamePhase.LEVEL_UP && engine.pendingChoices.isNotEmpty()) {
                 engine.selectUpgrade(engine.pendingChoices.first())
+                return@repeat
+            }
+            if (engine.phase == GamePhase.RELIC_SELECT && engine.pendingRelicChoices.isNotEmpty()) {
+                engine.selectRegionalRelic(engine.pendingRelicChoices.first())
                 return@repeat
             }
             engine.step(0.02f)
@@ -126,6 +134,10 @@ class MidStageStabilityAndBossPromptTest {
             if (engine.phase == GamePhase.STAGE_CLEAR) return@repeat
             if (engine.phase == GamePhase.LEVEL_UP && engine.pendingChoices.isNotEmpty()) {
                 engine.selectUpgrade(engine.pendingChoices.first())
+                return@repeat
+            }
+            if (engine.phase == GamePhase.RELIC_SELECT && engine.pendingRelicChoices.isNotEmpty()) {
+                engine.selectRegionalRelic(engine.pendingRelicChoices.first())
                 return@repeat
             }
             engine.step(0.02f)
@@ -488,6 +500,7 @@ class MidStageStabilityAndBossPromptTest {
                 when (engine.phase) {
                     GamePhase.LEVEL_UP -> if (engine.pendingChoices.isNotEmpty()) vm.selectUpgrade(engine.pendingChoices.first())
                     GamePhase.BLESSING_SELECT -> if (engine.pendingBlessingChoices.isNotEmpty()) vm.selectBlessing(engine.pendingBlessingChoices.first())
+                    GamePhase.RELIC_SELECT -> if (engine.pendingRelicChoices.isNotEmpty()) vm.selectRegionalRelic(engine.pendingRelicChoices.first())
                     GamePhase.CHEST_REWARD -> vm.dismissChestReward()
                     else -> vm.onFrame(0.03f)
                 }
