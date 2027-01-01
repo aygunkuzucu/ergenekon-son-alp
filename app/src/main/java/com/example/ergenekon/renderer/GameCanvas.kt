@@ -23,10 +23,13 @@ import com.example.ergenekon.config.GameConfig
 import com.example.ergenekon.engine.DamageTextStyle
 import com.example.ergenekon.engine.EnemyEntity
 import com.example.ergenekon.engine.GameEngine
+import com.example.ergenekon.engine.ImpactRingStyle
+import com.example.ergenekon.engine.ParticleShape
 import com.example.ergenekon.engine.SlashEffect
 import com.example.ergenekon.engine.boss.BossAttackState
 import com.example.ergenekon.engine.boss.BossAttackType
 import com.example.ergenekon.engine.boss.BossPhase
+import com.example.ergenekon.engine.boss.BossPresentationCatalog
 import com.example.ergenekon.engine.boss.BossProfile
 import com.example.ergenekon.engine.boss.BossZoneKind
 import com.example.ergenekon.engine.boss.DemirKurtConfig
@@ -152,9 +155,10 @@ fun GameCanvas(
             drawBossProjectiles(engine, renderCache)
             drawLightningBolts(engine)
 
-            // 9. Pooled pixel particles & crisp impact rings/cross-flashes
-            drawParticles(engine)
-            drawImpactRings(engine)
+            // 9. Pooled pixel particles, boss-motif rings & restrained defeat halo
+            drawBossDefeatFocalHalo(engine)
+            drawParticles(engine, renderCache)
+            drawImpactRings(engine, renderCache)
 
             // Layer 5: Moving ground fog, pixel-crisp ambient particles & subtle regional tint
             drawEnvironmentAtmosphere(viewLeft, viewRight, viewTop, viewBottom, engine.worldTime, envConfig, envCache)
@@ -245,6 +249,9 @@ private class RenderCache {
         lineTo(-10f, 9f)
         close()
     }
+
+    // Reusable scratch Path for boss-motif particles & polygonal impact rings (zero per-frame alloc)
+    val motifPath = Path()
 
     val stroke6 = Stroke(width = 6f)
     val stroke4 = Stroke(width = 4f)
@@ -2394,37 +2401,387 @@ private fun DrawScope.drawSlashes(slashes: List<SlashEffect>) {
     }
 }
 
-private fun DrawScope.drawParticles(engine: GameEngine) {
+private fun DrawScope.drawBossDefeatFocalHalo(engine: GameEngine) {
+    if (!engine.bossDefeatPending || engine.bossDefeatTimer <= 0f) return
+    val total = engine.bossDefeatTotalDuration.coerceAtLeast(0.1f)
+    val progress = (1f - (engine.bossDefeatTimer / total)).coerceIn(0f, 1f)
+    val spec = BossPresentationCatalog.forProfile(engine.activeBossProfile)
+    val primary = Color(spec.primaryColorHex)
+    val secondary = Color(spec.secondaryColorHex)
+    val fade = (1f - progress).coerceIn(0f, 1f)
+    val radius = 26f + progress * 150f
+    drawCircle(
+        color = primary.copy(alpha = fade * 0.24f),
+        radius = radius,
+        center = Offset(engine.bossDefeatX, engine.bossDefeatY),
+    )
+    drawCircle(
+        color = secondary.copy(alpha = fade * 0.34f),
+        radius = (radius * 0.56f).coerceAtLeast(10f),
+        center = Offset(engine.bossDefeatX, engine.bossDefeatY),
+        style = Stroke(width = (5.5f * fade).coerceAtLeast(1.5f)),
+    )
+}
+
+private fun DrawScope.drawParticles(engine: GameEngine, renderCache: RenderCache) {
     val active = engine.particlePool.active
+    val path = renderCache.motifPath
     for (i in active.indices) {
         val p = active[i]
-        drawRect(
-            color = p.color.copy(alpha = p.alpha),
-            topLeft = Offset(p.x - p.size * 0.5f, p.y - p.size * 0.5f),
-            size = Size(p.size, p.size),
-        )
+        val a = p.alpha
+        if (a <= 0.01f) continue
+        val tint = p.color.copy(alpha = a)
+        val half = p.size * 0.5f
+
+        when (p.shape) {
+            ParticleShape.SQUARE -> {
+                if (p.rotSpeed == 0f) {
+                    drawRect(
+                        color = tint,
+                        topLeft = Offset(p.x - half, p.y - half),
+                        size = Size(p.size, p.size),
+                    )
+                } else {
+                    val c = cos(p.rotation)
+                    val s = sin(p.rotation)
+                    path.reset()
+                    path.moveTo(p.x + (-half * c - -half * s), p.y + (-half * s + -half * c))
+                    path.lineTo(p.x + (half * c - -half * s), p.y + (half * s + -half * c))
+                    path.lineTo(p.x + (half * c - half * s), p.y + (half * s + half * c))
+                    path.lineTo(p.x + (-half * c - half * s), p.y + (-half * s + half * c))
+                    path.close()
+                    drawPath(path, color = tint)
+                }
+            }
+            ParticleShape.STREAK -> {
+                val len = (if (p.length > 0f) p.length else p.size * 2.6f) * (0.45f + a * 0.55f)
+                val speedAngle = atan2(p.vy, p.vx)
+                val c = cos(speedAngle)
+                val s = sin(speedAngle)
+                drawLine(
+                    color = tint,
+                    start = Offset(p.x - c * len * 0.65f, p.y - s * len * 0.65f),
+                    end = Offset(p.x + c * len * 0.35f, p.y + s * len * 0.35f),
+                    strokeWidth = p.size.coerceAtLeast(2f),
+                    cap = StrokeCap.Round,
+                )
+            }
+            ParticleShape.DIAMOND -> {
+                val rx = p.size * 0.78f
+                val ry = p.size * 1.15f
+                val c = cos(p.rotation)
+                val s = sin(p.rotation)
+                path.reset()
+                path.moveTo(p.x + ry * c, p.y + ry * s)
+                path.lineTo(p.x - rx * s, p.y + rx * c)
+                path.lineTo(p.x - ry * c, p.y - ry * s)
+                path.lineTo(p.x + rx * s, p.y - rx * c)
+                path.close()
+                drawPath(path, color = tint)
+            }
+            ParticleShape.TRIANGLE_SHARD -> {
+                val tip = p.size * 1.45f
+                val back = p.size * 0.75f
+                val wing = p.size * 0.68f
+                val c = cos(p.rotation)
+                val s = sin(p.rotation)
+                path.reset()
+                path.moveTo(p.x + tip * c, p.y + tip * s)
+                path.lineTo(p.x - back * c - wing * s, p.y - back * s + wing * c)
+                path.lineTo(p.x - back * c + wing * s, p.y - back * s - wing * c)
+                path.close()
+                drawPath(path, color = tint)
+            }
+            ParticleShape.DUST_PUFF -> {
+                val puffR = (half + p.age * 10f).coerceAtLeast(3f)
+                drawCircle(
+                    color = p.color.copy(alpha = a * 0.42f),
+                    radius = puffR,
+                    center = Offset(p.x, p.y),
+                )
+            }
+            ParticleShape.WISP_ORB -> {
+                drawCircle(
+                    color = p.color.copy(alpha = a * 0.34f),
+                    radius = p.size * 1.15f,
+                    center = Offset(p.x, p.y),
+                )
+                drawCircle(
+                    color = tint,
+                    radius = (half * 0.9f).coerceAtLeast(1.8f),
+                    center = Offset(p.x, p.y),
+                )
+            }
+            ParticleShape.DROPLET -> {
+                val dropR = half.coerceAtLeast(2f)
+                drawCircle(
+                    color = tint,
+                    radius = dropR,
+                    center = Offset(p.x, p.y),
+                )
+                drawLine(
+                    color = tint,
+                    start = Offset(p.x, p.y),
+                    end = Offset(p.x - p.vx * 0.032f, p.y - p.vy * 0.032f),
+                    strokeWidth = (dropR * 1.1f).coerceAtLeast(1.6f),
+                    cap = StrokeCap.Round,
+                )
+            }
+            ParticleShape.SPORE -> {
+                drawCircle(
+                    color = p.color.copy(alpha = a * 0.28f),
+                    radius = p.size * 1.05f,
+                    center = Offset(p.x, p.y),
+                )
+                drawCircle(
+                    color = tint,
+                    radius = (half * 0.72f).coerceAtLeast(1.8f),
+                    center = Offset(p.x, p.y),
+                )
+            }
+            ParticleShape.LIGHTNING_TICK -> {
+                val len = (if (p.length > 0f) p.length else p.size * 3.0f) * (0.5f + a * 0.5f)
+                val ang = if (p.vx != 0f || p.vy != 0f) atan2(p.vy, p.vx) else p.rotation
+                val c = cos(ang)
+                val s = sin(ang)
+                val px = -s
+                val py = c
+                val zig = p.size * 0.85f
+                val sx = p.x - c * len * 0.55f
+                val sy = p.y - s * len * 0.55f
+                val mx1 = p.x - c * len * 0.12f + px * zig
+                val my1 = p.y - s * len * 0.12f + py * zig
+                val mx2 = p.x + c * len * 0.15f - px * zig * 0.7f
+                val my2 = p.y + s * len * 0.15f - py * zig * 0.7f
+                val ex = p.x + c * len * 0.55f
+                val ey = p.y + s * len * 0.55f
+                path.reset()
+                path.moveTo(sx, sy)
+                path.lineTo(mx1, my1)
+                path.lineTo(mx2, my2)
+                path.lineTo(ex, ey)
+                drawPath(
+                    path = path,
+                    color = tint,
+                    style = Stroke(width = (p.size * 0.75f).coerceAtLeast(1.8f), cap = StrokeCap.Round),
+                )
+            }
+            ParticleShape.SOUL_ORB -> {
+                val outerR = p.size * 1.1f
+                drawCircle(
+                    color = p.color.copy(alpha = a * 0.30f),
+                    radius = outerR,
+                    center = Offset(p.x, p.y),
+                )
+                drawCircle(
+                    color = tint,
+                    radius = (half * 0.85f).coerceAtLeast(2.2f),
+                    center = Offset(p.x, p.y),
+                )
+                drawCircle(
+                    color = Color.White.copy(alpha = a * 0.55f),
+                    radius = (half * 0.34f).coerceAtLeast(1.1f),
+                    center = Offset(p.x, p.y),
+                )
+            }
+        }
     }
 }
 
-private fun DrawScope.drawImpactRings(engine: GameEngine) {
+private fun DrawScope.drawPolygonRing(
+    path: Path,
+    cx: Float,
+    cy: Float,
+    radius: Float,
+    sides: Int,
+    rotationOffset: Float,
+    color: Color,
+    strokeWidth: Float,
+) {
+    path.reset()
+    val step = (2.0 * PI / sides).toFloat()
+    for (k in 0 until sides) {
+        val ang = rotationOffset + k * step
+        val vx = cx + cos(ang) * radius
+        val vy = cy + sin(ang) * radius
+        if (k == 0) path.moveTo(vx, vy) else path.lineTo(vx, vy)
+    }
+    path.close()
+    drawPath(path = path, color = color, style = Stroke(width = strokeWidth))
+}
+
+private fun DrawScope.drawImpactRings(engine: GameEngine, renderCache: RenderCache) {
     val active = engine.impactRingPool.active
+    val path = renderCache.motifPath
     for (i in active.indices) {
         val ring = active[i]
         if (!ring.active) continue
         val a = ring.alpha
         val r = ring.currentRadius
         val w = (ring.strokeWidth * (1f - ring.progress * 0.55f)).coerceAtLeast(1.5f)
-        drawCircle(
-            color = ring.color.copy(alpha = a * 0.85f),
-            radius = r,
-            center = Offset(ring.x, ring.y),
-            style = Stroke(width = w),
-        )
+        val mainColor = ring.color.copy(alpha = a * 0.85f)
+        val accent = if (ring.secondaryColor != Color.Transparent) ring.secondaryColor else ring.color
+
+        when (ring.ringStyle) {
+            ImpactRingStyle.STANDARD -> {
+                drawCircle(
+                    color = mainColor,
+                    radius = r,
+                    center = Offset(ring.x, ring.y),
+                    style = Stroke(width = w),
+                )
+            }
+            ImpactRingStyle.ANVIL_SPARK -> {
+                drawCircle(
+                    color = mainColor,
+                    radius = r,
+                    center = Offset(ring.x, ring.y),
+                    style = Stroke(width = w),
+                )
+                val accentColor = accent.copy(alpha = a * 0.72f)
+                val tickInner = r * 0.88f
+                val tickOuter = r * 1.12f
+                for (k in 0 until 8) {
+                    val ang = k * (PI.toFloat() / 4f) + ring.progress * 0.35f
+                    drawLine(
+                        color = accentColor,
+                        start = Offset(ring.x + cos(ang) * tickInner, ring.y + sin(ang) * tickInner),
+                        end = Offset(ring.x + cos(ang) * tickOuter, ring.y + sin(ang) * tickOuter),
+                        strokeWidth = (w * 0.55f).coerceAtLeast(1.6f),
+                        cap = StrokeCap.Round,
+                    )
+                }
+            }
+            ImpactRingStyle.HEX_FROST -> {
+                drawPolygonRing(
+                    path = path,
+                    cx = ring.x,
+                    cy = ring.y,
+                    radius = r,
+                    sides = 6,
+                    rotationOffset = ring.progress * 0.45f,
+                    color = mainColor,
+                    strokeWidth = w,
+                )
+                drawPolygonRing(
+                    path = path,
+                    cx = ring.x,
+                    cy = ring.y,
+                    radius = r * 0.78f,
+                    sides = 6,
+                    rotationOffset = -ring.progress * 0.35f + (PI.toFloat() / 6f),
+                    color = accent.copy(alpha = a * 0.52f),
+                    strokeWidth = (w * 0.5f).coerceAtLeast(1.2f),
+                )
+            }
+            ImpactRingStyle.CRACKED_GROUND -> {
+                drawCircle(
+                    color = mainColor,
+                    radius = r,
+                    center = Offset(ring.x, ring.y),
+                    style = Stroke(width = w * 1.05f),
+                )
+                val crackColor = accent.copy(alpha = a * 0.78f)
+                for (k in 0 until 6) {
+                    val ang = k * (PI.toFloat() / 3f) + 0.2f
+                    val c = cos(ang)
+                    val s = sin(ang)
+                    path.reset()
+                    path.moveTo(ring.x + c * r * 0.25f, ring.y + s * r * 0.25f)
+                    path.lineTo(ring.x + c * r * 0.62f - s * 9f, ring.y + s * r * 0.62f + c * 9f)
+                    path.lineTo(ring.x + c * r * 1.08f, ring.y + s * r * 1.08f)
+                    drawPath(path, crackColor, style = Stroke(width = (w * 0.52f).coerceAtLeast(1.6f)))
+                }
+            }
+            ImpactRingStyle.ECLIPSE_SLIVER -> {
+                drawCircle(
+                    color = mainColor,
+                    radius = r,
+                    center = Offset(ring.x, ring.y),
+                    style = Stroke(width = w),
+                )
+                drawCircle(
+                    color = accent.copy(alpha = a * 0.55f),
+                    radius = (r * 0.84f).coerceAtLeast(4f),
+                    center = Offset(ring.x + 8f * (1f - ring.progress), ring.y - 6f * (1f - ring.progress)),
+                    style = Stroke(width = (w * 0.58f).coerceAtLeast(1.4f)),
+                )
+            }
+            ImpactRingStyle.HEAT_WAVE -> {
+                drawCircle(
+                    color = mainColor,
+                    radius = r,
+                    center = Offset(ring.x, ring.y),
+                    style = Stroke(width = w * 1.15f),
+                )
+                drawCircle(
+                    color = accent.copy(alpha = a * 0.45f),
+                    radius = (r * 0.68f).coerceAtLeast(4f),
+                    center = Offset(ring.x, ring.y),
+                    style = Stroke(width = (w * 0.7f).coerceAtLeast(1.6f)),
+                )
+            }
+            ImpactRingStyle.BOG_RIPPLE -> {
+                drawCircle(
+                    color = mainColor,
+                    radius = r,
+                    center = Offset(ring.x, ring.y),
+                    style = Stroke(width = (w * 0.72f).coerceAtLeast(1.5f)),
+                )
+                drawCircle(
+                    color = accent.copy(alpha = a * 0.55f),
+                    radius = (r * 0.62f).coerceAtLeast(4f),
+                    center = Offset(ring.x, ring.y),
+                    style = Stroke(width = (w * 0.48f).coerceAtLeast(1.2f)),
+                )
+            }
+            ImpactRingStyle.STORM_ARC -> {
+                drawCircle(
+                    color = mainColor,
+                    radius = r,
+                    center = Offset(ring.x, ring.y),
+                    style = Stroke(width = w),
+                )
+                val arcColor = accent.copy(alpha = a * 0.85f)
+                for (k in 0 until 4) {
+                    val ang = k * (PI.toFloat() / 2f) + ring.progress * 0.7f
+                    val c = cos(ang)
+                    val s = sin(ang)
+                    path.reset()
+                    path.moveTo(ring.x + c * r * 0.55f, ring.y + s * r * 0.55f)
+                    path.lineTo(ring.x + c * r * 0.82f - s * 10f, ring.y + s * r * 0.82f + c * 10f)
+                    path.lineTo(ring.x + c * r * 1.14f, ring.y + s * r * 1.14f)
+                    drawPath(path, arcColor, style = Stroke(width = (w * 0.58f).coerceAtLeast(1.8f)))
+                }
+            }
+            ImpactRingStyle.OCTAGON_SOUL -> {
+                drawPolygonRing(
+                    path = path,
+                    cx = ring.x,
+                    cy = ring.y,
+                    radius = r,
+                    sides = 8,
+                    rotationOffset = ring.progress * 0.28f,
+                    color = mainColor,
+                    strokeWidth = w,
+                )
+                drawPolygonRing(
+                    path = path,
+                    cx = ring.x,
+                    cy = ring.y,
+                    radius = r * 0.72f,
+                    sides = 4,
+                    rotationOffset = -ring.progress * 0.55f,
+                    color = accent.copy(alpha = a * 0.62f),
+                    strokeWidth = (w * 0.55f).coerceAtLeast(1.4f),
+                )
+            }
+        }
         if (ring.drawCrossFlash) {
             val ray = r * 1.18f
             val inner = r * 0.35f
-            val rayColor = Color.White.copy(alpha = a * 0.92f)
-            val rw = (w * 0.65f).coerceAtLeast(1.8f)
+            val rayColor = Color.White.copy(alpha = a * 0.72f)
+            val rw = (w * 0.60f).coerceAtLeast(1.8f)
             drawLine(rayColor, Offset(ring.x - ray, ring.y), Offset(ring.x - inner, ring.y), rw, StrokeCap.Round)
             drawLine(rayColor, Offset(ring.x + inner, ring.y), Offset(ring.x + ray, ring.y), rw, StrokeCap.Round)
             drawLine(rayColor, Offset(ring.x, ring.y - ray), Offset(ring.x, ring.y - inner), rw, StrokeCap.Round)

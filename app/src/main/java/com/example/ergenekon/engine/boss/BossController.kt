@@ -42,6 +42,10 @@ class BossController(
         private set
     var phaseBannerTimer: Float = 0f
         private set
+    var phaseTransitionTimer: Float = 0f
+        private set
+    val isPhaseTransitioning: Boolean
+        get() = phaseTransitionTimer > 0f
 
     private var phase2Triggered: Boolean = false
     private var phase3Triggered: Boolean = false
@@ -116,6 +120,7 @@ class BossController(
         isDemirKurtEncounter = false
         phase = BossPhase.PHASE_1_IRON_HUNTER
         phaseBannerTimer = 0f
+        phaseTransitionTimer = 0f
         phase2Triggered = false
         phase3Triggered = false
         defeatDispatched = false
@@ -268,6 +273,7 @@ class BossController(
         boss?.bossSkipContactDamage = false
         attack.clear()
         phaseBannerTimer = 0f
+        phaseTransitionTimer = 0f
         shieldHp = 0f
         shieldMaxHp = 0f
         shieldTimer = 0f
@@ -311,6 +317,14 @@ class BossController(
 
         if (phaseBannerTimer > 0f) {
             phaseBannerTimer = (phaseBannerTimer - dt).coerceAtLeast(0f)
+        }
+        if (phaseTransitionTimer > 0f) {
+            phaseTransitionTimer = (phaseTransitionTimer - dt).coerceAtLeast(0f)
+            if (phaseTransitionTimer == 0f && !isBurrowed &&
+                !(attack.type == BossAttackType.POUNCE && attack.state == BossAttackState.ACTIVE)
+            ) {
+                activeBoss?.bossSkipContactDamage = false
+            }
         }
 
         val boss = activeBoss ?: return
@@ -391,7 +405,9 @@ class BossController(
             phase2Triggered = true
             phase = BossPhase.PHASE_2_BLOOD_MOON
             phaseBannerTimer = DemirKurtConfig.PHASE_BANNER_DURATION_SEC
-            globalAttackDelay = maxOf(globalAttackDelay, 0.55f)
+            phaseTransitionTimer = PHASE_TRANSITION_GRACE_SEC
+            boss.bossSkipContactDamage = true
+            globalAttackDelay = maxOf(globalAttackDelay, 0.70f)
             shockwaveCooldownTimer = minOf(shockwaveCooldownTimer, 1.2f)
             chargeCooldownTimer = minOf(chargeCooldownTimer, 1.4f)
             if (profile == BossProfile.BUZUL_CADISI || profile == BossProfile.ERLIK_GOLGESI ||
@@ -407,7 +423,9 @@ class BossController(
             phase3Triggered = true
             phase = BossPhase.PHASE_3_ANCIENT_FURY
             phaseBannerTimer = DemirKurtConfig.PHASE_BANNER_DURATION_SEC
-            globalAttackDelay = maxOf(globalAttackDelay, 0.55f)
+            phaseTransitionTimer = PHASE_TRANSITION_GRACE_SEC
+            boss.bossSkipContactDamage = true
+            globalAttackDelay = maxOf(globalAttackDelay, 0.70f)
             pounceCooldownTimer = minOf(pounceCooldownTimer, 0.9f)
             shockwaveCooldownTimer = minOf(shockwaveCooldownTimer, 1.3f)
             chargeCooldownTimer = minOf(chargeCooldownTimer, 1.0f)
@@ -417,7 +435,9 @@ class BossController(
     }
 
     private fun updateIdleAndSelectAttack(dt: Float, boss: EnemyEntity, player: PlayerEntity) {
-        boss.bossSkipContactDamage = false
+        if (phaseTransitionTimer <= 0f) {
+            boss.bossSkipContactDamage = false
+        }
         val dx = player.x - boss.x
         val dy = player.y - boss.y
         val dist = hypot(dx, dy)
@@ -1823,7 +1843,7 @@ class BossController(
                 continue
             }
 
-            if (player.isAlive() && player.invulnTimer <= 0f) {
+            if (!isPhaseTransitioning && !defeatDispatched && player.isAlive() && player.invulnTimer <= 0f) {
                 val dist = hypot(player.x - proj.x, player.y - proj.y)
                 if (dist <= proj.radius + player.radius - 2f) {
                     val scaledDamage = proj.damage * activeDamageMultiplier
@@ -1879,7 +1899,7 @@ class BossController(
                     if (z.slowMultiplier < player.terrainSlowMultiplier) {
                         player.terrainSlowMultiplier = z.slowMultiplier
                     }
-                    if (!z.hasHitPlayer && z.damage > 0f && player.isAlive() && player.invulnTimer <= 0f) {
+                    if (!isPhaseTransitioning && !defeatDispatched && !z.hasHitPlayer && z.damage > 0f && player.isAlive() && player.invulnTimer <= 0f) {
                         val scaledDamage = z.damage * activeDamageMultiplier
                         if (player.takeDamage(scaledDamage)) {
                             z.hasHitPlayer = true
@@ -1949,7 +1969,7 @@ class BossController(
     }
 
     private fun dealAttackDamage(player: PlayerEntity, damage: Float, hitX: Float, hitY: Float) {
-        if (attack.hasHitPlayer || !player.isAlive() || player.invulnTimer > 0f) return
+        if (attack.hasHitPlayer || isPhaseTransitioning || defeatDispatched || !player.isAlive() || player.invulnTimer > 0f) return
         val scaledDamage = damage * activeDamageMultiplier
         if (player.takeDamage(scaledDamage)) {
             attack.hasHitPlayer = true
@@ -2012,6 +2032,7 @@ class BossController(
     companion object {
         const val MAX_BOSS_PROJECTILES = 32
         const val MAX_BOSS_ZONES = 14
+        const val PHASE_TRANSITION_GRACE_SEC = 0.45f
         private const val TWO_PI = (PI * 2.0).toFloat()
     }
 }

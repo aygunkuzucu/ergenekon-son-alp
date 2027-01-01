@@ -1295,7 +1295,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun confirmBossSpawn() {
-        if (!engine.bossPromptPending) return
+        if (!engine.bossPromptPending || engine.phase != GamePhase.PLAYING || engine.bossDefeatPending) return
         soundEngine.playButton()
         hudSyncAccumulator = 0f
         engine.acceptBossPrompt()
@@ -1303,7 +1303,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deferBossSpawn() {
-        if (!engine.bossPromptPending) return
+        if (!engine.bossPromptPending || engine.phase != GamePhase.PLAYING || engine.bossDefeatPending) return
         soundEngine.playButton()
         hudSyncAccumulator = 0f
         engine.deferBossPrompt()
@@ -1311,7 +1311,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun summonBossNow() {
-        if (!engine.bossSummonDeferred || engine.isBossActive || engine.phase != GamePhase.PLAYING) return
+        if (!engine.bossSummonDeferred || engine.bossPromptPending || engine.isBossActive || engine.bossDefeatPending || engine.phase != GamePhase.PLAYING) return
         soundEngine.playButton()
         hudSyncAccumulator = 0f
         engine.summonDeferredBoss()
@@ -1663,6 +1663,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         if (engine.bossPromptPending && !wasBossPromptPending) {
             hudSyncAccumulator = 0f
             syncHudNow()
+            return
+        }
+        if (engine.bossPromptPending) {
+            // Keep toast and HUD accumulators frozen while player decides on the boss prompt
             return
         }
         if (engine.phase == GamePhase.PLAYING) {

@@ -77,6 +77,11 @@ class MidStageStabilityAndBossPromptTest {
         boss.burnTickTimer = 0.01f
 
         engine.step(0.02f)
+        assertTrue("Defeat presentation should play before stage clear", engine.bossDefeatPending)
+        repeat(45) {
+            if (engine.phase == GamePhase.STAGE_CLEAR) return@repeat
+            engine.step(0.02f)
+        }
 
         assertEquals(GamePhase.STAGE_CLEAR, engine.phase)
     }
@@ -90,7 +95,7 @@ class MidStageStabilityAndBossPromptTest {
         engine.weaponSystem.baseDamage = 500f
         engine.weaponSystem.cooldown = 0.05f
 
-        repeat(20) {
+        repeat(60) {
             if (engine.phase == GamePhase.STAGE_CLEAR) return@repeat
             if (engine.phase == GamePhase.LEVEL_UP && engine.pendingChoices.isNotEmpty()) {
                 engine.selectUpgrade(engine.pendingChoices.first())
@@ -114,7 +119,7 @@ class MidStageStabilityAndBossPromptTest {
         boss.y = engine.player.y
         engine.activateClassSkill()
 
-        repeat(20) {
+        repeat(60) {
             if (engine.phase == GamePhase.STAGE_CLEAR) return@repeat
             if (engine.phase == GamePhase.LEVEL_UP && engine.pendingChoices.isNotEmpty()) {
                 engine.selectUpgrade(engine.pendingChoices.first())
@@ -169,7 +174,7 @@ class MidStageStabilityAndBossPromptTest {
                                 if (ticks % 90 == 0) {
                                     engine.activateClassSkill()
                                 }
-                                if (ticks == 600 && !engine.bossSpawned) {
+                                if (ticks >= 600 && !engine.bossSpawned && !engine.bossPromptPending) {
                                     engine.spawnStageBoss()
                                 }
                                 if (engine.bossSpawned && !sawBoss) {
@@ -268,10 +273,27 @@ class MidStageStabilityAndBossPromptTest {
 
         // Simulation resumes without re-opening prompt (step past any active impact hitstop)
         repeat(5) {
-            if (engine.phase == GamePhase.PLAYING) vm.onFrame(0.05f)
+            when (engine.phase) {
+                GamePhase.LEVEL_UP -> if (engine.pendingChoices.isNotEmpty()) vm.selectUpgrade(engine.pendingChoices.first())
+                GamePhase.BLESSING_SELECT -> if (engine.pendingBlessingChoices.isNotEmpty()) vm.selectBlessing(engine.pendingBlessingChoices.first())
+                GamePhase.CHEST_REWARD -> vm.dismissChestReward()
+                GamePhase.PLAYING -> vm.onFrame(0.05f)
+                else -> Unit
+            }
         }
         assertTrue(engine.elapsedSeconds > frozenElapsed)
         assertFalse(engine.bossPromptPending)
+
+        // Drain any level-up opened by deferred XP pickup before clicking HUD summon button
+        while (engine.phase == GamePhase.LEVEL_UP && engine.pendingChoices.isNotEmpty()) {
+            vm.selectUpgrade(engine.pendingChoices.first())
+        }
+        if (engine.phase == GamePhase.BLESSING_SELECT && engine.pendingBlessingChoices.isNotEmpty()) {
+            vm.selectBlessing(engine.pendingBlessingChoices.first())
+        }
+        if (engine.phase == GamePhase.CHEST_REWARD) {
+            vm.dismissChestReward()
+        }
 
         // Player taps "Boss Çağır" HUD button
         vm.summonBossNow()
@@ -418,6 +440,15 @@ class MidStageStabilityAndBossPromptTest {
                 assertTrue(engine.bossSummonDeferred)
                 assertTrue(vm.uiState.value.bossSummonAvailable)
                 vm.onFrame(0.04f)
+                // Dismiss any level-up/blessing/chest overlay triggered on the resumed frame before tapping HUD summon
+                while (engine.phase != GamePhase.PLAYING) {
+                    when (engine.phase) {
+                        GamePhase.LEVEL_UP -> if (engine.pendingChoices.isNotEmpty()) vm.selectUpgrade(engine.pendingChoices.first()) else break
+                        GamePhase.BLESSING_SELECT -> if (engine.pendingBlessingChoices.isNotEmpty()) vm.selectBlessing(engine.pendingBlessingChoices.first()) else break
+                        GamePhase.CHEST_REWARD -> vm.dismissChestReward()
+                        else -> break
+                    }
+                }
                 vm.summonBossNow()
             } else {
                 vm.confirmBossSpawn()
