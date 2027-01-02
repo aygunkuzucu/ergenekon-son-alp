@@ -278,6 +278,9 @@ class CombatSystem(
                                 if (wasBoss || wasElite) COLOR_GOLD else COLOR_TURQUOISE,
                                 wasBoss || wasElite,
                             )
+                            if (isCrit) {
+                                callbacks.onCritHit()
+                            }
                             if (wasBoss) {
                                 callbacks.onBossKilled(dropX, dropY)
                                 callbacks.onHitstop(0.036f)

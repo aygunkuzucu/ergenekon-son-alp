@@ -791,6 +791,7 @@ fun LevelUpOverlay(
         modifier = Modifier
             .fillMaxSize()
             .background(AbyssNight.copy(alpha = 0.84f))
+            .consumeOverlayTouches()
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(horizontal = 20.dp, vertical = 16.dp),
         contentAlignment = Alignment.Center,
@@ -1060,6 +1061,7 @@ fun ChestRewardOverlay(
         modifier = Modifier
             .fillMaxSize()
             .background(AbyssNight.copy(alpha = 0.86f))
+            .consumeOverlayTouches()
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(24.dp),
         contentAlignment = Alignment.Center,
@@ -2404,7 +2406,7 @@ fun BossConfirmOverlay(
  * Consumes unhandled pointer events on full-screen modal scrims so taps outside overlay cards
  * never leak through to the virtual joystick, skill button, or HUD behind them.
  */
-private fun Modifier.consumeOverlayTouches(): Modifier = pointerInput(Unit) {
+internal fun Modifier.consumeOverlayTouches(): Modifier = pointerInput(Unit) {
     awaitPointerEventScope {
         while (true) {
             val event = awaitPointerEvent()

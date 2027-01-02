@@ -1509,14 +1509,22 @@ class GameEngine(
         damageTextPool.releaseAll()
         impactRingPool.releaseAll()
         weaponManager.releaseVisualsOnly()
+        weaponSystem.releaseAllSlashes()
 
         player.x = 0f
         player.y = 0f
+        player.vx = 0f
+        player.vy = 0f
+        player.isMoving = false
         player.hp = (player.hp + player.maxHp * GameConfig.STAGE_CLEAR_HEAL_RATIO).coerceAtMost(player.maxHp)
         player.invulnTimer = 1.2f
         cameraX = 0f
         cameraY = 0f
         screenShake = 0f
+        hitstopTimer = 0f
+        hitstopCooldown = 0f
+        impactFlashAlpha = 0f
+        permanentRegenRemainder = 0f
         moveInputX = 0f
         moveInputY = 0f
         pendingChoices = emptyList()
@@ -1889,19 +1897,21 @@ class GameEngine(
                 pendingChoices = emptyList()
                 completePostLevelUpTransition()
             }
-        } else if (
-            blessingMilestonesEnabled &&
-            experienceSystem.level >= BLESSING_MILESTONE_INTERVAL &&
-            experienceSystem.level % BLESSING_MILESTONE_INTERVAL == 0 &&
-            lastOfferedBlessingLevel != experienceSystem.level &&
-            blessingSystem.hasAvailableChoices()
-        ) {
-            pendingChoices = emptyList()
-            lastOfferedBlessingLevel = experienceSystem.level
-            triggerBlessingSelection()
         } else {
-            pendingChoices = emptyList()
-            completePostLevelUpTransition()
+            val dueBlessingMilestone =
+                (experienceSystem.level / BLESSING_MILESTONE_INTERVAL) * BLESSING_MILESTONE_INTERVAL
+            if (blessingMilestonesEnabled &&
+                dueBlessingMilestone >= BLESSING_MILESTONE_INTERVAL &&
+                dueBlessingMilestone > lastOfferedBlessingLevel &&
+                blessingSystem.hasAvailableChoices()
+            ) {
+                pendingChoices = emptyList()
+                lastOfferedBlessingLevel = dueBlessingMilestone
+                triggerBlessingSelection()
+            } else {
+                pendingChoices = emptyList()
+                completePostLevelUpTransition()
+            }
         }
     }
 
@@ -1926,7 +1936,7 @@ class GameEngine(
         )
         if (rolled.isEmpty()) {
             pendingBlessingChoices = emptyList()
-            phase = GamePhase.PLAYING
+            completePostLevelUpTransition()
             return false
         }
         moveInputX = 0f
@@ -2493,10 +2503,15 @@ class GameEngine(
             moveInputX = 0f
             moveInputY = 0f
             experienceSystem.pendingLevelUps--
-            pendingChoices = experienceSystem.rollUpgradeChoices(player, weaponSystem, weaponManager)
-            phase = GamePhase.LEVEL_UP
-            soundEngine.playLevelUp()
-            onLevelUpCallback?.invoke(pendingChoices)
+            val rolled = experienceSystem.rollUpgradeChoices(player, weaponSystem, weaponManager)
+            if (rolled.isNotEmpty()) {
+                pendingChoices = rolled
+                phase = GamePhase.LEVEL_UP
+                soundEngine.playLevelUp()
+                onLevelUpCallback?.invoke(pendingChoices)
+            } else {
+                pendingChoices = emptyList()
+            }
         }
     }
 

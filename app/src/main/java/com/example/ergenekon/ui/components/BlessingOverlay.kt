@@ -102,6 +102,7 @@ fun BlessingSelectOverlay(
                     1.0f to AbyssNight.copy(alpha = 0.94f),
                 )
             )
+            .consumeOverlayTouches()
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(horizontal = 20.dp, vertical = 16.dp)
             .testTag("blessing_select_overlay"),
