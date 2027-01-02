@@ -31,6 +31,10 @@ class RegionalRelicSystem(
     private var closeKillHealCooldown: Float = 0f
     private var appliedMaxHpBonus: Float = 0f
 
+    // One-shot zero-alloc combat feedback flags consumed by GameEngine
+    var momentumMaxJustReached: Boolean = false
+    var furyJustActivated: Boolean = false
+
     val totalRelicLevels: Int
         get() {
             var sum = 0
@@ -50,6 +54,8 @@ class RegionalRelicSystem(
     fun getRank(id: RegionalRelicId): Int = ranks[id.ordinal]
 
     fun hasRelic(id: RegionalRelicId): Boolean = ranks[id.ordinal] > 0
+
+    fun canApplyRelic(id: RegionalRelicId): Boolean = ranks[id.ordinal] < id.maxRank
 
     fun hasUpgradeableRelics(): Boolean {
         for (i in ranks.indices) {
@@ -93,6 +99,8 @@ class RegionalRelicSystem(
         momentumDecayTimer = 0f
         furyPulseTimer = 0f
         closeKillHealCooldown = 0f
+        momentumMaxJustReached = false
+        furyJustActivated = false
     }
 
     private fun clearPlayerModifiers(player: PlayerEntity) {
@@ -301,31 +309,46 @@ class RegionalRelicSystem(
     fun update(dt: Float, player: PlayerEntity) {
         if (!dt.isFinite() || dt <= 0f) return
 
-        if (closeKillHealCooldown > 0f) {
-            closeKillHealCooldown = (closeKillHealCooldown - dt).coerceAtLeast(0f)
+        if (closeKillHealCooldown > 0f && closeKillHealCooldown.isFinite()) {
+            closeKillHealCooldown = (closeKillHealCooldown - dt)
+                .coerceIn(0f, RegionalRelicCaps.CLOSE_KILL_HEAL_COOLDOWN_SEC)
+        } else {
+            closeKillHealCooldown = 0f
         }
-        if (furyPulseTimer > 0f) {
-            furyPulseTimer = (furyPulseTimer - dt).coerceAtLeast(0f)
+        if (furyPulseTimer > 0f && furyPulseTimer.isFinite()) {
+            furyPulseTimer = (furyPulseTimer - dt)
+                .coerceIn(0f, RegionalRelicCaps.FURY_PULSE_DURATION_SEC)
+        } else {
+            furyPulseTimer = 0f
         }
 
         if (modifiers.momentumMaxSpeedBonus > 0f) {
+            if (!momentumBuildTimer.isFinite() || momentumBuildTimer < 0f) momentumBuildTimer = 0f
+            if (!momentumDecayTimer.isFinite() || momentumDecayTimer < 0f) momentumDecayTimer = 0f
             if (player.isMoving) {
                 momentumDecayTimer = 0f
                 if (momentumStacks < RegionalRelicCaps.MOMENTUM_STACK_MAX) {
-                    momentumBuildTimer += dt
+                    val prevStacks = momentumStacks
+                    momentumBuildTimer = (momentumBuildTimer + dt)
+                        .coerceAtMost(RegionalRelicCaps.MOMENTUM_STACK_INTERVAL_SEC * RegionalRelicCaps.MOMENTUM_STACK_MAX)
                     while (momentumBuildTimer >= RegionalRelicCaps.MOMENTUM_STACK_INTERVAL_SEC &&
                         momentumStacks < RegionalRelicCaps.MOMENTUM_STACK_MAX
                     ) {
                         momentumBuildTimer -= RegionalRelicCaps.MOMENTUM_STACK_INTERVAL_SEC
                         momentumStacks++
                     }
+                    if (momentumStacks == RegionalRelicCaps.MOMENTUM_STACK_MAX && prevStacks < RegionalRelicCaps.MOMENTUM_STACK_MAX) {
+                        momentumMaxJustReached = true
+                    }
+                } else {
+                    momentumBuildTimer = 0f
                 }
             } else if (momentumStacks > 0) {
                 momentumBuildTimer = 0f
-                momentumDecayTimer += dt
+                momentumDecayTimer = (momentumDecayTimer + dt).coerceAtMost(RegionalRelicCaps.MOMENTUM_DECAY_SEC * 2f)
                 if (momentumDecayTimer >= RegionalRelicCaps.MOMENTUM_DECAY_SEC) {
                     momentumDecayTimer -= RegionalRelicCaps.MOMENTUM_DECAY_SEC
-                    momentumStacks--
+                    momentumStacks = (momentumStacks - 1).coerceAtLeast(0)
                 }
             } else {
                 momentumBuildTimer = 0f
@@ -337,6 +360,9 @@ class RegionalRelicSystem(
             player.emanetDodgeMitigationPct = (modifiers.momentumDodgeMitigation * ratio)
                 .coerceIn(0f, RegionalRelicCaps.MAX_DODGE_MITIGATION)
         } else {
+            momentumStacks = 0
+            momentumBuildTimer = 0f
+            momentumDecayTimer = 0f
             player.emanetMomentumSpeedBonus = 0f
             player.emanetDodgeMitigationPct = 0f
         }
@@ -375,6 +401,9 @@ class RegionalRelicSystem(
      */
     fun onCritHit(): Boolean {
         if (modifiers.furyAttackSpeedBonus <= 0f) return false
+        if (furyPulseTimer <= 0f) {
+            furyJustActivated = true
+        }
         furyPulseTimer = RegionalRelicCaps.FURY_PULSE_DURATION_SEC
         return true
     }
@@ -384,9 +413,11 @@ class RegionalRelicSystem(
      */
     fun onCloseRangeKill(distSq: Float, player: PlayerEntity): Float {
         if (modifiers.closeKillHeal <= 0f || closeKillHealCooldown > 0f || !player.isAlive()) return 0f
+        if (!player.hp.isFinite() || !player.maxHp.isFinite() || player.maxHp <= 0f) return 0f
         val safeDistSq = if (distSq.isFinite() && distSq >= 0f) distSq else Float.MAX_VALUE
         if (safeDistSq > RegionalRelicCaps.CLOSE_RANGE_DIST_SQ) return 0f
         val heal = modifiers.closeKillHeal * player.classHealingEfficiency.coerceIn(0.7f, 1.5f)
+        if (!heal.isFinite() || heal <= 0f) return 0f
         val before = player.hp
         player.hp = (player.hp + heal).coerceAtMost(player.maxHp)
         closeKillHealCooldown = RegionalRelicCaps.CLOSE_KILL_HEAL_COOLDOWN_SEC
@@ -399,11 +430,15 @@ class RegionalRelicSystem(
     fun onEliteKilled(player: PlayerEntity, classAbilityController: ClassAbilityController?): Float {
         if (modifiers.eliteHealRatio <= 0f && modifiers.eliteCooldownTrimSec <= 0f) return 0f
         var healed = 0f
-        if (modifiers.eliteHealRatio > 0f && player.isAlive() && player.maxHp > 0f) {
+        if (modifiers.eliteHealRatio > 0f && player.isAlive() &&
+            player.hp.isFinite() && player.maxHp.isFinite() && player.maxHp > 0f
+        ) {
             val raw = player.maxHp * modifiers.eliteHealRatio * player.classHealingEfficiency.coerceIn(0.7f, 1.5f)
-            val before = player.hp
-            player.hp = (player.hp + raw).coerceAtMost(player.maxHp)
-            healed = (player.hp - before).coerceAtLeast(0f)
+            if (raw.isFinite() && raw > 0f) {
+                val before = player.hp
+                player.hp = (player.hp + raw).coerceAtMost(player.maxHp)
+                healed = (player.hp - before).coerceAtLeast(0f)
+            }
         }
         if (modifiers.eliteCooldownTrimSec > 0f && classAbilityController != null) {
             classAbilityController.reduceCooldownBy(modifiers.eliteCooldownTrimSec)
@@ -415,7 +450,9 @@ class RegionalRelicSystem(
      * Builds an immutable snapshot list of collected relics for HUD rendering.
      */
     fun buildBadges(): List<RegionalRelicBadgeSnapshot> {
-        val list = ArrayList<RegionalRelicBadgeSnapshot>(ownedRelicCount)
+        val count = ownedRelicCount
+        if (count == 0) return emptyList()
+        val list = ArrayList<RegionalRelicBadgeSnapshot>(count)
         for (id in RegionalRelicId.entries) {
             val r = ranks[id.ordinal]
             if (r > 0) {

@@ -49,6 +49,7 @@ class WeaponManager(
     // Callbacks hook into GameEngine without allocating per frame
     var onScreenShake: ((Float) -> Unit)? = null
     var onEnemyKilledWithInfo: ((EnemyType, Boolean) -> Unit)? = null
+    var onEliteKilled: ((Float, Float) -> Unit)? = null
     var onBossKilled: ((Float, Float) -> Unit)? = null
     var bossIgnoreDamage: ((EnemyEntity) -> Boolean)? = null
     var bossShieldAbsorb: ((EnemyEntity, Float) -> Float)? = null
@@ -110,6 +111,14 @@ class WeaponManager(
         chainRangeMultiplier = 1f
         woundedDamageBonus = 0f
         slowedDamageBonus = 0f
+        emanetProjectileDamageMult = 1f
+        emanetProjectileSpeedMult = 1f
+        emanetAreaDamageMult = 1f
+        emanetDurationMult = 1f
+        emanetBurnDamageMult = 1f
+        emanetBurnDurationBonus = 0f
+        emanetDistantDamageBonus = 0f
+        emanetEliteBossDamageMult = 1f
 
         // Alp begins his run bearing Gök Kılıcı Lv 1 alongside his classic curved sabre
         unlockWeapon(WeaponId.GOK_KILICI)
@@ -458,8 +467,8 @@ class WeaponManager(
         val count = stats.count
         val spreadStep = 0.16f
         val pierce = if (slot.isEvolved) 4 else 1
-        // Fire arrow burn duration uses its own weapon progression/evolution stats (never Ruh Muskası)
-        val burnDur = (stats.effectDuration * classEffectDurationMult.coerceIn(0.85f, 1.50f) * emanetDurationMult.coerceIn(1f, 1.40f)) + emanetBurnDurationBonus.coerceIn(0f, 2.0f)
+        // Fire arrow burn duration uses its own weapon progression/evolution stats (never Ruh Muskası or Mire Reed)
+        val burnDur = (stats.effectDuration * classEffectDurationMult.coerceIn(0.85f, 1.50f)) + emanetBurnDurationBonus.coerceIn(0f, 2.0f)
         val burnDps = if (slot.isEvolved) stats.damage * 0.36f else stats.damage * 0.2f
 
         val evolvedMult = if (slot.isEvolved) 1f + permanentEvolvedDamagePct.coerceIn(0f, 0.26f) else 1f
@@ -482,6 +491,8 @@ class WeaponManager(
                 burnDur = burnDur,
                 burnDamagePerSec = burnDps * classProjectileDamageMult.coerceIn(0.85f, 1.42f),
                 knock = 95f,
+                origX = player.x,
+                origY = player.y,
             )
         }
 
@@ -606,7 +617,7 @@ class WeaponManager(
                     e.applySlow(slowStr, slowDur)
                     if (slot.isEvolved) {
                         // Evolved Erlik'in Prangası also withers trapped souls periodically
-                        e.applyBurn(dmg * 0.32f, slowDur * 0.75f)
+                        e.applyBurn(dmg * 0.32f, slowDur * 0.75f + emanetBurnDurationBonus.coerceIn(0f, 2.0f))
                     }
                     spectralChainPool.obtain()?.init(
                         player.x, player.y, ex, ey, range, slot.isEvolved,
@@ -678,6 +689,8 @@ class WeaponManager(
                 pierce = 1,
                 aoeRadius = areaR,
                 knock = if (slot.isEvolved) 360f else 240f,
+                origX = player.x,
+                origY = player.y,
             )
         }
 
@@ -762,6 +775,8 @@ class WeaponManager(
                                         enemyPool, eIdx, elapsedSeconds, p.damage, p.x, p.y, p.knockback,
                                         if (p.kind == ProjectileKind.FLAME_ARROW) COLOR_FIRE_RED else COLOR_FIRE_ORANGE,
                                         gemPool, particlePool, damageTextPool, experienceSystem, soundEngine,
+                                        originX = p.originX,
+                                        originY = p.originY,
                                     )
                                 ) kills++
                                 soundEngine.playArrowImpact()
@@ -922,6 +937,8 @@ class WeaponManager(
         damageTextPool: ObjectPool<DamageText>,
         experienceSystem: ExperienceSystem,
         soundEngine: SoundPlayer,
+        originX: Float = sourceX,
+        originY: Float = sourceY,
     ): Boolean {
         val enemy = enemyPool.active.getOrNull(activeIndex) ?: return false
         if (!enemy.active || enemy.hp <= 0f || damage <= 0f || !damage.isFinite()) return false
@@ -942,9 +959,11 @@ class WeaponManager(
         val slowedMult = if (enemy.slowTimer > 0f) 1f + slowedDamageBonus.coerceIn(0f, 0.30f) else 1f
         val permGlobalMult = 1f + permanentGlobalDamagePct.coerceIn(0f, 0.22f)
         val eliteBossMult = if (enemy.isElite || enemy.isBoss) emanetEliteBossDamageMult.coerceIn(1f, 1.40f) else 1f
-        val distDx = enemy.x - sourceX
-        val distDy = enemy.y - sourceY
-        val distMult = if (emanetDistantDamageBonus > 0f && (distDx * distDx + distDy * distDy) > 160f * 160f) {
+        val distDx = enemy.x - originX
+        val distDy = enemy.y - originY
+        val distMult = if (emanetDistantDamageBonus > 0f && distDx.isFinite() && distDy.isFinite() &&
+            (distDx * distDx + distDy * distDy) > 160f * 160f
+        ) {
             1f + emanetDistantDamageBonus.coerceIn(0f, 0.32f)
         } else {
             1f
@@ -1015,6 +1034,7 @@ class WeaponManager(
             if (wasBoss) {
                 onBossKilled?.invoke(dropX, dropY)
             } else if (wasElite) {
+                onEliteKilled?.invoke(dropX, dropY)
                 maybeSpawnChestFromElite(dropX, dropY, elapsedSeconds)
             }
             onEnemyKilledWithInfo?.invoke(killedType, wasElite || wasBoss)

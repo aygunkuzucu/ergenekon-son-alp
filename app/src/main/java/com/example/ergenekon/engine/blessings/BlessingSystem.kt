@@ -403,6 +403,7 @@ class BlessingSystem(
                 spiritShieldRechargeTimer = (spiritShieldRechargeTimer - dt).coerceAtLeast(0f)
             } else {
                 player.spiritShieldHp = modifiers.spiritShieldMax
+                player.spiritShieldGainFlashTimer = 0.40f
             }
         }
     }

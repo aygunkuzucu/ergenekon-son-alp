@@ -269,6 +269,7 @@ class GameEngine(
         private set
     private var relicDraftShownForStage: Boolean = false
     private var relicDraftClaimedForStage: Boolean = false
+    private var pendingStageClearAfterLevelUps: Boolean = false
     var pendingChestReward: ChestRewardSnapshot? = null
         private set
 
@@ -310,7 +311,7 @@ class GameEngine(
         onScreenShake = { amount -> triggerScreenShake(amount) },
         onEliteKilled = { ex, ey ->
             classAbilityController.onEliteDefeated(player)
-            regionalRelicSystem.onEliteKilled(player, classAbilityController)
+            handleEliteKillRelicReward()
             weaponManager.maybeSpawnChestFromElite(ex, ey, elapsedSeconds)
             triggerImpactFlash(COLOR_GOLD, 0.28f)
         },
@@ -327,6 +328,10 @@ class GameEngine(
             }
             if (regionalRelicSystem.onCritHit()) {
                 weaponSystem.attackSpeedCooldownMultiplier = regionalRelicSystem.activeAttackCooldownMultiplier()
+                if (regionalRelicSystem.furyJustActivated) {
+                    regionalRelicSystem.furyJustActivated = false
+                    impactRingPool.obtain()?.init(player.x, player.y, 12f, 52f, 3.5f, 0.22f, COLOR_CRIMSON, false)
+                }
             }
             soundEngine.playCritHit()
             triggerImpactFlash(COLOR_GOLD, 0.14f)
@@ -367,9 +372,15 @@ class GameEngine(
         onRelicSlashHit = { enemy, hitDamage ->
             val igniteRatio = regionalRelicSystem.modifiers.slashIgniteRatio
             if (igniteRatio > 0f && enemy.active && enemy.hp > 0f && hitDamage.isFinite() && hitDamage > 0f) {
-                val burnDps = hitDamage * igniteRatio * regionalRelicSystem.modifiers.burnDamageMult
+                // Store raw burn DPS; WeaponManager.updateBurns applies emanetBurnDamageMult once.
+                val burnDps = hitDamage * igniteRatio
                 val burnDur = RegionalRelicCaps.SLASH_IGNITE_DURATION_SEC + regionalRelicSystem.modifiers.burnDurationBonus
                 enemy.applyBurn(burnDps, burnDur)
+                EffectsHelper.burstParticles(
+                    particlePool, enemy.x, enemy.y - 6f, count = 2,
+                    speedMin = 28f, speedMax = 75f,
+                    colorA = COLOR_AMBER, colorB = COLOR_GOLD, size = 3.5f, random = random,
+                )
             }
         },
         onRelicCloseKill = { distSq ->
@@ -393,6 +404,11 @@ class GameEngine(
             recordBestiaryKill(type, isElite)
             recordComboKill()
         }
+        weaponManager.onEliteKilled = { _, _ ->
+            classAbilityController.onEliteDefeated(player)
+            handleEliteKillRelicReward()
+            triggerImpactFlash(COLOR_GOLD, 0.28f)
+        }
         weaponManager.onBossKilled = { _, _ ->
             markBossDefeated()
         }
@@ -413,7 +429,7 @@ class GameEngine(
         }
         classAbilityController.onEliteKilled = { ex, ey ->
             classAbilityController.onEliteDefeated(player)
-            regionalRelicSystem.onEliteKilled(player, classAbilityController)
+            handleEliteKillRelicReward()
             weaponManager.maybeSpawnChestFromElite(ex, ey, elapsedSeconds)
             triggerImpactFlash(COLOR_GOLD, 0.28f)
         }
@@ -1063,8 +1079,28 @@ class GameEngine(
         weaponManager.emanetBurnDurationBonus = r.burnDurationBonus
         weaponManager.emanetDistantDamageBonus = r.distantDamageBonus
         weaponManager.emanetEliteBossDamageMult = r.eliteBossDamageMult
+        classAbilityController.emanetAreaDamageMult = r.areaDamageMult
+        classAbilityController.emanetDurationMult = r.durationMult
         weaponSystem.attackSpeedCooldownMultiplier = regionalRelicSystem.activeAttackCooldownMultiplier()
         syncBlessingModifiers()
+    }
+
+    private fun handleEliteKillRelicReward() {
+        val healed = regionalRelicSystem.onEliteKilled(player, classAbilityController)
+        val trimmed = regionalRelicSystem.modifiers.eliteCooldownTrimSec > 0f
+        if (healed >= 1f) {
+            damageTextPool.obtain()?.init(
+                spawnX = player.x,
+                spawnY = player.y - 34f,
+                valueText = "+${healed.toInt()}",
+                tint = COLOR_GOLD,
+                crit = false,
+                random = random,
+            )
+        }
+        if (healed >= 1f || trimmed) {
+            impactRingPool.obtain()?.init(player.x, player.y, 12f, 58f, 3.5f, 0.26f, COLOR_GOLD, false)
+        }
     }
 
     /**
@@ -1330,6 +1366,7 @@ class GameEngine(
         pendingRelicChoices = emptyList()
         relicDraftShownForStage = false
         relicDraftClaimedForStage = false
+        pendingStageClearAfterLevelUps = false
         lastOfferedBlessingLevel = 0
         syncRegionalRelicModifiers()
         regionCurseSystem.startForRegion(startRegion, cursesEnabled, player)
@@ -1462,6 +1499,7 @@ class GameEngine(
         pendingRelicChoices = emptyList()
         relicDraftShownForStage = false
         relicDraftClaimedForStage = false
+        pendingStageClearAfterLevelUps = false
         syncRegionalRelicModifiers()
         regionCurseSystem.startForRegion(currentRegion.id, cursesEnabled, player)
 
@@ -1738,6 +1776,7 @@ class GameEngine(
         pendingRelicChoices = emptyList()
         relicDraftShownForStage = false
         relicDraftClaimedForStage = false
+        pendingStageClearAfterLevelUps = false
         pendingChestReward = null
         moveInputX = 0f
         moveInputY = 0f
@@ -1848,7 +1887,7 @@ class GameEngine(
                 onLevelUpCallback?.invoke(pendingChoices)
             } else {
                 pendingChoices = emptyList()
-                phase = GamePhase.PLAYING
+                completePostLevelUpTransition()
             }
         } else if (
             blessingMilestonesEnabled &&
@@ -1862,6 +1901,15 @@ class GameEngine(
             triggerBlessingSelection()
         } else {
             pendingChoices = emptyList()
+            completePostLevelUpTransition()
+        }
+    }
+
+    private fun completePostLevelUpTransition() {
+        if (pendingStageClearAfterLevelUps) {
+            pendingStageClearAfterLevelUps = false
+            finishStageClearTransition()
+        } else {
             phase = GamePhase.PLAYING
         }
     }
@@ -1902,11 +1950,17 @@ class GameEngine(
         pendingBlessingChoices = emptyList()
         if (experienceSystem.pendingLevelUps > 0) {
             experienceSystem.pendingLevelUps--
-            pendingChoices = experienceSystem.rollUpgradeChoices(player, weaponSystem, weaponManager)
-            phase = GamePhase.LEVEL_UP
-            onLevelUpCallback?.invoke(pendingChoices)
+            val rolled = experienceSystem.rollUpgradeChoices(player, weaponSystem, weaponManager)
+            if (rolled.isNotEmpty()) {
+                pendingChoices = rolled
+                phase = GamePhase.LEVEL_UP
+                onLevelUpCallback?.invoke(pendingChoices)
+            } else {
+                pendingChoices = emptyList()
+                completePostLevelUpTransition()
+            }
         } else {
-            phase = GamePhase.PLAYING
+            completePostLevelUpTransition()
         }
     }
 
@@ -1915,7 +1969,8 @@ class GameEngine(
      * current campaign stage exactly once. Simulation stays paused in RELIC_SELECT.
      */
     fun triggerRegionalRelicDraft(): Boolean {
-        if (relicDraftShownForStage || relicDraftClaimedForStage) return false
+        if (relicDraftShownForStage || relicDraftClaimedForStage || stageClearDispatched) return false
+        if (phase == GamePhase.STAGE_CLEAR || phase == GamePhase.GAME_OVER || phase == GamePhase.MAIN_MENU) return false
         val rolled = regionalRelicSystem.rollDraftChoices(
             preferredRegion = currentRegion.id,
             count = RegionalRelicCaps.DEFAULT_DRAFT_COUNT,
@@ -1933,29 +1988,60 @@ class GameEngine(
 
     /**
      * Applies the player's chosen Regional Relic (or fallback tribute when all 8 are maxed)
-     * with strict single-choice lockout, then completes the stage-clear transition cleanly.
+     * with strict pre-validation and single-choice lockout, then drains any fallback XP
+     * level-ups before completing the stage-clear transition cleanly.
      */
     fun selectRegionalRelic(option: RegionalRelicOption): Boolean {
         if (phase != GamePhase.RELIC_SELECT || relicDraftClaimedForStage) return false
         if (pendingRelicChoices.none { it.id == option.id }) return false
 
+        // Validate candidate strictly BEFORE mutating claim flag, HP, XP, or choices.
+        if (!option.isFallback) {
+            val id = option.relicId ?: return false
+            if (!regionalRelicSystem.canApplyRelic(id)) return false
+        }
+
         relicDraftClaimedForStage = true
         if (option.isFallback) {
             val heal = (player.maxHp * RegionalRelicCaps.FALLBACK_HEAL_RATIO).coerceAtLeast(0f)
-            if (player.isAlive()) {
+            if (player.isAlive() && player.hp.isFinite() && player.maxHp.isFinite()) {
                 player.hp = (player.hp + heal).coerceAtMost(player.maxHp)
             }
             experienceSystem.grantBonusXp(RegionalRelicCaps.FALLBACK_XP_BONUS.toInt())
         } else {
-            val id = option.relicId ?: return false
+            val id = option.relicId ?: run {
+                relicDraftClaimedForStage = false
+                return false
+            }
+            val prevShieldMax = player.spiritShieldMaxHp
             if (!regionalRelicSystem.applyRelic(id, player)) {
                 relicDraftClaimedForStage = false
                 return false
             }
             syncRegionalRelicModifiers()
+            if (player.spiritShieldMaxHp > prevShieldMax) {
+                player.spiritShieldGainFlashTimer = 0.45f
+            }
         }
+        impactRingPool.obtain()?.init(player.x, player.y, 16f, 118f, 6f, 0.38f, COLOR_GOLD, true)
         soundEngine.playEvolution()
         pendingRelicChoices = emptyList()
+
+        val shouldDrainPendingLevelUps = experienceSystem.pendingLevelUps > 0 &&
+            (option.isFallback || currentStage >= RegionCatalog.regions.size)
+        if (shouldDrainPendingLevelUps) {
+            experienceSystem.pendingLevelUps--
+            val rolled = experienceSystem.rollUpgradeChoices(player, weaponSystem, weaponManager)
+            if (rolled.isNotEmpty()) {
+                pendingStageClearAfterLevelUps = true
+                pendingChoices = rolled
+                phase = GamePhase.LEVEL_UP
+                soundEngine.playLevelUp()
+                onLevelUpCallback?.invoke(rolled)
+                return true
+            }
+        }
+        pendingStageClearAfterLevelUps = false
         finishStageClearTransition()
         return true
     }
@@ -2117,6 +2203,10 @@ class GameEngine(
         val regenMult = effectiveRegenMultiplier()
         blessingSystem.update(dt, player, regenMult)
         regionalRelicSystem.update(dt, player)
+        if (regionalRelicSystem.momentumMaxJustReached) {
+            regionalRelicSystem.momentumMaxJustReached = false
+            impactRingPool.obtain()?.init(player.x, player.y, 10f, 44f, 3f, 0.24f, COLOR_TURQUOISE, false)
+        }
         weaponSystem.attackSpeedCooldownMultiplier = regionalRelicSystem.activeAttackCooldownMultiplier()
         // Permanent Eternal Recovery / Eternal Flame regen (respects Cursed Ground & Spirit Trial)
         if (permanentModifiers.regenPerSec > 0f && player.isAlive() && player.hp < player.maxHp) {
@@ -2423,6 +2513,7 @@ class GameEngine(
 
     private fun finishStageClearTransition() {
         stageClearPending = false
+        pendingStageClearAfterLevelUps = false
         if (stageClearDispatched) return
         stageClearDispatched = true
         bossPromptPending = false

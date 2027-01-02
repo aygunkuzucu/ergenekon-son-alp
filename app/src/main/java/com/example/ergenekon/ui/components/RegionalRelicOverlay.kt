@@ -8,11 +8,10 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -353,7 +352,6 @@ private fun RegionalRelicCard(
  * Compact in-run HUD strip displaying collected Regional Relics.
  * Tapping any chip opens [RegionalRelicInspectDialog] with lore and exact stats.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RegionalRelicInventoryStrip(
     relics: List<RegionalRelicBadgeSnapshot>,
@@ -362,10 +360,13 @@ fun RegionalRelicInventoryStrip(
 ) {
     if (relics.isEmpty()) return
     val isTr = LocalGameStrings.current.language == AppLanguage.TR
-    FlowRow(
-        modifier = modifier.testTag("hud_regional_relic_strip"),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+    val scrollState = rememberScrollState()
+    Row(
+        modifier = modifier
+            .horizontalScroll(scrollState)
+            .testTag("hud_regional_relic_strip"),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         relics.forEach { badge ->
             val accent = badge.relicId.rarity.accentColor

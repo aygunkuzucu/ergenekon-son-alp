@@ -430,6 +430,16 @@ class Phase29RegionalRelicsTest {
         assertTrue(fallback.isFallback)
 
         assertTrue(engine.selectRegionalRelic(fallback))
+        var levelUpsPresented = 0
+        while (engine.phase == GamePhase.LEVEL_UP) {
+            levelUpsPresented++
+            assertTrue(engine.pendingChoices.isNotEmpty())
+            engine.selectUpgrade(engine.pendingChoices.first())
+            if (engine.phase == GamePhase.BLESSING_SELECT) {
+                engine.selectBlessing(engine.pendingBlessingChoices.first())
+            }
+        }
+        assertTrue("Fallback 180 XP at level 1 must present queued level-ups", levelUpsPresented > 0)
         assertEquals(GamePhase.STAGE_CLEAR, engine.phase)
         assertEquals(1, stageClearCount)
         assertTrue(engine.player.hp > hpBefore)

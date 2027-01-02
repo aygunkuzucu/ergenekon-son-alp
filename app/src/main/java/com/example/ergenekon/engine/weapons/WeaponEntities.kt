@@ -21,6 +21,8 @@ class ProjectileEntity : Poolable {
     var kind: ProjectileKind = ProjectileKind.ARROW
     var x: Float = 0f
     var y: Float = 0f
+    var originX: Float = 0f
+    var originY: Float = 0f
     var vx: Float = 0f
     var vy: Float = 0f
     var angle: Float = 0f
@@ -51,10 +53,14 @@ class ProjectileEntity : Poolable {
         burnDur: Float = 0f,
         burnDamagePerSec: Float = 0f,
         knock: Float = 120f,
+        origX: Float = startX,
+        origY: Float = startY,
     ) {
         kind = projKind
         x = startX
         y = startY
+        originX = origX
+        originY = origY
         vx = velX
         vy = velY
         angle = dirAngle
@@ -74,6 +80,8 @@ class ProjectileEntity : Poolable {
     override fun reset() {
         x = 0f
         y = 0f
+        originX = 0f
+        originY = 0f
         vx = 0f
         vy = 0f
         traveledDistance = 0f

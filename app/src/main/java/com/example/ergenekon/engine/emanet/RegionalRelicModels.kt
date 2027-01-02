@@ -383,9 +383,9 @@ object RegionalRelicCatalog {
                 val pct = (closeRangeBonusForRank(r) * 100f).toInt()
                 val heal = closeKillHealForRank(r).toInt()
                 if (isTurkish) {
-                    "Yakın mesafe (≤140m) hasarı +%$pct; yakın infazda +$heal Can (1.2 sn bekleme)."
+                    "Yakın mesafe (≤140 birim) hasarı +%$pct; yakın infazda +$heal Can (1.2 sn bekleme)."
                 } else {
-                    "Close-range (≤140) damage +$pct%; close kills restore +$heal HP (1.2s cooldown)."
+                    "Close-range (≤140 units) damage +$pct%; close kills restore +$heal HP (1.2s cooldown)."
                 }
             }
             RegionalRelicId.FROSTFEATHER_SEAL -> {
@@ -421,10 +421,11 @@ object RegionalRelicCatalog {
                 val burnPct = (burnDamageBonusForRank(r) * 100f).toInt()
                 val burnDur = burnDurationBonusForRank(r)
                 val ignitePct = (slashIgniteRatioForRank(r) * 100f).toInt()
+                val totalDur = RegionalRelicCaps.SLASH_IGNITE_DURATION_SEC + burnDur
                 if (isTurkish) {
-                    "Yanma hasarı +%$burnPct ve süresi +${burnDur} sn. Yakın vuruşlar %$ignitePct/sn yakar."
+                    "Yanma hasarı +%$burnPct ve süresi +${burnDur} sn. Ana vuruşlar ${totalDur} sn (%$ignitePct/sn) yakar."
                 } else {
-                    "Burn damage +$burnPct% and duration +${burnDur}s. Strikes ignite for $ignitePct%/s."
+                    "Burn damage +$burnPct% and duration +${burnDur}s. Primary strikes ignite for ${totalDur}s ($ignitePct%/s)."
                 }
             }
             RegionalRelicId.MIRE_REED_TALISMAN -> {
@@ -433,9 +434,9 @@ object RegionalRelicCatalog {
                 val sh = mireSpiritShieldFloorForRank(r).toInt()
                 val rech = (mireShieldRechargeBonusForRank(r) * 100f).toInt()
                 if (isTurkish) {
-                    "Alan/ruh hasarı +%$area, etki süresi +%$dur. +$sh Ruh Kalkanı (+%$rech dolum)."
+                    "Alan/ruh hasarı +%$area, etki süresi +%$dur. En az $sh Ruh Kalkanı (+%$rech dolum)."
                 } else {
-                    "Area/spirit damage +$area%, duration +$dur%. +$sh Spirit Shield (+$rech% recharge)."
+                    "Area/spirit damage +$area%, duration +$dur%. At least $sh Spirit Shield (+$rech% recharge)."
                 }
             }
             RegionalRelicId.SKY_ARROW_RUNE -> {
@@ -443,9 +444,9 @@ object RegionalRelicCatalog {
                 val pspd = (skyProjectileSpeedBonusForRank(r) * 100f).toInt()
                 val dist = (skyDistantDmgBonusForRank(r) * 100f).toInt()
                 if (isTurkish) {
-                    "Mermi hasarı +%$pdmg, hızı +%$pspd. Uzak hedeflere (>160) +%$dist hasar."
+                    "Mermi hasarı +%$pdmg, hızı +%$pspd. Uzak hedeflere (>160 birim) +%$dist hasar."
                 } else {
-                    "Projectile damage +$pdmg%, speed +$pspd%. Distant foes (>160) take +$dist% damage."
+                    "Projectile damage +$pdmg%, speed +$pspd%. Distant foes (>160 units) take +$dist% damage."
                 }
             }
             RegionalRelicId.SOVEREIGNS_SEAL -> {

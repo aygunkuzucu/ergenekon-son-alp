@@ -159,6 +159,10 @@ class ClassAbilityController(
     var onLowHpDamage: ((Float) -> Unit)? = null
     private var currentPlayerHpRatioForTelemetry: Float = 1f
 
+    // Phase 30: Run-scoped Regional Relic (Mire Reed Talisman) scalars synced from GameEngine
+    var emanetAreaDamageMult: Float = 1f
+    var emanetDurationMult: Float = 1f
+
     val isRagingHeartActive: Boolean
         get() = activeClassId == HeroClassId.BERSERKER &&
             activeLegendaryMod == LegendarySkillModId.RAGING_HEART &&
@@ -479,11 +483,13 @@ class ClassAbilityController(
                 spiritCircleY = player.y
                 spiritCircleRadius = skill.range
                 val echoBonus = if (activeLegendaryMod == LegendarySkillModId.SPIRIT_ECHO) 1.1f else 0f
-                spiritCircleMaxLife = skill.durationSec * mods.effectDurationMult * mods.skillDurationMult + echoBonus
+                val safeEmanetDur = if (emanetDurationMult.isFinite()) emanetDurationMult.coerceIn(1f, 1.40f) else 1f
+                val safeEmanetArea = if (emanetAreaDamageMult.isFinite()) emanetAreaDamageMult.coerceIn(1f, 1.45f) else 1f
+                spiritCircleMaxLife = skill.durationSec * mods.effectDurationMult * mods.skillDurationMult * safeEmanetDur + echoBonus
                 spiritCircleLife = spiritCircleMaxLife
                 spiritPulseTimer = 0.05f // Pulse immediately for snappy feedback
                 val flameMult = if (activeLegendaryMod == LegendarySkillModId.ANCESTRAL_FLAME) 1.38f else 1f
-                spiritPulseDamage = scaledBase * mods.areaDamageMult * flameMult
+                spiritPulseDamage = scaledBase * mods.areaDamageMult * flameMult * safeEmanetArea
                 val barrierMult = if (activeLegendaryMod == LegendarySkillModId.SOUL_BARRIER) 1.55f else 1f
                 val maxAllowedShield = player.maxHp * 0.40f
                 val shieldGain = (player.maxHp * 0.14f * mods.healingEfficiencyMult * barrierMult)
